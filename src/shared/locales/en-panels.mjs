@@ -181,7 +181,6 @@ export default {
   并排: 'Side by side',
   行内: 'Inline',
   源码: 'Source',
-  复制文件: 'Copy file contents',
   添加到对话: 'Add to session',
   引用选段: 'Quote selection',
   '这一轮没有存下完整文件，只显示改动的片段，片段之间以 ⋯ 隔开；另有 {count} 处改动的记录已不存在。': (

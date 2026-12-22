@@ -374,9 +374,16 @@ try {
   await panel.getByText('行内', { exact: true }).click()
   await snap('diff')
 
+  // The preview toolbar has no copy button; copying a path goes through the clipboard without an error.
+  assert.equal(await panel.getByTitle('复制文件').count(), 0)
+  const saved = await app.evaluate(({ clipboard }) => clipboard.readText())
+  await app.evaluate(({ clipboard }) => clipboard.writeText(''))
   await nodes.first().click({ button: 'right' })
-  await page.getByRole('menuitem', { name: '复制路径' }).waitFor()
-  await page.keyboard.press('Escape')
+  await page.getByRole('menuitem', { name: '复制路径' }).click()
+  await page.waitForFunction(() => !document.querySelector('.ant-dropdown:not(.ant-dropdown-hidden)'))
+  assert.match(await app.evaluate(({ clipboard }) => clipboard.readText()), /\S/)
+  assert.equal(await page.locator('.ant-message-error').count(), 0)
+  await app.evaluate(({ clipboard }, text) => clipboard.writeText(text), saved)
   await panel.getByTitle('还原').click()
 
   await panel.getByTitle('关闭侧栏').click()

@@ -822,8 +822,15 @@ app
         broadcast(c)
         return c
       },
+      // Showing a file in Finder neither reads nor changes it, so files Claude edited outside the
+      // project can be shown too; reading and writing stay limited to the project.
       async reveal(id, file) {
-        shell.showItemInFolder(await resolveFile(store.find(id).root, file))
+        if (typeof file !== 'string' || file.includes('\0')) throw Error(t('文件不存在'))
+        const full = path.resolve(store.find(id).root, file)
+        await fs.access(full).catch(() => {
+          throw Error(t('文件不存在'))
+        })
+        shell.showItemInFolder(full)
       },
     })
     ipcMain.handle('workspace', async (event, op, ...args) => {
@@ -854,7 +861,10 @@ app
       win.removeMenu()
       win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
       win.webContents.on('will-navigate', (e) => e.preventDefault())
-      win.webContents.session.setPermissionRequestHandler((_wc, _permission, done) => done(false))
+      // Only writing to the clipboard is allowed; everything else a page can ask for is refused.
+      win.webContents.session.setPermissionRequestHandler((_wc, permission, done) =>
+        done(permission === 'clipboard-sanitized-write'),
+      )
       win.on('close', (e) => {
         if (
           runner.active.size &&

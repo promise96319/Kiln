@@ -6,8 +6,6 @@ import {
   RefreshCw,
   FolderOpen,
   X,
-  Copy,
-  Check,
   Eye,
   Code2,
   ListTree,
@@ -354,7 +352,6 @@ function Preview({
   // Markdown opens as the document it describes; a page opens as its source.
   const [source, setSource] = useState(!/\.md$/i.test(tab.path))
   const [selection, select] = useState('')
-  const [copied, copy] = useState(false)
   const ext = tab.path.split('.').pop()!.toLowerCase()
   const md = ext === 'md' && !tab.diff
   const html = /^html?$/.test(ext) && !tab.diff
@@ -443,23 +440,6 @@ function Preview({
               { value: 'preview', icon: <Eye />, title: t('预览') },
               { value: 'source', icon: <Code2 />, title: t('源码') },
             ]}
-          />
-        )}
-        {!image && !data.fragments && (
-          <Button
-            type="text"
-            size="small"
-            title={t('复制文件')}
-            icon={copied ? <Check /> : <Copy />}
-            onClick={() =>
-              navigator.clipboard
-                .writeText(value)
-                .then(() => {
-                  copy(true)
-                  setTimeout(() => copy(false), 1400)
-                })
-                .catch(report)
-            }
           />
         )}
         <Button
