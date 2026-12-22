@@ -50,7 +50,6 @@ import { fileReference } from '../shared/bots.mjs'
 import { BotBadge, BotEditor, Byline, RunHeader, states as botStates } from './Bots'
 import {
   App as AntApp,
-  Badge,
   Button,
   Card,
   Checkbox,
@@ -121,6 +120,18 @@ function Match({ value, term }: { value: string; term: string }) {
   )
 }
 const unread = (c: Chat) => c.status === 'done' || !!c.unread
+// The dot at the end of a sidebar row: grey while running, amber while waiting for an answer, the
+// accent colour once finished and red if it failed, until the conversation is opened.
+const dot = (c: Chat) =>
+  c.status === 'busy'
+    ? 'busy'
+    : c.status === 'waiting'
+      ? 'waiting'
+      : c.status === 'error'
+        ? 'error'
+        : unread(c)
+          ? 'done'
+          : ''
 // Text a search can match inside a conversation: prompts, replies and tool output.
 const said = (c: Chat) => c.events.flatMap((e) => [e.text, e.output].filter((t): t is string => !!t))
 
@@ -200,7 +211,7 @@ function Conversation({ chat, shared }: { chat: Chat; shared: Shared }) {
       el.scrollTop = el.scrollHeight
   }, [chat])
   useEffect(() => {
-    if (chat.status === 'done') patch({ read: true })
+    if (chat.status === 'done' || chat.status === 'error') patch({ read: true })
   }, [chat.status])
   useEffect(() => {
     if (chat.unread) patch({ read: true })
@@ -839,8 +850,8 @@ function App() {
             title={titleOf(c) + ' · ' + (c.unread ? t('未读') : states[c.status] || '')}
             onContextMenu={(e) => openMenu(e, c.id)}
           >
-            {unread(c) && <Badge status="processing" />}
             <span className="threadTitle">{titleOf(c)}</span>
+            {dot(c) && <span className={'threadDot ' + dot(c)} aria-label={states[dot(c)]} />}
             <Button
               type="text"
               size="small"

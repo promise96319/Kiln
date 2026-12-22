@@ -479,7 +479,7 @@ app
             c.effort = ''
             c.actualModel = c.commands = c.models = c.endpoint = undefined
           }
-          if (patch.read && c.status === 'done') c.status = 'idle'
+          if (patch.read && ['done', 'error'].includes(c.status)) c.status = 'idle'
         }
         broadcast(c)
       },

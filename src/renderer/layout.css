@@ -119,13 +119,41 @@ body {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+/* The row's menu shows only on hover, in place of its status dot. */
 .threadMore {
-  opacity: 0;
+  display: none !important;
 }
 .thread:hover .threadMore,
-.thread.ant-menu-item-selected .threadMore,
 .threadMore:focus-visible {
-  opacity: 1;
+  display: inline-flex !important;
+}
+.thread:hover .threadDot {
+  display: none;
+}
+.threadDot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: 0 8px;
+  border-radius: 50%;
+}
+.threadDot.busy {
+  background: var(--ant-color-text-quaternary);
+  animation: pulse 1.6s ease-in-out infinite;
+}
+.threadDot.waiting {
+  background: var(--ant-color-warning);
+}
+.threadDot.done {
+  background: var(--e-send);
+}
+.threadDot.error {
+  background: var(--ant-color-error);
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
 }
 .groupRow {
   color: var(--ant-color-text-tertiary);

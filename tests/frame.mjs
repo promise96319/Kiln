@@ -230,6 +230,9 @@ try {
     .locator('.live .working .now')
     .filter({ hasText: /思考中|正在回复/ })
     .waitFor()
+  // The sidebar row shows a grey dot while it runs; its menu stays hidden until the row is hovered.
+  await page.locator('.side .thread.ant-menu-item-selected .threadDot.busy').waitFor()
+  assert.equal(await page.locator('.side .thread.ant-menu-item-selected .threadMore').isVisible(), false)
   await snap('working')
   await page.locator('.composer .entry .stop').click()
   await idle()
