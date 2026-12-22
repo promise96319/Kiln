@@ -39,6 +39,7 @@ import {
   type Command,
   type Picture,
 } from './types'
+import { place, placeItems, placeName, placeOf } from './Places'
 
 // Layout and interaction follow Claude desktop's composer; the parts are Ant Design's. The menus are
 // driven from the text box (typing / or @, arrow and digit keys), so the box keeps the focus and
@@ -112,6 +113,9 @@ export function pretty(id?: string) {
 const mention = /(?:^|[\s，。；：？！、])@([^\s@]*)$/u
 type Props = {
   chat: Chat
+  projects: string[]
+  // Moves the conversation to a project, out of any for '', or to a folder still to be picked.
+  relocate: (root?: string) => void
   bots: BotProfile[]
   settings: Settings
   draft: string
@@ -126,6 +130,8 @@ type Props = {
 }
 export function Composer({
   chat,
+  projects,
+  relocate,
   bots,
   settings,
   draft,
@@ -144,6 +150,8 @@ export function Composer({
     [child, expand] = useState<Screen | ''>(''),
     [index, point] = useState(0)
   const [hint, note] = useState('')
+  // A conversation outside any project gets its folder with its first message.
+  const unplaced = !!chat.loose && !chat.events.length
   const root = useRef<HTMLDivElement>(null),
     file = useRef<HTMLInputElement>(null),
     folder = useRef<HTMLInputElement>(null)
@@ -160,6 +168,8 @@ export function Composer({
     models: Model[]
     commands: Command[]
   }>()
+  // Commands include the project's own skills, so another folder has others.
+  useEffect(() => setCatalog(undefined), [chat.root])
   const [remoteModels, setRemoteModels] = useState<Model[]>()
   const [loading, load] = useState(false)
   const job = routeBot(draft, bots)
@@ -846,6 +856,73 @@ export function Composer({
   }
   const branchKey = child ? menu + ':' + screens[menu as Screen].findIndex((r) => r.child === child) : ''
   const fresh = !chat.events.length
+  // The project and its branch. As in Codex, a new conversation picks its project from a strip above the
+  // box; once it has messages they sit below the box, with the folder menu of Claude desktop.
+  const where = (
+    <>
+      <Dropdown
+        trigger={['click']}
+        placement={fresh ? 'bottomLeft' : 'topLeft'}
+        rootClassName={'folderMenu' + (fresh ? ' placeMenu' : '')}
+        menu={{
+          items: [
+            ...(fresh
+              ? placeItems(projects, place(chat))
+              : [
+                  {
+                    key: 'change',
+                    label: t('更改项目'),
+                    disabled: busy,
+                    popupClassName: 'placeMenu',
+                    children: placeItems(projects, place(chat)),
+                  },
+                ]),
+            // Without a project there is no folder to act on until the first message.
+            ...(unplaced
+              ? []
+              : [
+                  { type: 'divider' as const },
+                  { key: 'reveal', label: mac ? t('在访达中显示') : t('在资源管理器中显示') },
+                  { key: 'copy', label: t('复制路径') },
+                  { key: 'terminal', label: t('在终端中打开') },
+                ]),
+            ...(fresh ? [] : [{ type: 'divider' as const }, { key: 'add', label: t('添加文件夹…') }]),
+          ],
+          onClick: ({ key }) => {
+            if (key === 'reveal') call('openWith', chat.id, 'explorer').catch(report)
+            else if (key === 'copy')
+              navigator.clipboard
+                .writeText(chat.root)
+                .then(() => note(t('已复制路径')))
+                .catch(report)
+            else if (key === 'add') folder.current?.click()
+            else if (key === 'terminal') call('terminal', chat.id).catch(report)
+            else {
+              const root = placeOf(key)
+              if (root !== null) relocate(root)
+            }
+          },
+        }}
+      >
+        <Button
+          size="small"
+          type="text"
+          className={'projectpick' + (unplaced ? ' unset' : '')}
+          title={unplaced ? undefined : chat.root}
+          icon={<Folder />}
+        >
+          <span className="name">{unplaced ? t('选择项目') : placeName(place(chat))}</span>
+          <ChevronDown />
+        </Button>
+      </Dropdown>
+      {gitBranch && (
+        <span className="gitbranch" title={t('分支：{branch}', { branch: gitBranch })}>
+          <GitBranch />
+          <span className="name">{gitBranch}</span>
+        </span>
+      )}
+    </>
+  )
   const right = ['model', 'mode', 'effort', 'more'].includes(menu)
   return (
     <Dropdown
@@ -959,6 +1036,11 @@ export function Composer({
             )}
           </Flex>
         )}
+        {fresh && (
+          <Flex className="where" align="center" gap={2}>
+            {where}
+          </Flex>
+        )}
         <div
           className="entry"
           onDragOver={(e) => {
@@ -1061,45 +1143,7 @@ export function Composer({
           </Flex>
         </div>
         <Flex className="underbar" align="center" gap={2}>
-          {/* The folder menu follows Claude desktop. Add folder… puts a folder reference in the box. */}
-          <Dropdown
-            trigger={['click']}
-            placement={fresh ? 'bottomLeft' : 'topLeft'}
-            rootClassName="folderMenu"
-            menu={{
-              items: [
-                { key: 'reveal', label: mac ? t('在访达中显示') : t('在资源管理器中显示') },
-                { type: 'divider' },
-                { key: 'copy', label: t('复制路径') },
-                { key: 'change', label: t('更改文件夹…'), disabled: busy },
-                { key: 'add', label: t('添加文件夹…') },
-                { type: 'divider' },
-                { key: 'terminal', label: t('在终端中打开') },
-              ],
-              onClick: ({ key }) => {
-                if (key === 'reveal') call('openWith', chat.id, 'explorer').catch(report)
-                else if (key === 'copy')
-                  navigator.clipboard
-                    .writeText(chat.root)
-                    .then(() => note(t('已复制路径')))
-                    .catch(report)
-                else if (key === 'change') call('changeFolder', chat.id).catch(report)
-                else if (key === 'add') folder.current?.click()
-                else if (key === 'terminal') call('terminal', chat.id).catch(report)
-              },
-            }}
-          >
-            <Button size="small" type="text" className="projectpick" title={chat.root} icon={<Folder />}>
-              <span className="name">{basename(chat.root)}</span>
-              <ChevronDown />
-            </Button>
-          </Dropdown>
-          {gitBranch && (
-            <span className="gitbranch" title={t('分支：{branch}', { branch: gitBranch })}>
-              <GitBranch />
-              <span className="name">{gitBranch}</span>
-            </span>
-          )}
+          {!fresh && where}
           <span className="grow" />
           <Button
             size="small"

@@ -1,12 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, writeFile, mkdir, rm, readFile } from 'node:fs/promises'
+import { mkdtemp, writeFile, mkdir, rm, readFile, realpath } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { gateway } from './gateway.mjs'
 import { resources, prepareBot, parseServers } from '../src/main/bot-resources.mjs'
-import { Store, truncate } from '../src/main/store.mjs'
+import { Store, blank, rebase, truncate } from '../src/main/store.mjs'
 import { fileReference, routeBot } from '../src/shared/bots.mjs'
 import {
   Runner,
@@ -24,7 +24,7 @@ import {
   usageWindows,
 } from '../src/main/agent.mjs'
 import { query } from '@anthropic-ai/claude-agent-sdk'
-import { read, changes, tree, keep, versions } from '../src/main/files.mjs'
+import { read, changes, tree, keep, versions, scratch } from '../src/main/files.mjs'
 import { setLanguage } from '../src/shared/i18n.mjs'
 
 // The assertions below are written against the Chinese texts; one test checks the English.
@@ -151,8 +151,6 @@ test('新建 goes back to the blank conversation of the project, with the defaul
       { events: [{ kind: 'user', text: '问' }] },
       { title: '改过名' },
       { pinned: true },
-      { instructions: '先给结论' },
-      { skills: ['a'] },
     ]) {
       const chat = store.open(dir)
       Object.assign(chat, used)
@@ -164,6 +162,88 @@ test('新建 goes back to the blank conversation of the project, with the defaul
     store.db.close()
   }
 })
+test('a conversation can belong to no project, and its folder is named after its first message', async (t) => {
+  const dir = await realpath(await temp(t))
+  const store = new Store(path.join(dir, 'chats.db'))
+  try {
+    store.lobby = path.join(dir, 'lobby')
+    store.project(dir)
+    const loose = store.open('')
+    assert.equal(loose.loose, true)
+    assert.equal(loose.root, store.lobby)
+    assert.ok(blank(loose))
+    // It is reused like a project's blank conversation, and never mixed up with one.
+    assert.equal(store.open(''), loose)
+    assert.notEqual(store.open(dir), loose)
+    assert.equal(store.open(dir).loose, undefined)
+    // A fork stays outside any project, in the same folder.
+    loose.root = path.join(dir, 'used')
+    loose.events = [{ kind: 'user', text: '问', tail: 't' }]
+    const fork = store.branch(loose, 1)
+    assert.deepEqual([fork.loose, fork.root], [true, loose.root])
+  } finally {
+    store.db.close()
+  }
+  const day = path.join(dir, 'Kiln', '2026-12-22')
+  const made = (text) => path.relative(day, scratch(day, text))
+  assert.equal(made('整理发票，按月份'), '整理发票-按月份')
+  // Same length, so Claude Code would file both under one name.
+  assert.equal(made('分析数据，出个图'), '分析数据-出个图-2')
+  assert.equal(made('Fix the build!'), 'Fix-the-build')
+  assert.equal(made('fix the build'), 'fix-the-build-2')
+  assert.equal(made('../../etc'), 'etc')
+  assert.equal(made('？！'), 'chat')
+  assert.equal(made('con'), 'chat-2')
+})
+test(
+  'a moved conversation keeps its context, and restoring files leaves the new folder’s own files alone',
+  { timeout: 90000 },
+  async (t) => {
+    const dir = await realpath(await temp(t))
+    const [a, b] = ['a', 'b'].map((n) => path.join(dir, n))
+    await mkdir(a)
+    await mkdir(b)
+    const { server, url, requests } = await gateway(undefined, [])
+    t.after(() => {
+      server.close()
+      server.closeAllConnections()
+    })
+    const config = { ...cfg, url, model: 'claude-sonnet-4-6', dir: path.join(dir, 'settings') }
+    const chat = { ...sample(), root: a }
+    const runner = new Runner((c) => {
+      const req = c.events.findLast((e) => e.kind === 'request' && !e.reply)
+      if (c.status === 'waiting' && req) runner.answer(c, req.id, { action: 'allow' })
+    })
+    await runner.run(chat, '写入测试文件 ' + path.join(a, 'same.txt'), config)
+    assert.equal(chat.status, 'done', JSON.stringify(chat.events.at(-1)))
+    const session = chat.session
+    const old = chat.events.find((e) => e.kind === 'user')
+    await writeFile(path.join(b, 'same.txt'), 'mine\n')
+    rebase(chat, b)
+    assert.equal(chat.events.find((e) => e.kind === 'tool').file, '../a/same.txt')
+
+    await runner.run(chat, '写入测试文件 ' + path.join(b, 'new.txt'), config)
+    assert.equal(chat.status, 'done', JSON.stringify(chat.events.at(-1)))
+    assert.equal(chat.session, session)
+    const sent = requests.findLast((r) => JSON.stringify(r.messages).includes('new.txt'))
+    assert.match(JSON.stringify(sent.messages), /same\.txt/)
+    assert.equal(await readFile(path.join(b, 'new.txt'), 'utf8'), 'one\ntwo\n')
+
+    // The user edits the file that shares a name with one Claude wrote in the old folder.
+    await writeFile(path.join(b, 'same.txt'), 'mine, edited\n')
+    assert.deepEqual((await rewindFiles(chat, config, old.checkpoint)).filesChanged, [])
+    const latest = chat.events.findLast((e) => e.kind === 'user')
+    const preview = await rewindFiles(chat, config, latest.checkpoint)
+    assert.deepEqual(
+      preview.filesChanged.map((f) => path.basename(f)),
+      ['new.txt'],
+    )
+    await rewindFiles(chat, config, latest.checkpoint, preview)
+    await assert.rejects(readFile(path.join(b, 'new.txt')), { code: 'ENOENT' })
+    assert.equal(await readFile(path.join(b, 'same.txt'), 'utf8'), 'mine, edited\n')
+    assert.equal(await readFile(path.join(a, 'same.txt'), 'utf8'), 'one\ntwo\n')
+  },
+)
 test('deleting a chat drops its record and only its own SDK history', async (t) => {
   const dir = await temp(t)
   const location = path.join(dir, 'chats.db')
@@ -606,12 +686,67 @@ test('project boundary, nested Git paths, changed, deleted and untracked files',
   await rm(path.join(root, 'removed'))
   await writeFile(path.join(root, '中文.md'), 'edited')
   await writeFile(path.join(root, 'new.txt'), 'new')
-  assert.equal((await changes(root)).length, 3)
+  assert.deepEqual(await changes(root), [
+    { path: 'new.txt', kind: 'added', added: 1, removed: 0 },
+    { path: 'removed', kind: 'deleted', added: 0, removed: 1 },
+    { path: '中文.md', kind: 'modified', added: 1, removed: 1 },
+  ])
   assert.equal((await read(root, '中文.md', true)).previous.text, 'original')
   assert.equal((await read(root, 'removed', true)).current, undefined)
   assert.equal((await read(root, 'new.txt', true)).current.text, 'new')
   await assert.rejects(read(root, '../outside.txt'))
   await assert.rejects(tree(dir, '.git'))
+})
+test('changes name renames and conflicts, and work before the first commit', async (t) => {
+  const root = await temp(t)
+  const git = (...args) =>
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], {
+      cwd: root,
+      stdio: 'pipe',
+    })
+  const write = (name, text) => writeFile(path.join(root, name), text)
+  git('init', '-q', '-b', 'main')
+  await write('old.txt', 'one\ntwo\nthree\n')
+  await write('both.txt', 'base\n')
+  await write('plain.txt', 'a\nb\nc\nd\n')
+  git('add', 'old.txt')
+  // Staged and untracked files are both simply new, and one deleted again is no change at all.
+  await write('gone.txt', 'x')
+  git('add', 'gone.txt')
+  await rm(path.join(root, 'gone.txt'))
+  assert.deepEqual(await changes(root), [
+    { path: 'both.txt', kind: 'added', added: 1, removed: 0 },
+    { path: 'old.txt', kind: 'added', added: 3, removed: 0 },
+    { path: 'plain.txt', kind: 'added', added: 4, removed: 0 },
+  ])
+  git('add', '-A')
+  git('commit', '-qm', 'a')
+  git('checkout', '-qb', 'other')
+  await write('both.txt', 'theirs\n')
+  git('commit', '-qam', 'b')
+  git('checkout', '-q', 'main')
+  await write('both.txt', 'ours\n')
+  git('commit', '-qam', 'c')
+  assert.throws(() => git('merge', 'other'))
+  git('mv', 'old.txt', 'renamed.txt')
+  await write('image.bin', Buffer.from([1, 0, 2]))
+  // A new file like one that was deleted is not taken for its new name while Git lists them apart.
+  await rm(path.join(root, 'plain.txt'))
+  await write('plainer.txt', 'a\nb\nc\nd\n')
+  git('add', 'plainer.txt')
+  const list = await changes(root)
+  assert.deepEqual(
+    list.map((f) => [f.path, f.kind, f.from, f.added, f.removed]),
+    [
+      ['both.txt', 'conflict', undefined, 4, 0],
+      ['image.bin', 'added', undefined, undefined, undefined],
+      ['plain.txt', 'deleted', undefined, 0, 4],
+      ['plainer.txt', 'added', undefined, 4, 0],
+      ['renamed.txt', 'renamed', 'old.txt', 0, 0],
+    ],
+  )
+  assert.equal((await read(root, 'renamed.txt', true)).previous.text, 'one\ntwo\nthree\n')
+  assert.equal((await read(root, 'both.txt', true)).previous.text, 'ours\n')
 })
 test('catalog lists SDK commands without sending a message and separates gateway models', async (t) => {
   const root = await temp(t)

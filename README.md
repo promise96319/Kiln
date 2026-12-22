@@ -31,6 +31,7 @@ already use, with your login, settings, permission rules and hooks, and adds:
 
 - **Sessions by project.** The sidebar groups sessions under their folders. You can pin, rename, fork
   or delete a session, and search all of them by title or content.
+  Drag a session to another project and Claude keeps the context, or start one without a project.
 - **Bots in the conversation.** You can define reviewers, testers or writers with their own persona,
   model, tools, skills and MCP servers. Type `@review check the error handling` to hand them a turn,
   one after another or in parallel.
@@ -78,7 +79,7 @@ Then:
 
 | Action | macOS | Windows |
 | --- | --- | --- |
-| New session in the current project | ⌘N | Ctrl N |
+| New session (choose its project above the box) | ⌘N | Ctrl N |
 | Search sessions | ⌘K | Ctrl K |
 | Show or hide the sidebar | ⌘B | Ctrl B |
 | Open the file panel | ⌘P | Ctrl P |
@@ -90,8 +91,6 @@ Then:
   approves file changes. *Plan* explores and proposes before acting. *Manual* asks every time.
   *Bypass permissions* asks nothing. It is off until you allow it in Settings, and is only meant for
   disposable environments.
-- **Session settings** (the sliders icon at the top right) hold instructions for this session and
-  skills that are loaded on every turn.
 - **Bots** live under *Bot* in the sidebar. Each Bot has a persona, run settings (model, effort,
   permission mode and built-in tools), skills from `~/.claude/skills` and the project's
   `.claude/skills`, and MCP servers from `~/.claude.json`, `.mcp.json` or pasted JSON.

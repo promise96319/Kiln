@@ -1022,7 +1022,9 @@ function Back({ item, chat, close }: { item: Item; chat: string; close: () => vo
         </>
       ) : (
         <Typography.Paragraph>
-          {t('这条消息之后没有可以恢复的文件改动，只回退对话。')}
+          {item.away
+            ? t('这条消息发送时，会话还在别的文件夹里，所以不恢复文件。')
+            : t('这条消息之后没有可以恢复的文件改动，只回退对话。')}
         </Typography.Paragraph>
       )}
       {preview && (
@@ -1271,7 +1273,7 @@ const total = (list: { added?: number; removed?: number; state?: string }[]) => 
   added: list.reduce((sum, x) => sum + ((x.state ?? 'done') === 'done' ? (x.added ?? 0) : 0), 0),
   removed: list.reduce((sum, x) => sum + ((x.state ?? 'done') === 'done' ? (x.removed ?? 0) : 0), 0),
 })
-function Lines({ added, removed }: { added: number; removed: number }) {
+export function Lines({ added, removed }: { added?: number; removed?: number }) {
   return (
     <>
       {!!added && (
@@ -1351,7 +1353,7 @@ export function Changes({
   }
   const action = turn.reverted ? (
     <Typography.Text type="secondary">{t('已撤销')}</Typography.Text>
-  ) : latest && turn.checkpoint ? (
+  ) : latest && turn.checkpoint && !turn.away ? (
     <Popconfirm
       title={t('撤销这一轮的改动？')}
       description={t('改动的文件会恢复到这一轮开始之前的样子，之后手动做的修改也会被覆盖。')}

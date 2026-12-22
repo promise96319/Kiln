@@ -12,6 +12,7 @@ import {
   Ellipsis,
   Pin,
   CodeXml,
+  MessageCircle,
   Folder,
   FolderOpen,
   FolderPlus,
@@ -28,7 +29,6 @@ import {
   Server,
   Library,
   Puzzle,
-  SlidersHorizontal,
 } from 'lucide-react'
 import {
   Message,
@@ -42,7 +42,7 @@ import {
   asksYesNo,
   type Change,
 } from './Cards'
-import { SessionPanel } from './SessionPanel'
+import { place, placeItems, placeName, placeOf } from './Places'
 import { Composer } from './Composer'
 import { Find } from './Find'
 import { Rewind, SettingsPage } from './Dialogs'
@@ -83,6 +83,7 @@ import {
   type Tab,
   type BotProfile,
   type Command,
+  tabId,
 } from './types'
 import './layout.css'
 import './antd.css'
@@ -135,7 +136,9 @@ const dot = (c: Chat) =>
 // Text a search can match inside a conversation: prompts, replies and tool output.
 const said = (c: Chat) => c.events.flatMap((e) => [e.text, e.output].filter((t): t is string => !!t))
 
-type Pane = { panel: '' | 'files' | 'settings'; tabs: Tab[]; index: number }
+// root is the folder the open files belong to; after a move they are closed.
+// passing: the tabId of the one tab that is only being looked at; the next file looked at takes its place.
+type Pane = { panel: '' | 'files'; tabs: Tab[]; index: number; passing?: string; root?: string }
 type Shared = {
   bots: BotProfile[]
   settings: Settings
@@ -144,6 +147,8 @@ type Shared = {
   page: (name: string) => void
   menu: (e: React.MouseEvent<HTMLElement>, id: string) => void
   add: (root?: string) => void
+  projects: string[]
+  relocate: (c: Chat, root?: string) => void
   activate: (c: Chat) => void
   prefs: () => void
 }
@@ -157,39 +162,55 @@ function Conversation({ chat, shared }: { chat: Chat; shared: Shared }) {
     write(s)
     save('draft:' + id, s)
   }
-  const [pane, set] = useState<Pane>(() => ({
+  const [stored, set] = useState<Pane>(() => ({
     panel: '',
     tabs: [],
     index: 0,
     ...saved('pane2:' + id, {}),
   }))
+  const pane =
+    stored.root && stored.root !== chat.root
+      ? { ...stored, tabs: [], index: 0, passing: undefined }
+      : stored
   function change(p: Partial<Pane>) {
-    const next = { ...pane, ...p }
+    const next = { ...pane, ...p, root: chat.root }
     set(next)
     save('pane2:' + id, next)
   }
   const [listRequest, requestList] = useState<{ diff: boolean }>()
-  // Set each time tabs are opened from outside the panel, so that the opened file is shown at once.
-  const [showRequest, requestShow] = useState<object>()
-  function open(path: string, diff = false, line?: number, replace = false, turn?: Tab['turn']) {
-    openTabs([{ path, diff, line, turn }], replace)
+  function open(path: string, diff = false, line?: number, passing = false, turn?: Tab['turn']) {
+    openTabs([{ path, diff, line, turn }], passing)
   }
-  // Opens tabs, reusing one already open for the same file and view; the first one given is shown.
-  function openTabs(list: Tab[], replace = false) {
+  // Opens tabs, going to one that is already open; the first one given is shown. A tab opened in passing
+  // takes the place of the last such tab, and one opened otherwise stays until it is closed.
+  function openTabs(list: Tab[], passing = false) {
     const tabs = pane.tabs.slice()
+    let kept = pane.passing
     let shown = -1
     for (const tab of list) {
-      const found = tabs.findIndex(
-        (t) =>
-          t.path === tab.path && t.diff === tab.diff && (!tab.turn || t.turn?.last === tab.turn.last),
-      )
-      const index =
-        found >= 0 ? found : replace && list.length === 1 && tabs[pane.index] ? pane.index : tabs.length
-      tabs[index] = { ...tab, turn: tab.turn ?? (found >= 0 ? tabs[found].turn : undefined) }
+      const id = tabId(tab)
+      let index = tabs.findIndex((t) => tabId(t) === id)
+      if (index >= 0) {
+        if (tab.line) tabs[index] = tab
+        if (!passing && kept === id) kept = undefined
+      } else if (passing) {
+        index = tabs.findIndex((t) => tabId(t) === kept)
+        if (index >= 0) tabs[index] = tab
+        else tabs.splice((index = tabs.length ? pane.index + 1 : 0), 0, tab)
+        kept = id
+      } else index = tabs.push(tab) - 1
       if (shown < 0) shown = index
     }
-    change({ panel: 'files', tabs, index: shown })
-    requestShow({})
+    change({ panel: 'files', tabs, index: shown, passing: kept })
+  }
+  // What is left after closing tabs. The next tab takes the place of the one shown if that was closed.
+  function keepTabs(tabs: Tab[]) {
+    const index = tabs.indexOf(pane.tabs[pane.index])
+    change({
+      tabs,
+      index: index >= 0 ? index : Math.max(0, Math.min(pane.index, tabs.length - 1)),
+      passing: tabs.some((t) => tabId(t) === pane.passing) ? pane.passing : undefined,
+    })
   }
   const [finding, find] = useState(false),
     [away, off] = useState(false)
@@ -306,201 +327,197 @@ function Conversation({ chat, shared }: { chat: Chat; shared: Shared }) {
           activate={shared.activate}
         />
       )}
-      <div className="center">
-        <Flex component="header" className="head" align="center" gap={4}>
-          {!side && (
-            <Button type="text" title={t('显示侧栏')} icon={<PanelLeft />} onClick={shared.showSide} />
-          )}
-          <Typography.Text strong ellipsis className="title">
-            {titleOf(chat)}
-          </Typography.Text>
-          <Button
-            type="text"
-            size="small"
-            title={t('会话菜单')}
-            icon={<Ellipsis />}
-            onClick={(e) => shared.menu(e, id)}
-          />
-          <span className="grow" />
-          <Button
-            type={pane.panel === 'files' ? 'default' : 'text'}
-            title={t('文件')}
-            icon={<Folder />}
-            onClick={() => change({ panel: pane.panel === 'files' ? '' : 'files' })}
-          />
-          <Button
-            type={pane.panel === 'settings' ? 'default' : 'text'}
-            title={t('会话设置')}
-            icon={<SlidersHorizontal />}
-            onClick={() => change({ panel: pane.panel === 'settings' ? '' : 'settings' })}
-          />
-        </Flex>
-        <div className="body">
-          <div className={'column ' + (empty ? 'fresh' : '')}>
-            {finding && (
-              <Find
-                scroll={scroll}
-                stamp={chat.updated}
-                close={() => {
-                  find(false)
-                  input.current?.focus()
-                }}
-              />
+      <div className="session">
+        <div className="center">
+          <Flex component="header" className="head" align="center" gap={4}>
+            {!side && (
+              <Button type="text" title={t('显示侧栏')} icon={<PanelLeft />} onClick={shared.showSide} />
             )}
-            <div
-              className="scroll"
-              ref={scroll}
-              onScroll={(e) => {
-                const el = e.currentTarget
-                near.current = el.scrollHeight - el.clientHeight - el.scrollTop < 80
-                off(!near.current)
-                save('scroll:' + id, el.scrollTop)
-              }}
-            >
-              {empty ? (
-                <Typography.Title level={3} className="hello">
-                  {t('今天想做点什么？')}
-                </Typography.Title>
-              ) : (
-                <div className="stream">
-                  {groups.map((items, i) => (
-                    <React.Fragment key={i}>
-                      {chat.undo && starts[i] === chat.undo.index && cut}
-                      {chat.redo && items[0].checkpoint === chat.redo.uuid && (
-                        <Restored chat={id} redo={chat.redo} locked={running(chat)} />
-                      )}
-                      {items[0].author && items[0].author.id !== groups[i - 1]?.[0].author?.id && (
-                        <RunHeader bot={items[0].author} groups={groups} index={i} />
-                      )}
-                      <Message
-                        chat={id}
-                        root={chat.root}
-                        items={items}
-                        locked={running(chat)}
-                        final={last(i)}
-                        end={running(chat) ? undefined : ends[i]}
-                        view="normal"
-                        open={(file, line) => open(file, false, line)}
-                      />
-                      {cards.has(i) && (
-                        <Changes
-                          chat={id}
-                          {...cards.get(i)!}
-                          open={(list) =>
-                            openTabs(
-                              list.map((f) => ({
-                                path: f.file,
-                                diff: true,
-                                turn: { first: f.first, last: f.last, calls: f.calls },
-                              })),
-                            )
-                          }
-                        />
-                      )}
-                      {halts.has(i) && <Todos list={halts.get(i)!} still />}
-                      {items[0].runs &&
-                        (items[0].runs.length > 1 ||
-                          ['busy', 'waiting'].includes(items[0].runs[0]?.state)) && (
-                          <Typography.Text type="secondary" className="botSummary">
-                            {items[0].runs.length > 1
-                              ? (items[0].parallel ? t('并行') : t('串行')) + ' · '
-                              : ''}
-                            {items[0].runs
-                              .map(
-                                (r) =>
-                                  '@' + r.name + (r.state === 'done' ? '' : ' ' + botStates[r.state]),
-                              )
-                              .join(items[0].parallel ? '  +  ' : ' → ')}
-                          </Typography.Text>
-                        )}
-                      {items[0].kind === 'user' && items[0].bot && (
-                        <Byline>
-                          <BotBadge name={items[0].bot.name} />
-                          <Typography.Text type="secondary">{items[0].bot.model}</Typography.Text>
-                        </Byline>
-                      )}
-                    </React.Fragment>
-                  ))}
-                  {chat.undo && chat.undo.index >= chat.events.length && cut}
-                  {quick && (
-                    <QuickReplies
-                      key={id + (ending.time ?? 0)}
-                      chat={id}
-                      stamp={ending.time ?? chat.events.length}
-                    />
-                  )}
-                  {running(chat) && (
-                    <div className="live">
-                      {plan && <Todos list={plan} />}
-                      <Working
-                        events={turn ? chat.events.slice(chat.events.indexOf(turn)) : []}
-                        waiting={chat.status === 'waiting'}
-                      />
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-            {away && (
-              <Button
-                shape="round"
-                className="bottomjump"
-                onClick={() =>
-                  scroll.current?.scrollTo({ top: scroll.current.scrollHeight, behavior: 'smooth' })
-                }
-              >
-                {t('回到底部')} ↓
-              </Button>
-            )}
-            {!planning && (
-              <Composer
-                chat={chat}
-                bots={bots}
-                settings={settings}
-                draft={draft}
-                setDraft={setDraft}
-                input={input}
-                patch={patch}
-                add={() => shared.add(chat.root)}
-                page={page}
-                prefs={shared.prefs}
-                files={(diff = false) => {
-                  requestList({ diff })
-                  change({ panel: 'files' })
-                }}
-                rewind={(start) => rewind({ start })}
-              />
-            )}
-          </div>
-          {pane.panel === 'files' && (
-            <div className="filepane">
-              <Suspense fallback={<Spin className="hint" />}>
-                <Files
-                  id={id}
-                  listRequest={listRequest}
-                  showRequest={showRequest}
-                  open={open}
-                  tabs={pane.tabs}
-                  tab={pane.tabs[pane.index]}
-                  close={() => change({ panel: '' })}
-                  quote={(text) => {
-                    if (text.startsWith('@')) text = fileReference(text.slice(1), bots)
-                    setDraft(draft + (draft ? '\n' : '') + text + ' ')
-                    if (innerWidth < 1080) change({ panel: '' })
+            <Typography.Text strong ellipsis className="title">
+              {titleOf(chat)}
+            </Typography.Text>
+            <Button
+              type="text"
+              size="small"
+              title={t('会话菜单')}
+              icon={<Ellipsis />}
+              onClick={(e) => shared.menu(e, id)}
+            />
+            <span className="grow" />
+            <Button
+              type={pane.panel === 'files' ? 'default' : 'text'}
+              title={t('文件')}
+              icon={<Folder />}
+              onClick={() => change({ panel: pane.panel === 'files' ? '' : 'files' })}
+            />
+          </Flex>
+          <div className="body">
+            <div className={'column ' + (empty ? 'fresh' : '')}>
+              {finding && (
+                <Find
+                  scroll={scroll}
+                  stamp={chat.updated}
+                  close={() => {
+                    find(false)
                     input.current?.focus()
                   }}
-                  remove={(i) =>
-                    change({
-                      tabs: pane.tabs.filter((_, j) => i !== j),
-                      index: Math.max(0, pane.index - Number(i <= pane.index)),
-                    })
-                  }
                 />
-              </Suspense>
+              )}
+              <div
+                className="scroll"
+                ref={scroll}
+                onScroll={(e) => {
+                  const el = e.currentTarget
+                  near.current = el.scrollHeight - el.clientHeight - el.scrollTop < 80
+                  off(!near.current)
+                  save('scroll:' + id, el.scrollTop)
+                }}
+              >
+                {empty ? (
+                  <Typography.Title level={3} className="hello">
+                    {t('今天想做点什么？')}
+                  </Typography.Title>
+                ) : (
+                  <div className="stream">
+                    {groups.map((items, i) => (
+                      <React.Fragment key={i}>
+                        {chat.undo && starts[i] === chat.undo.index && cut}
+                        {chat.redo && items[0].checkpoint === chat.redo.uuid && (
+                          <Restored chat={id} redo={chat.redo} locked={running(chat)} />
+                        )}
+                        {items[0].author && items[0].author.id !== groups[i - 1]?.[0].author?.id && (
+                          <RunHeader bot={items[0].author} groups={groups} index={i} />
+                        )}
+                        <Message
+                          chat={id}
+                          root={chat.root}
+                          items={items}
+                          locked={running(chat)}
+                          final={last(i)}
+                          end={running(chat) ? undefined : ends[i]}
+                          view="normal"
+                          open={(file, line) => open(file, false, line)}
+                        />
+                        {cards.has(i) && (
+                          <Changes
+                            chat={id}
+                            {...cards.get(i)!}
+                            open={(list) =>
+                              openTabs(
+                                list.map((f) => ({
+                                  path: f.file,
+                                  diff: true,
+                                  turn: { first: f.first, last: f.last, calls: f.calls },
+                                })),
+                              )
+                            }
+                          />
+                        )}
+                        {halts.has(i) && <Todos list={halts.get(i)!} still />}
+                        {items[0].runs &&
+                          (items[0].runs.length > 1 ||
+                            ['busy', 'waiting'].includes(items[0].runs[0]?.state)) && (
+                            <Typography.Text type="secondary" className="botSummary">
+                              {items[0].runs.length > 1
+                                ? (items[0].parallel ? t('并行') : t('串行')) + ' · '
+                                : ''}
+                              {items[0].runs
+                                .map(
+                                  (r) =>
+                                    '@' + r.name + (r.state === 'done' ? '' : ' ' + botStates[r.state]),
+                                )
+                                .join(items[0].parallel ? '  +  ' : ' → ')}
+                            </Typography.Text>
+                          )}
+                        {items[0].kind === 'user' && items[0].bot && (
+                          <Byline>
+                            <BotBadge name={items[0].bot.name} />
+                            <Typography.Text type="secondary">{items[0].bot.model}</Typography.Text>
+                          </Byline>
+                        )}
+                      </React.Fragment>
+                    ))}
+                    {chat.undo && chat.undo.index >= chat.events.length && cut}
+                    {quick && (
+                      <QuickReplies
+                        key={id + (ending.time ?? 0)}
+                        chat={id}
+                        stamp={ending.time ?? chat.events.length}
+                      />
+                    )}
+                    {running(chat) && (
+                      <div className="live">
+                        {plan && <Todos list={plan} />}
+                        <Working
+                          events={turn ? chat.events.slice(chat.events.indexOf(turn)) : []}
+                          waiting={chat.status === 'waiting'}
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+              {away && (
+                <Button
+                  shape="round"
+                  className="bottomjump"
+                  onClick={() =>
+                    scroll.current?.scrollTo({ top: scroll.current.scrollHeight, behavior: 'smooth' })
+                  }
+                >
+                  {t('回到底部')} ↓
+                </Button>
+              )}
+              {!planning && (
+                <Composer
+                  chat={chat}
+                  projects={shared.projects}
+                  relocate={(root) => shared.relocate(chat, root)}
+                  bots={bots}
+                  settings={settings}
+                  draft={draft}
+                  setDraft={setDraft}
+                  input={input}
+                  patch={patch}
+                  add={() => shared.add(place(chat))}
+                  page={page}
+                  prefs={shared.prefs}
+                  files={(diff = false) => {
+                    requestList({ diff })
+                    change({ panel: 'files' })
+                  }}
+                  rewind={(start) => rewind({ start })}
+                />
+              )}
             </div>
-          )}
-          {pane.panel === 'settings' && <SessionPanel chat={chat} close={() => change({ panel: '' })} />}
+          </div>
         </div>
+        {pane.panel === 'files' && (
+          <div className="filepane">
+            <Suspense fallback={<Spin className="hint" />}>
+              <Files
+                key={chat.root}
+                id={id}
+                listRequest={listRequest}
+                stamp={chat.status + chat.events.filter((e) => e.ended).length}
+                show={(index) => change({ index })}
+                open={open}
+                tabs={pane.tabs}
+                tab={pane.tabs[pane.index]}
+                close={() => change({ panel: '' })}
+                quote={(text) => {
+                  if (text.startsWith('@')) text = fileReference(text.slice(1), bots)
+                  setDraft(draft + (draft ? '\n' : '') + text + ' ')
+                  if (innerWidth < 1080) change({ panel: '' })
+                  input.current?.focus()
+                }}
+                passing={pane.passing}
+                stick={() => change({ passing: undefined })}
+                keep={keepTabs}
+              />
+            </Suspense>
+          </div>
+        )}
       </div>
     </>
   )
@@ -627,7 +644,10 @@ function App() {
   const [side, toggle] = useState(innerWidth >= 760)
   const [sheetView, navigate] = useState('')
   const [skills, setSkills] = useState<Command[]>()
-  const [fold, collapse] = useState<Record<string, boolean>>(saved('fold2', {}))
+  // Projects in the sidebar start folded; false marks one that is open.
+  const [fold, collapse] = useState<Record<string, boolean>>(saved('fold3', {}))
+  // Whether every project is listed, or only the first few.
+  const [all, listAll] = useState(false)
   const [menu, pop] = useState<{ id: string; x: number; y: number }>(),
     [rename, edit] = useState<string>(),
     [dialog, modal] = useState<'search' | Chat>()
@@ -636,11 +656,14 @@ function App() {
   const [query, filter] = useState(''),
     [cursor, point] = useState(0)
   const live = chats
+  const roots = [...new Set([...projects, ...live.map(place)])].filter(Boolean)
   const chat = chats.find((c) => c.id === id) ?? live[0]
   const target = chats.find((c) => c.id === menu?.id)
   const term = query.trim().toLowerCase()
   const hits = chats
-    .filter((c) => [c.title, basename(c.root), ...said(c)].some((v) => v.toLowerCase().includes(term)))
+    .filter((c) =>
+      [c.title, placeName(place(c)), ...said(c)].some((v) => v.toLowerCase().includes(term)),
+    )
     .slice(0, 50)
   function update(c: Chat) {
     setChats((list) => [c, ...list.filter((x) => x.id !== c.id)].sort((a, b) => b.updated - a.updated))
@@ -663,6 +686,8 @@ function App() {
         setBots(d.bots)
         setProjects(d.projects)
         setChats(d.chats.sort((a: Chat, b: Chat) => b.updated - a.updated))
+        const open = d.chats.find((c: Chat) => c.id === id) ?? d.chats[0]
+        if (open) collapse((f) => ({ [place(open)]: false, ...f }))
       })
       .catch(report)
     const narrow = matchMedia('(max-width:759px)')
@@ -680,27 +705,52 @@ function App() {
   }, [])
   function folds(next: Record<string, boolean>) {
     collapse(next)
-    save('fold2', next)
+    save('fold3', next)
   }
   function go(key?: string) {
     if (!key) return
     show('chat')
     select(key)
     save('active', key)
+    // Its project opens, so that the conversation is seen in the sidebar.
+    const c = chats.find((x) => x.id === key)
+    if (c && !c.pinned && fold[place(c)] !== false) folds({ ...fold, [place(c)]: false })
     modal(undefined)
     pop(undefined)
     edit(undefined)
     if (innerWidth < 760) toggle(false)
   }
+  const known = (dir: string) => {
+    if (dir) setProjects((list) => (list.includes(dir) ? list : [dir, ...list]))
+    if (dir) folds({ ...fold, [dir]: false })
+  }
+  // Starts a conversation in a project, outside any for '', or in a folder still to be picked.
   async function add(root?: string) {
     try {
-      const dir = root || (await call('folder'))
-      if (!dir) return
-      setProjects((list) => (list.includes(dir) ? list : [dir, ...list]))
+      const dir: string | undefined = root ?? (await call('folder'))
+      if (dir === undefined) return
       const c = await call('create', dir)
+      known(dir)
       update(c)
-      folds({ ...fold, [dir]: false })
       go(c.id)
+    } catch (e) {
+      report(e)
+    }
+  }
+  async function relocate(c: Chat, root?: string) {
+    try {
+      const dir: string | undefined = root ?? (await call('folder'))
+      if (dir === undefined) return
+      const { chat: moved, spare } = await call('move', c.id, dir)
+      // A blank conversation joins at most one other there, which it replaces unless it holds a draft.
+      for (const key of spare as string[]) {
+        if (key === id || saved('draft:' + key, '').trim()) continue
+        await call('remove', key)
+        setChats((list) => list.filter((x) => x.id !== key))
+      }
+      known(dir)
+      update(moved)
+      if (c.id !== chat?.id) message.success(t('已移到“{name}”', { name: placeName(dir) }))
     } catch (e) {
       report(e)
     }
@@ -738,7 +788,7 @@ function App() {
     pop({
       id: key,
       x: Math.max(4, Math.min(innerWidth - 205, e.type === 'contextmenu' ? e.clientX : r.left)),
-      y: Math.max(4, Math.min(innerHeight - 295, e.type === 'contextmenu' ? e.clientY : r.bottom)),
+      y: Math.max(4, Math.min(innerHeight - 330, e.type === 'contextmenu' ? e.clientY : r.bottom)),
     })
   }
   async function removeChat(c: Chat) {
@@ -775,7 +825,7 @@ function App() {
           () => {
             edit(target.id)
             toggle(true)
-            folds({})
+            folds({ ...fold, [place(target)]: false })
           },
         ],
         [GitFork, t('分叉'), 'F', () => fork(target), running(target) || !target.events.length],
@@ -806,9 +856,7 @@ function App() {
         return
       }
       if (!e.ctrlKey && !e.metaKey) return
-      const cmd = { k: () => search(), n: () => add(chat?.root), b: () => toggle(!side) }[
-        e.key.toLowerCase()
-      ]
+      const cmd = { k: () => search(), n: () => add(''), b: () => toggle(!side) }[e.key.toLowerCase()]
       if (cmd && !dialog && !rename) {
         e.preventDefault()
         cmd()
@@ -817,13 +865,27 @@ function App() {
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
   })
-  // Conversations in the sidebar: each group is a submenu that folds, each conversation an item.
+  // Dragging a conversation onto a project moves it there; anywhere outside the projects, out of its
+  // own. dragged is the one being dragged, over the place under the pointer. 已置顶 is not a place, so
+  // nothing drops on it.
+  const [dragged, drag] = useState<Chat>()
+  const [over, hover] = useState<string>()
+  function dropPlace(e: React.DragEvent) {
+    const el = e.target as Element
+    const section = el.closest('.ant-menu-item-group')?.querySelector<HTMLElement>('.sectionRow')
+    const project = el.closest('.ant-menu-submenu')?.querySelector<HTMLElement>('.groupRow')
+    const to =
+      project?.dataset.place ?? (section && section.dataset.section !== 'recents' ? undefined : '')
+    return dragged && to !== place(dragged) ? to : undefined
+  }
+  // The sidebar's list, laid out as in Codex: what is pinned, the projects (each a submenu that folds)
+  // and, under 最近, the conversations outside any project.
   type Entry = NonNullable<MenuProps['items']>[number]
   function thread(c: Chat, pinned: boolean): Entry {
     return {
       key: c.id,
       className: 'thread',
-      icon: pinned ? <CodeXml /> : undefined,
+      icon: pinned ? <MessageCircle /> : undefined,
       label:
         rename === c.id ? (
           <Input
@@ -849,6 +911,17 @@ function App() {
             className="threadRow"
             title={titleOf(c) + ' · ' + (c.unread ? t('未读') : states[c.status] || '')}
             onContextMenu={(e) => openMenu(e, c.id)}
+            draggable
+            onDragStart={(e) => {
+              // Later: changing the page while the drag starts can cancel it.
+              setTimeout(() => drag(c))
+              e.dataTransfer.effectAllowed = 'move'
+              e.dataTransfer.setData('application/x-kiln-session', c.id)
+            }}
+            onDragEnd={() => {
+              drag(undefined)
+              hover(undefined)
+            }}
           >
             <span className="threadTitle">{titleOf(c)}</span>
             {dot(c) && <span className={'threadDot ' + dot(c)} aria-label={states[dot(c)]} />}
@@ -867,29 +940,47 @@ function App() {
         ),
     }
   }
-  function group(key: string, label: string, rows: Chat[], pinned = false): Entry {
+  function project(root: string): Entry {
+    const name = basename(root)
+    const rows = live.filter((c) => !c.pinned && place(c) === root)
+    const open = fold[root] === false
+    // A folded project shows the state that most needs the user among its conversations.
+    const mark =
+      !open && ['waiting', 'error', 'done', 'busy'].find((d) => rows.some((c) => dot(c) === d))
     return {
-      key: 'group:' + key,
+      key: 'project:' + root,
+      className: over === root ? 'dropping' : undefined,
+      icon: open ? <FolderOpen /> : <Folder />,
       label: (
-        <span className="groupRow" title={pinned ? undefined : key}>
-          <span className="threadTitle">{label}</span>
-          {!pinned && (
-            <Button
-              type="text"
-              size="small"
-              title={t('在 {name} 中新建', { name: label })}
-              icon={<Plus />}
-              onClick={(e) => {
-                e.stopPropagation()
-                add(key)
-              }}
-            />
-          )}
+        <span className="groupRow" title={root} data-place={root}>
+          <span className="threadTitle">{name}</span>
+          {mark && <span className={'threadDot ' + mark} aria-label={states[mark]} />}
+          <Button
+            type="text"
+            size="small"
+            title={t('在 {name} 中新建', { name })}
+            icon={<Plus />}
+            onClick={(e) => {
+              e.stopPropagation()
+              add(root)
+            }}
+          />
         </span>
       ),
-      children: rows.map((c) => thread(c, pinned)),
+      children: rows.map((c) => thread(c, false)),
     }
   }
+  const section = (key: string, label: string, children: Entry[], action?: React.ReactNode): Entry => ({
+    type: 'group',
+    key: 'section:' + key,
+    label: (
+      <span className="sectionRow" data-section={key}>
+        <span className="threadTitle">{label}</span>
+        {action}
+      </span>
+    ),
+    children,
+  })
   function openThread(key: string) {
     const c = chats.find((x) => x.id === key)
     if (!c) return
@@ -897,15 +988,43 @@ function App() {
     go(c.id)
   }
   const pinned = live.filter((c) => c.pinned)
-  const roots = [...new Set([...projects, ...live.map((c) => c.root)])]
-  const groups: Entry[] = [
-    ...(pinned.length ? [group('pinned', t('已置顶'), pinned, true)] : []),
-    ...roots.map((root) =>
-      group(
-        root,
-        basename(root),
-        live.filter((c) => !c.pinned && c.root === root),
-      ),
+  // The first five projects, and any other that is in use: the open conversation's, or one with a dot.
+  const few = roots.filter(
+    (root, i) =>
+      i < 5 || live.some((c) => place(c) === root && !c.pinned && (c.id === chat?.id || dot(c))),
+  )
+  const listed = all ? roots : few
+  const list: Entry[] = [
+    ...(pinned.length
+      ? [
+          section(
+            'pinned',
+            t('已置顶'),
+            pinned.map((c) => thread(c, true)),
+          ),
+        ]
+      : []),
+    ...(roots.length
+      ? [
+          section('projects', t('项目'), [
+            ...listed.map(project),
+            ...(few.length < roots.length
+              ? [{ key: 'more', className: 'moreRow', label: all ? t('显示更少') : t('显示更多') }]
+              : []),
+          ]),
+        ]
+      : []),
+    section(
+      'recents',
+      t('最近'),
+      live.filter((c) => !c.pinned && c.loose).map((c) => thread(c, false)),
+      <Button
+        type="text"
+        size="small"
+        title={t('新建无项目会话')}
+        icon={<Plus />}
+        onClick={() => add('')}
+      />,
     ),
   ]
   const sharedProps = {
@@ -916,6 +1035,8 @@ function App() {
     page,
     menu: openMenu,
     add,
+    projects: roots,
+    relocate,
     activate: (c: Chat) => {
       update(c)
       go(c.id)
@@ -1002,7 +1123,7 @@ function App() {
                   {t('在 {name} 中新建', { name: basename(root) })}
                 </Button>
                 {live
-                  .filter((c) => c.root === root)
+                  .filter((c) => place(c) === root)
                   .map((c) => (
                     <Button
                       type="text"
@@ -1053,7 +1174,8 @@ function App() {
             onClick={({ key }) =>
               (
                 ({
-                  new: () => add(chat?.root),
+                  // Outside any project; the strip above the box picks one. A project's + starts in it.
+                  new: () => add(''),
                   project: () => add(),
                   search: () => search(),
                   bots: () => show('bots'),
@@ -1062,24 +1184,41 @@ function App() {
               )[key]?.()
             }
           />
-          <div className="threads">
-            {groups.length ? (
-              <AntMenu
-                mode="inline"
-                inlineIndent={12}
-                selectedKeys={area === 'chat' && chat ? [chat.id] : []}
-                openKeys={groups.map((g) => String(g!.key)).filter((k) => !fold[k.slice(6)])}
-                onOpenChange={(keys) =>
-                  folds(
-                    Object.fromEntries(
-                      groups.map((g) => [String(g!.key).slice(6), !keys.includes(String(g!.key))]),
-                    ),
-                  )
-                }
-                items={groups}
-                onClick={({ key }) => openThread(key)}
-              />
-            ) : null}
+          <div
+            className="threads"
+            onDragOver={(e) => {
+              const to = dropPlace(e)
+              hover(to)
+              if (to !== undefined) e.preventDefault()
+            }}
+            onDragLeave={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) hover(undefined)
+            }}
+            onDrop={(e) => {
+              const to = dropPlace(e)
+              hover(undefined)
+              if (to === undefined) return
+              e.preventDefault()
+              void relocate(dragged!, to)
+            }}
+          >
+            <AntMenu
+              mode="inline"
+              inlineIndent={12}
+              selectedKeys={area === 'chat' && chat ? [chat.id] : []}
+              openKeys={listed.filter((root) => fold[root] === false).map((root) => 'project:' + root)}
+              onOpenChange={(keys) =>
+                folds({
+                  ...fold,
+                  ...Object.fromEntries(listed.map((root) => [root, !keys.includes('project:' + root)])),
+                })
+              }
+              items={list}
+              onClick={({ key }) => (key === 'more' ? listAll(!all) : openThread(key))}
+            />
+            {dragged && !dragged.loose && (
+              <div className={'moveOut' + (over === '' ? ' dropping' : '')}>{t('移出项目')}</div>
+            )}
           </div>
         </Layout.Sider>
       )}
@@ -1136,6 +1275,9 @@ function App() {
               <Button key="open" type="primary" icon={<FolderOpen />} onClick={() => add()}>
                 {t('打开项目')}
               </Button>,
+              <Button key="loose" onClick={() => add('')}>
+                {t('不选项目，直接开始')}
+              </Button>,
             ]}
           />
         </div>
@@ -1147,15 +1289,30 @@ function App() {
           rootClassName="rowMenu"
           onOpenChange={(open) => !open && pop(undefined)}
           menu={{
-            items: actions.map(([Icon, label, k, , disabled]) => ({
-              key: k,
-              label,
-              icon: <Icon />,
-              extra: k,
-              disabled,
-              danger: k === 'Backspace',
-            })),
-            onClick: ({ key }) => run(actions.find((a) => a[2] === key)![3]),
+            items: actions.flatMap(([Icon, label, k, , disabled]) => {
+              const item = {
+                key: k,
+                label,
+                icon: <Icon />,
+                extra: k,
+                disabled,
+                danger: k === 'Backspace',
+              }
+              if (k !== 'Backspace') return [item]
+              const move = {
+                key: 'move',
+                label: t('移动到项目'),
+                icon: <Folder />,
+                disabled: running(target),
+                popupClassName: 'placeMenu',
+                children: placeItems(roots, place(target)),
+              }
+              return [move, item]
+            }),
+            onClick: ({ key }) => {
+              const root = placeOf(key)
+              run(root === null ? actions.find((a) => a[2] === key)![3] : () => relocate(target, root))
+            },
           }}
         >
           <span className="menuAnchor" style={{ left: menu.x, top: menu.y }} />
@@ -1210,7 +1367,7 @@ function App() {
               <span>
                 <Match value={titleOf(c)} term={term} />
                 <small>
-                  {basename(c.root)}{' '}
+                  {placeName(place(c))}{' '}
                   {term && (
                     <Match
                       value={(said(c).find((v) => v.toLowerCase().includes(term)) || '').slice(0, 160)}

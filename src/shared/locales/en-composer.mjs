@@ -98,7 +98,10 @@ export default {
   在访达中显示: 'Reveal in Finder',
   在资源管理器中显示: 'Show in Explorer',
   复制路径: 'Copy path',
-  '更改文件夹…': 'Change folder…',
+  更改项目: 'Change project',
+  选择项目: 'Choose project',
+  无项目: 'No project',
+  '打开其他文件夹…': 'Open another folder…',
   '添加文件夹…': 'Add folder…',
   在终端中打开: 'Open in terminal',
   // Conversation states
@@ -134,6 +137,14 @@ export default {
     'No skills in this project yet. Skills live in .claude/skills in the project or your home folder.',
   打开项目文件夹: 'Open project folder',
   '在 {name} 中新建': 'New session in {name}',
+  移出项目: 'Remove from project',
+  最近: 'Recents',
+  显示更多: 'Show more',
+  显示更少: 'Show less',
+  新建无项目会话: 'New session without a project',
+  移动到项目: 'Move to project',
+  '已移到“{name}”': 'Moved to “{name}”',
+  '不选项目，直接开始': 'Start without a project',
   // Session row menu
   取消置顶: 'Unpin',
   置顶: 'Pin',
@@ -148,7 +159,6 @@ export default {
   // Conversation frame
   会话菜单: 'More options',
   文件: 'Files',
-  会话设置: 'Session settings',
   '今天想做点什么？': 'What can I help you with today?',
   回到底部: 'Jump to bottom',
   // Bot area

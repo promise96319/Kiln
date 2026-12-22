@@ -176,4 +176,6 @@ export default {
   好的: 'Yes',
   先不用: 'Not now',
   关闭: 'Close',
+  '这条消息发送时，会话还在别的文件夹里，所以不恢复文件。':
+    'This session was in another folder when the message was sent, so files aren’t restored.',
 }

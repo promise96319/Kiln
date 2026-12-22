@@ -91,9 +91,10 @@ export default {
     'Enter a model and an API key. Changing the address needs the key again.',
   文件资源管理器: 'File Explorer',
   未知的打开方式: 'Unknown app.',
-  选择这个会话使用的文件夹: 'Choose a folder for this session',
-  '已改用文件夹 {folder}。之后的消息从新的上下文开始，Claude 不再记得上面的对话。':
-    'Switched to {folder}. Messages from here start fresh; Claude won’t remember the conversation above.',
+  '已移到项目 {name}。Claude 记得上面的对话，之后在 {folder} 中工作。':
+    'Moved to {name}. Claude remembers the conversation above and now works in {folder}.',
+  '已移出项目。Claude 记得上面的对话，之后在 {folder} 中工作。':
+    'Moved out of its project. Claude remembers the conversation above and now works in {folder}.',
   未知请求: 'Unknown request.',
   关闭窗口会停止所有正在运行的对话: 'Closing the window stops every running session',
   继续运行: 'Keep running',
@@ -139,7 +140,7 @@ export default {
   暂不支持该二进制格式: 'This file type can’t be previewed.',
   这一轮的改动记录已不存在: 'The record of this turn’s changes is gone.',
   '改动超过 2 MB，请在外部编辑器中查看': 'The change is larger than 2 MB. Open it in an editor.',
-  '变更已更新，请刷新列表': 'The changes have been updated. Refresh the list.',
+  这个文件没有未提交的变更: 'This file has no uncommitted changes.',
   '仅支持预览 2 MB 以内的文件': 'Only files up to 2 MB can be previewed.',
   '备份已丢失：{file}': 'Backup is missing: {file}',
 

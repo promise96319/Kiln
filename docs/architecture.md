@@ -35,10 +35,10 @@ settings, permission rules and hooks exactly as the terminal does.
 | --- | --- |
 | `main.tsx` | The app shell: sidebar, header, conversation column, the Bot area and Settings. |
 | `Composer.tsx` | The input with its menus: model, effort, permission mode, slash commands, `@` mentions and attachments. |
+| `Places.tsx` | Where a session belongs: its project or none, and the menu for moving it. |
 | `Cards.tsx` | Conversation items: Markdown replies, tool calls, question and permission cards, and the changed-files summary. |
 | `Files.tsx` | The file panel and the Monaco viewer and diff editor. |
 | `Bots.tsx` | The Bot list and editor. |
-| `SessionPanel.tsx` | Per-session instructions and always-loaded skills. |
 | `Dialogs.tsx` | The Settings page and the rewind dialog. |
 | `Usage.tsx` | Plan usage next to the model picker. |
 | `themes.ts`, `tokens.ts`, `theme.tsx` | The light and dark palettes, given to Ant Design as its theme and to CSS as `--e-…` variables. |

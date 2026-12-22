@@ -45,6 +45,8 @@ export type Item = {
   steer?: 'pending' | 'seen'
   // On a prompt: the task list as its turn left it.
   todos?: Todo[]
+  // On a prompt or tool call: it ran before the conversation moved to its present folder.
+  away?: boolean
   // On a prompt: its turn was stopped, refused or failed before it ran to its end.
   halted?: boolean
 }
@@ -67,7 +69,9 @@ export type Model = {
 }
 export type Chat = {
   id: string
+  // The folder Claude works in. A loose conversation belongs to no project and has a folder of its own.
   root: string
+  loose?: boolean
   provider: 'local' | 'custom'
   session?: string
   branch?: { session: string; at: string }
@@ -80,10 +84,6 @@ export type Chat = {
   context?: { total_tokens: number; raw_max_tokens?: number; model?: string }
   mode: string
   title: string
-  // Added to the system prompt of every later turn.
-  instructions?: string
-  // Skills kept loaded for this conversation (catalog ids); their text goes with the instructions.
-  skills?: string[]
   status: string
   updated: number
   pinned?: boolean
@@ -125,7 +125,16 @@ export type Settings = {
 }
 // normal: thinking and tools folded. thinking: thinking unfolded. verbose: tools unfolded as well.
 export type View = 'normal' | 'thinking' | 'verbose'
-export type Entry = { path: string; dir?: boolean; name?: string; status?: string }
+export type Entry = {
+  path: string
+  dir?: boolean
+  name?: string
+  // For a changed file: how it differs from the last commit, its path before a rename, and the lines.
+  kind?: 'modified' | 'added' | 'deleted' | 'renamed' | 'conflict'
+  from?: string
+  added?: number
+  removed?: number
+}
 // A diff tab shows the working tree against git, or with `turn` one turn's change to the file, from
 // the copies kept by its first and last file tool calls.
 // turn: a turn's change to the file, from the copies its first and last calls kept, or when not every
@@ -136,6 +145,8 @@ export type Tab = {
   line?: number
   turn?: { first: string; last: string; calls?: string[] }
 }
+// Tells open tabs apart: a file and its changes are two, and so are the changes of two turns.
+export const tabId = (tab: Tab) => JSON.stringify([tab.path, tab.diff, tab.turn?.last])
 declare global {
   interface Window {
     desktop: {

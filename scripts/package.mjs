@@ -1,4 +1,4 @@
-import { cp, readFile, writeFile, mkdir, rename, rm, readdir } from 'node:fs/promises'
+import { cp, readFile, writeFile, mkdir, rename, rm, readdir, utimes } from 'node:fs/promises'
 import path from 'node:path'
 import { existsSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
@@ -82,8 +82,16 @@ async function macos() {
   )
   await app(path.join(contents, 'Resources', 'app'))
   execFileSync('codesign', ['--force', '--deep', '--sign', '-', build])
+  // By default an ad hoc signature is recognised by its hash, so macOS would forget the folder
+  // access the user allowed after every build. Naming the identifier keeps it. Only the app itself
+  // is signed again: the helpers have identifiers of their own.
+  const requirement = `=designated => identifier "${id}"`
+  execFileSync('codesign', ['--force', '--sign', '-', '--requirements', requirement, build])
+  execFileSync('codesign', ['--verify', '--deep', '--strict', build])
   await rm(target, { recursive: true, force: true })
   await rename(build, target)
+  // ditto keeps Electron.app's 1980 date; without a new one macOS can go on showing a cached icon.
+  await utimes(target, new Date(), new Date())
   return target
 }
 

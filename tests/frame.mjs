@@ -1,7 +1,7 @@
 // The main frame (sidebar, header, composer) against the real desktop process and SDK. A local
 // gateway stands in for the Messages API, so nothing leaves the machine and nothing is billed.
 import { _electron as electron } from 'playwright-core'
-import { mkdir, writeFile, mkdtemp, readFile, rm, access } from 'node:fs/promises'
+import { mkdir, writeFile, mkdtemp, readFile, readdir, realpath, rm, access } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
@@ -13,24 +13,27 @@ import { t as english, setLanguage } from '../src/shared/i18n.mjs'
 // checks that a new install starts in English. english('中文') gives the English a text should show.
 setLanguage('en')
 
-const tmp = await mkdtemp(path.join(tmpdir(), 'ember-frame-'))
+const tmp = await realpath(await mkdtemp(path.join(tmpdir(), 'ember-frame-')))
+// Stands in for the user's Documents, where conversations outside any project get their folders.
+const documents = path.join(tmp, 'documents')
 const project = path.join(tmp, 'notes-desktop')
 // No expected answers: the first tool result switches the gateway to plain text replies.
 const { server, url, requests } = await gateway(undefined, [])
 const errors = []
 let app, page
+// The user's own clipboard text while a check borrows the clipboard; put back even if the check fails.
+let clip
+async function restoreClip() {
+  if (clip === undefined) return
+  await app.evaluate(({ clipboard }, text) => clipboard.writeText(text), clip)
+  clip = undefined
+}
 const step = (name) => console.log('·', name)
 try {
   await mkdir(project)
   await mkdir('test-results', { recursive: true })
   execFileSync('git', ['init', '-q'], { cwd: project })
   await writeFile(path.join(project, 'example.ts'), 'export const example = 42\n')
-  // A project skill, to keep loaded for the conversation from its settings panel.
-  await mkdir(path.join(project, '.claude', 'skills', 'terse'), { recursive: true })
-  await writeFile(
-    path.join(project, '.claude', 'skills', 'terse', 'SKILL.md'),
-    '---\nname: terse\ndescription: 回答尽量简短\n---\n每次回答不超过三句话（技能标记 TERSE-SKILL）。\n',
-  )
   app = await electron.launch({
     args: ['--user-data-dir=' + path.join(tmp, 'profile'), '.'],
     // New conversations go to the mock gateway, never to the real Claude service.
@@ -38,6 +41,7 @@ try {
     timeout: 22000,
   })
   app.process().stderr.on('data', (s) => console.log(String(s).slice(0, 300)))
+  await app.evaluate(({ app }, dir) => app.setPath('documents', dir), documents)
   page = await app.firstWindow()
   page.setDefaultTimeout(15000)
   page.on('pageerror', (e) => {
@@ -75,10 +79,9 @@ try {
   )
   const actions = page.locator('header.head')
   const box = async (s) => (await actions.getByTitle(s).boundingBox()) ?? assert.fail(s)
-  // The title bar keeps two icons: 文件, then 设置 for this conversation.
-  const [files, settingsBox] = [await box('文件'), await box('设置')]
-  assert.ok(files.x + files.width <= settingsBox.x)
-  assert.equal(await actions.getByText('添加指令').count(), 0)
+  // The title bar keeps one icon: 文件.
+  await box('文件')
+  assert.equal(await actions.getByTitle('会话设置').count(), 0)
 
   // The folder is a fresh repository, so the composer shows its (unborn) branch beside the folder.
   assert.match(await page.locator('.composer .gitbranch .name').innerText(), /^(main|master|\S+)$/)
@@ -106,13 +109,17 @@ try {
     '权限模式',
   ])
   await page.keyboard.press('Escape')
-  // The folder under the box has Claude desktop's menu; there is no 本地 button beside it.
-  await page.locator('.composer .projectpick').click()
+  // A new conversation's project is on a strip above the box: its menu lists the projects at once.
+  const picked = page.locator('.composer .projectpick')
+  const strip = await page.locator('.composer .where').boundingBox()
+  assert.ok(strip.y < (await page.locator('.composer .entry').boundingBox()).y)
+  await picked.click()
   assert.deepEqual(await names('.folderMenu [role=menuitem]'), [
+    '无项目',
+    'notes-desktop',
+    '打开其他文件夹…',
     process.platform === 'darwin' ? '在访达中显示' : '在资源管理器中显示',
     '复制路径',
-    '更改文件夹…',
-    '添加文件夹…',
     '在终端中打开',
   ])
   await page.keyboard.press('Escape')
@@ -130,10 +137,22 @@ try {
   await snap('settings')
   await prefsPage.locator('.prefsNav button').filter({ hasText: 'Claude Code' }).click()
   await prefsPage.locator('.prefRow .path').waitFor()
-  // The conversation from opening the project is still blank, so 新建 goes back to it however often
-  // it is pressed, in automatic mode (which shows no tag).
+  // 新建 starts outside any project, whatever was open, and goes back to its blank conversation however
+  // often it is pressed. Picking a project files it there, in place of the blank one already there.
   await nav('新建会话').click()
   await nav('新建会话').click()
+  await picked.filter({ hasText: '选择项目' }).waitFor()
+  assert.equal(await page.locator('.thread').count(), 2)
+  await snap('choose')
+  const pick = async (name) => {
+    await picked.click()
+    await page.locator('.folderMenu').getByRole('menuitem', { name, exact: true }).click()
+    await picked.filter({ hasText: name }).waitFor()
+  }
+  await area.fill('选项目前写的草稿')
+  await pick('notes-desktop')
+  assert.equal(await area.inputValue(), '选项目前写的草稿')
+  await area.fill('')
   // Nothing under the box names the access method any more; the gateway's model shows it.
   await page
     .locator('.modelpick')
@@ -170,24 +189,6 @@ try {
     await area.press('Shift+Tab')
     await page.locator('.tag').getByText(name).waitFor()
   }
-
-  step('add instructions for the conversation')
-  // 设置 opens a panel with the conversation's instructions and the skills kept loaded for it.
-  await actions.getByTitle('会话设置').click()
-  const sessionPanel = page.locator('.sessionPanel')
-  await sessionPanel.getByLabel('会话指令').fill('回答时先给结论')
-  await sessionPanel.getByRole('button', { name: '保存' }).click()
-  await sessionPanel.getByRole('button', { name: '保存' }).and(page.locator('[disabled]')).waitFor()
-  // Only skills in use are listed; another is found by its description and added from the results.
-  await sessionPanel.getByPlaceholder('搜索并添加技能').fill('简短')
-  const option = sessionPanel.locator('.skill.option').filter({ hasText: 'terse' })
-  await option.getByText('回答尽量简短').waitFor({ timeout: 30000 })
-  await option.click()
-  await sessionPanel.locator('.skill.on').filter({ hasText: 'terse' }).waitFor()
-  assert.equal(await sessionPanel.locator('.skill.option').count(), 0)
-  await snap('session-settings')
-  await actions.getByTitle('会话设置').click()
-  await sessionPanel.waitFor({ state: 'hidden' })
 
   step('commands come from the SDK')
   await area.fill('/rew')
@@ -300,16 +301,16 @@ try {
   assert.equal(await readFile(note, 'utf8'), 'one\ntwo\n')
   const first = requests.find((r) => JSON.stringify(r.messages).includes('写入测试文件'))
   assert.equal(first.model, 'claude-opus-4-6')
-  assert.match(JSON.stringify(first.system), /回答时先给结论/)
-  assert.match(JSON.stringify(first.system), /TERSE-SKILL/)
   await snap('turn')
   // The changed file opens as this turn's diff, from the copies kept when the tool ran, not from git.
   const changes = stream.locator('.changes').last()
   await changes.getByText('已更改 1 个文件').waitFor()
   await changes.locator('.row').filter({ hasText: 'note.txt' }).click()
   const pane = page.locator('.files')
-  await pane.getByRole('tab', { name: '± note.txt' }).waitFor()
-  await pane.locator('.monaco-diff-editor').first().waitFor()
+  await pane.getByRole('tab', { name: 'note.txt' }).waitFor()
+  // The turn made the file, so it is shown whole, as added lines, without an empty other side.
+  await pane.locator('.monaco-editor .line-insert').first().waitFor()
+  assert.equal(await pane.locator('.monaco-diff-editor').count(), 0)
   assert.ok(
     await page.evaluate(() =>
       Object.keys(localStorage).some(
@@ -344,12 +345,10 @@ try {
   const nodes = panel.locator('.tree .ant-tree-node-content-wrapper')
   await nodes.filter({ hasText: 'example.ts' }).click()
   await page.locator('.monaco-editor').first().waitFor()
-  // Beside the conversation the panel is too narrow for both: the file takes the tree's place.
+  // The list stays when a file is picked, also beside the conversation, where the panel is narrow.
   const filter = panel.getByPlaceholder('筛选，或输入 ? 搜索')
-  await filter.waitFor({ state: 'hidden' })
+  assert.ok(await filter.isVisible())
   await panel.getByTitle('最大化').click()
-  await panel.getByTitle('显示文件树').click()
-  await filter.waitFor()
   // The edge between the file and the list drags the list wider.
   const list = panel.locator('.fileTree')
   const before = (await list.boundingBox()).width
@@ -368,23 +367,212 @@ try {
   await page.locator('.monaco-editor').first().waitFor()
   await filter.fill('')
   await panel.locator('.ant-tree-treenode-selected').filter({ hasText: 'example.ts' }).waitFor()
-  await panel.getByText('变更', { exact: true }).click()
-  await nodes.first().click()
+  const commit = ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qm', 'first']
+  execFileSync('git', ['add', '.'], { cwd: project })
+  execFileSync('git', commit, { cwd: project })
+  await writeFile(path.join(project, 'example.ts'), 'export const example = 43\n')
+  await writeFile(path.join(project, 'fresh.ts'), 'export const fresh = 1\nexport const more = 2\n')
+  await panel.locator('.fileTree').getByText('变更', { exact: true }).click()
+  const listed = (name) => nodes.filter({ hasText: name })
+  // Words and line counts instead of Git's letters.
+  await listed('example.ts').getByText('+1', { exact: true }).waitFor()
+  await listed('fresh.ts').getByText('新增', { exact: true }).waitFor()
+  await listed('fresh.ts').getByText('+2', { exact: true }).waitFor()
+  await listed('example.ts').click()
   await page.locator('.monaco-diff-editor').first().waitFor()
-  await panel.getByText('行内', { exact: true }).click()
+  // The list stays, marks the open change, and the next one is a click away.
+  await panel.locator('.ant-tree-treenode-selected').filter({ hasText: 'example.ts' }).waitFor()
+  await panel.getByTitle('并排').click()
+  await panel.getByTitle('行内').click()
   await snap('diff')
+  await listed('fresh.ts').click()
+  await panel.locator('.ant-tree-treenode-selected').filter({ hasText: 'fresh.ts' }).waitFor()
+  await panel.locator('.monaco-editor .line-insert').first().waitFor()
+  // Going through the list faster than the differences are worked out raises no error.
+  for (let i = 0; i < 6; i++) await listed(i % 2 ? 'fresh.ts' : 'example.ts').click()
+  // Nor does leaving a change at the moment its first place is brought into view.
+  await page.evaluate(async () => {
+    const until = (ok) =>
+      new Promise((done) => {
+        const look = () => (ok() ? done() : setTimeout(look, 2))
+        look()
+      })
+    const click = (name) =>
+      [...document.querySelectorAll('.files .tree .ant-tree-node-content-wrapper')]
+        .find((e) => e.innerText.includes(name))
+        .click()
+    const place = () => document.querySelector('.files .places button')
+    for (let i = 0; i < 5; i++) {
+      click('example.ts')
+      await until(place)
+      click('fresh.ts')
+      await until(() => !place())
+    }
+  })
+  // A long file shows where it differs beside the text, and goes from one place to the next.
+  const long = (edit) =>
+    Array.from({ length: 300 }, (_, i) => edit(i + 1) ?? 'line ' + (i + 1))
+      .filter((line) => line !== '')
+      .join('\n') + '\n'
+  await writeFile(
+    path.join(project, 'long.txt'),
+    long(() => undefined),
+  )
+  execFileSync('git', ['add', 'long.txt'], { cwd: project })
+  execFileSync('git', [...commit, '--', 'long.txt'], { cwd: project })
+  await writeFile(
+    path.join(project, 'long.txt'),
+    long((n) => ({ 5: 'edited 5', 150: '', 290: 'line 290\nadded after 290' })[n]),
+  )
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await listed('long.txt').click()
+  const places = panel.locator('.places button')
+  await page.waitForFunction(() => document.querySelectorAll('.files .places button').length === 3)
+  assert.deepEqual(await places.evaluateAll((list) => list.map((e) => e.className.split(' ')[0])), [
+    'modify',
+    'delete',
+    'insert',
+  ])
+  const steps = panel.locator('.steps')
+  const drawn = (content) =>
+    page.waitForFunction((want) => {
+      const box = document.querySelector('.files .editing > .editor').getBoundingClientRect()
+      return [...document.querySelectorAll('.files .view-line, .files .view-lines .view-line')].some(
+        (e) => {
+          const at = e.getBoundingClientRect()
+          return (
+            e.textContent.replace(/\u00a0/g, ' ') === want &&
+            at.top >= box.top &&
+            at.bottom <= box.bottom
+          )
+        },
+      )
+    }, content)
+  await drawn('edited 5')
+  await steps.getByText('1/3').waitFor()
+  await places.nth(2).click()
+  await drawn('added after 290')
+  await steps.getByText('3/3').waitFor()
+  await snap('places')
+  await steps.getByTitle('上一处改动').click()
+  await drawn('line 151')
+  await steps.getByText('2/3').waitFor()
+  await steps.getByTitle('下一处改动').click()
+  await steps.getByTitle('下一处改动').click()
+  await drawn('edited 5')
+  await steps.getByText('1/3').waitFor()
+  // The slider can be dragged where a mark lies over it.
+  const slider = panel.locator('.editor.modified .scrollbar.vertical > .slider')
+  const grip = await slider.boundingBox()
+  const mark = await places.nth(0).boundingBox()
+  const hold = [mark.x + mark.width / 2, mark.y + mark.height / 2]
+  assert.ok(hold[1] > grip.y && hold[1] < grip.y + grip.height)
+  await page.mouse.move(...hold)
+  await page.mouse.down()
+  await page.mouse.move(hold[0], hold[1] + 200, { steps: 5 })
+  await page.mouse.up()
+  assert.ok((await slider.boundingBox()).y > grip.y + 150)
+  await page.mouse.move(hold[0] - 200, hold[1])
+  await places.nth(0).click()
+  await steps.getByText('1/3').waitFor()
+  // Scrolled by hand, the count follows.
+  await page.locator('.files .editing > .editor').hover()
+  await page.waitForTimeout(600)
+  for (let i = 0; i < 160; i++) await page.mouse.wheel(0, 120)
+  await steps.getByText('3/3').waitFor()
+  // Seen in two columns instead of one, it is still the same place.
+  await places.nth(1).click()
+  await steps.getByText('2/3').waitFor()
+  await panel.getByTitle('并排').click()
+  await drawn('line 151')
+  await steps.getByText('2/3').waitFor()
+  await panel.getByTitle('行内').click()
+  await drawn('line 151')
+  await steps.getByText('2/3').waitFor()
+  // A file clicked in the list is only looked at, and the next one takes its tab; a double click keeps it.
+  const passing = panel.locator('.tabName.passing')
+  const settled = (want) =>
+    page.waitForFunction(
+      (want) =>
+        JSON.stringify([...document.querySelectorAll('.files .tabName')].map((e) => e.innerText)) ===
+        want,
+      JSON.stringify(want),
+    )
+  await settled(['long.txt'])
+  await listed('example.ts').click()
+  await settled(['example.ts'])
+  await listed('example.ts').dblclick()
+  await passing.waitFor({ state: 'hidden' })
+  await listed('fresh.ts').click()
+  await settled(['example.ts', 'fresh.ts'])
+  await listed('long.txt').click()
+  await settled(['example.ts', 'long.txt'])
+  // Going back to an open one does not open it twice, and the tab itself can be kept too.
+  await listed('example.ts').click()
+  await listed('long.txt').click()
+  await passing.filter({ hasText: 'long.txt' }).dblclick()
+  await passing.waitFor({ state: 'hidden' })
+  await listed('fresh.ts').click()
+  await settled(['example.ts', 'long.txt', 'fresh.ts'])
+  await panel.locator('.monaco-editor .line-insert').first().waitFor()
+  await page.waitForTimeout(500)
+  await snap('tabs')
+  await panel.locator('.tabName').filter({ hasText: 'long.txt' }).click({ button: 'middle' })
+  await settled(['example.ts', 'fresh.ts'])
+  await panel.locator('.ant-tabs-tab-active').filter({ hasText: 'fresh.ts' }).waitFor()
+  await panel.locator('.tabName').filter({ hasText: 'example.ts' }).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '关闭其他' }).click()
+  await settled(['example.ts'])
+  await panel.locator('.ant-tabs-tab-active').filter({ hasText: 'example.ts' }).waitFor()
+  // A change made elsewhere shows up when the window gets the focus back, without a refresh.
+  await writeFile(path.join(project, 'fresh.ts'), 'export const fresh = 1\n')
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await listed('fresh.ts').getByText('+1', { exact: true }).waitFor()
+  await panel.getByTitle('还原').click()
+  await listed('example.ts').click()
+  await panel.locator('.ant-tree-treenode-selected').filter({ hasText: 'example.ts' }).waitFor()
+  await snap('diff-beside')
+  await panel.getByTitle('最大化').click()
 
   // The preview toolbar has no copy button; copying a path goes through the clipboard without an error.
   assert.equal(await panel.getByTitle('复制文件').count(), 0)
-  const saved = await app.evaluate(({ clipboard }) => clipboard.readText())
+  clip = await app.evaluate(({ clipboard }) => clipboard.readText())
   await app.evaluate(({ clipboard }) => clipboard.writeText(''))
   await nodes.first().click({ button: 'right' })
   await page.getByRole('menuitem', { name: '复制路径' }).click()
   await page.waitForFunction(() => !document.querySelector('.ant-dropdown:not(.ant-dropdown-hidden)'))
-  assert.match(await app.evaluate(({ clipboard }) => clipboard.readText()), /\S/)
+  // The write is asynchronous and needs the window to have the focus.
+  let copied = ''
+  for (let i = 0; i < 30 && !copied; i++) {
+    copied = await app.evaluate(({ clipboard }) => clipboard.readText())
+    if (!copied) await page.waitForTimeout(100)
+  }
+  assert.match(copied, /\S/)
   assert.equal(await page.locator('.ant-message-error').count(), 0)
-  await app.evaluate(({ clipboard }, text) => clipboard.writeText(text), saved)
+  await restoreClip()
+
+  // Closing the last file keeps the list, and the button hides and shows it with no file open too.
+  const openTabs = panel.locator('.ant-tabs-tab-remove')
+  for (let n = await openTabs.count(); n; n--) {
+    await openTabs.first().click()
+    await page.waitForFunction(
+      (left) => document.querySelectorAll('.files .ant-tabs-tab-remove').length === left,
+      n - 1,
+    )
+  }
+  await list.waitFor()
+  await panel.getByTitle('隐藏文件树').click()
+  await list.waitFor({ state: 'hidden' })
+  await panel.getByText('打开的文件显示在这里').waitFor()
+  await snap('files-empty')
+  await panel.getByTitle('显示文件树').click()
+  await list.waitFor()
   await panel.getByTitle('还原').click()
+  // The same beside the conversation, where there is room for only one of the two.
+  await panel.getByTitle('隐藏文件树').click()
+  await list.waitFor({ state: 'hidden' })
+  await panel.getByTitle('显示文件树').click()
+  await list.waitFor()
 
   await panel.getByTitle('关闭侧栏').click()
   await panel.waitFor({ state: 'hidden' })
@@ -408,6 +596,8 @@ try {
   await area.fill('@rev')
   await area.press('Tab')
   assert.equal(await area.inputValue(), '@review ')
+  // The cursor is put after the name one frame later, which would undo the selection fill() types over.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done))))
   await area.fill('@review 检查 @exa')
   await page.locator('.options.refs').getByText('example.ts').click()
   assert.equal(await area.inputValue(), '@review 检查 @example.ts ')
@@ -498,16 +688,155 @@ try {
   await page.keyboard.press('Escape')
   await text('删除会话？').waitFor({ state: 'hidden' })
 
-  step('move a conversation that has turns to another folder')
+  step('drag a conversation onto another project: Claude keeps the context and works there')
+  const group = (name) => page.locator('.side .threads .ant-menu-submenu').filter({ hasText: name })
   const moved = path.join(tmp, 'notes-moved')
   await mkdir(moved)
   await app.evaluate(({ dialog }, dir) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] })
   }, moved)
-  await page.locator('.composer .projectpick').click()
-  await page.locator('.folderMenu [role=menuitem]').filter({ hasText: '更改文件夹' }).click()
-  await page.locator('.composer .projectpick').filter({ hasText: 'notes-moved' }).waitFor()
-  await page.locator('.stream .notice').filter({ hasText: '之后的消息从新的上下文开始' }).waitFor()
+  await nav('新建项目').click()
+  await picked.filter({ hasText: 'notes-moved' }).waitFor()
+  const dragging = page.locator('.threadRow').filter({ hasText: '笔记检查' })
+  const target = group('notes-moved').locator('.groupRow')
+  await dragging.hover()
+  await page.mouse.down()
+  const spot = await target.boundingBox()
+  await page.mouse.move(spot.x + 40, spot.y + 4, { steps: 4 })
+  await page.mouse.move(spot.x + 44, spot.y + 8, { steps: 4 })
+  await page.locator('.side .dropping').filter({ hasText: 'notes-moved' }).waitFor()
+  await snap('dragging')
+  await page.mouse.up()
+  await group('notes-moved').locator('.thread').filter({ hasText: '笔记检查' }).click()
+  await picked.filter({ hasText: 'notes-moved' }).waitFor()
+  assert.equal(await page.locator('.side .dropping').count(), 0)
+  assert.equal(
+    await group('notes-desktop').locator('.thread').filter({ hasText: '笔记检查' }).count(),
+    0,
+  )
+  await stream.locator('.notice').filter({ hasText: 'Claude 记得上面的对话' }).waitFor()
+  await snap('moved')
+  await area.fill('搬家后的问题')
+  await area.press('Enter')
+  await stream.locator('article.user').filter({ hasText: '搬家后的问题' }).waitFor()
+  await idle()
+  const after = requests.findLast((r) => JSON.stringify(r.messages.at(-1)).includes('搬家后的问题'))
+  assert.match(JSON.stringify(after.messages), /排版示例/)
+  assert.ok(JSON.stringify(after).includes(moved), 'Claude is told the new folder')
+
+  step('a conversation outside any project gets a folder with its first message')
+  const scratches = path.join(documents, 'Kiln')
+  // They are listed under 最近, below the projects.
+  const recents = page
+    .locator('.side .ant-menu-item-group')
+    .filter({ has: page.locator('[data-section=recents]') })
+  const loose = recents.locator('.thread')
+  // Below the box, a conversation with messages has the folder menu.
+  await picked.click()
+  assert.deepEqual(await names('.folderMenu [role=menuitem]'), [
+    '更改项目',
+    process.platform === 'darwin' ? '在访达中显示' : '在资源管理器中显示',
+    '复制路径',
+    '在终端中打开',
+    '添加文件夹…',
+  ])
+  await page.keyboard.press('Escape')
+  assert.deepEqual(await names('.side .sectionRow'), ['项目', '最近'])
+  await recents.locator('.sectionRow').hover()
+  await recents.getByTitle('新建无项目会话').click()
+  await picked.filter({ hasText: '选择项目' }).waitFor()
+  await snap('loose')
+  await assert.rejects(access(scratches))
+  assert.equal(await loose.count(), 1)
+  await pick('notes-moved')
+  assert.equal(await group('notes-moved').locator('.thread').count(), 2)
+  assert.equal(await loose.count(), 0)
+  // A project's + starts in that project; 新建 never does.
+  await group('notes-desktop').locator('.groupRow').hover()
+  await group('notes-desktop').getByTitle('在 notes-desktop 中新建').click()
+  await picked.filter({ hasText: 'notes-desktop' }).waitFor()
+  await nav('新建会话').click()
+  await picked.filter({ hasText: '选择项目' }).waitFor()
+  await area.fill('随便聊聊')
+  await area.press('Enter')
+  await stream.locator('article.user').filter({ hasText: '随便聊聊' }).waitFor()
+  await idle()
+  const [day] = await readdir(scratches)
+  assert.match(day, /^\d{4}-\d\d-\d\d$/)
+  assert.deepEqual(await readdir(path.join(scratches, day)), ['随便聊聊'])
+
+  step('move it into a project from its row menu')
+  await loose.first().click({ button: 'right' })
+  await page.locator('.rowMenu').getByText('移动到项目', { exact: true }).hover()
+  await page
+    .locator('.placeMenu')
+    .getByRole('menuitem', { name: 'notes-desktop', exact: true })
+    .waitFor()
+  await snap('move-menu')
+  await page.locator('.placeMenu').getByRole('menuitem', { name: 'notes-desktop', exact: true }).click()
+  await picked.filter({ hasText: 'notes-desktop' }).waitFor()
+  assert.equal(await loose.count(), 0)
+  // Nothing was put in its folder, so the folder goes too.
+  assert.deepEqual(await readdir(scratches), [])
+
+  step('drag it back out of the project')
+  await page.locator('.threadRow').filter({ hasText: '随便聊聊' }).hover()
+  await page.mouse.down()
+  const from = await page.locator('.threadRow').filter({ hasText: '随便聊聊' }).boundingBox()
+  await page.mouse.move(from.x + 50, from.y + 12, { steps: 4 })
+  const out = page.locator('.side .moveOut')
+  await out.waitFor()
+  const exit = await out.boundingBox()
+  await page.mouse.move(exit.x + 60, exit.y + 10, { steps: 6 })
+  // The first move onto an element only enters it; the next one is over it.
+  await page.mouse.move(exit.x + 64, exit.y + 14, { steps: 2 })
+  await page.locator('.side .moveOut.dropping').waitFor()
+  await snap('move-out')
+  await page.mouse.up()
+  await loose.filter({ hasText: '随便聊聊' }).waitFor()
+  await out.waitFor({ state: 'hidden' })
+  await picked.filter({ hasText: '无项目' }).waitFor()
+  await snap('loose-listed')
+  assert.equal((await readdir(scratches)).length, 1)
+
+  step('projects fold, and past five the rest wait behind 显示更多')
+  const projects = page.locator('.side .threads .ant-menu-submenu')
+  for (const n of [1, 2, 3, 4]) {
+    const dir = path.join(tmp, 'extra-' + n)
+    await mkdir(dir)
+    await app.evaluate(({ dialog }, dir) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] })
+    }, dir)
+    await nav('新建项目').click()
+    await picked.filter({ hasText: 'extra-' + n }).waitFor()
+  }
+  assert.equal(await projects.count(), 5)
+  assert.equal(await group('notes-desktop').count(), 0)
+  await page.locator('.side .moreRow').click()
+  await group('notes-desktop').waitFor()
+  await page.locator('.side .moreRow').filter({ hasText: '显示更少' }).click()
+  await group('notes-desktop').waitFor({ state: 'detached' })
+  for (const n of [1, 2, 3])
+    await group('extra-' + n)
+      .locator('.groupRow')
+      .click()
+  await group('extra-1').locator('.thread').waitFor({ state: 'hidden' })
+  await page.locator('header.head').hover()
+  await page.waitForTimeout(400)
+  await snap('sections')
+  // Every project looks alike, folded or open, and none is scrolled sideways.
+  const looks = await projects
+    .locator('.ant-menu-submenu-title')
+    .evaluateAll((rows) =>
+      rows.map((row) => [
+        row.querySelector('svg').getBoundingClientRect().x,
+        row.querySelector('.threadTitle').getBoundingClientRect().x,
+        getComputedStyle(row).color,
+        row.scrollWidth - row.clientWidth,
+      ]),
+    )
+  for (const look of looks) assert.deepEqual(look, looks[0])
+  assert.equal(looks[0][3], 0)
 
   step('switch the language to English from 设置: the window reloads in English')
   await page.locator('.side .bar .prefs').click()
@@ -528,6 +857,7 @@ try {
   await page?.screenshot({ path: 'test-results/frame-failure.png' }).catch(() => {})
   throw e
 } finally {
+  await restoreClip().catch(() => {})
   await app?.close()
   server.close()
   await rm(tmp, { recursive: true, force: true }).catch(() => {})
