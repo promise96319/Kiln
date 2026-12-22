@@ -24,7 +24,7 @@ Claude Code 在终端里很好用，但同时在几个仓库里跑长任务时�
 - **文件和差异就在旁边**：文件栏有目录树、按文件名或内容搜索，以及相对 Git `HEAD` 的变更，用 Monaco 查看。一轮改过的文件可以并排看差异。
 - **执行中继续发消息**：执行中发出的消息会在 Claude 做完当前这一步后送到；也可以先排队，等这一轮结束再发。提问和权限请求以卡片形式出现，点选即可作答。
 - **回退和分叉**：可以回到任意一条消息，恢复对话、文件或两者；也可以从任意位置分出一个新会话。
-- **套餐用量一目了然**：5 小时和每周额度显示在模型选择旁边，超过 75% 标黄、超过 85% 标红，到 95% 暂停发送。
+- **套餐用量一目了然**：5 小时和每周额度是侧栏左下角的一个圆环（上弧是 5 小时，下弧是每周），悬停看剩余多少，超过 75% 标黄、超过 85% 标红，到 95% 暂停发送。
 
 ## 使用要求
 
@@ -53,15 +53,15 @@ macOS 上会生成 `release/Kiln-<芯片架构>/Kiln.app`，Windows 上生成 `r
 
 ## 日常使用
 
-| 操作 | macOS | Windows |
-| --- | --- | --- |
-| 新建会话（在输入框上方选项目） | ⌘N | Ctrl N |
-| 搜索会话 | ⌘K | Ctrl K |
-| 显示或隐藏侧栏 | ⌘B | Ctrl B |
-| 打开文件栏 | ⌘P | Ctrl P |
-| 在对话中查找 | ⌘F | Ctrl F |
-| Claude 执行中把消息排队 | ⌘Enter | Ctrl Enter |
-| 切换权限模式 | Shift Tab | Shift Tab |
+| 操作                           | macOS     | Windows    |
+| ------------------------------ | --------- | ---------- |
+| 新建会话（在输入框上方选项目） | ⌘N        | Ctrl N     |
+| 搜索会话                       | ⌘K        | Ctrl K     |
+| 显示或隐藏侧栏                 | ⌘B        | Ctrl B     |
+| 打开文件栏                     | ⌘P        | Ctrl P     |
+| 在对话中查找                   | ⌘F        | Ctrl F     |
+| Claude 执行中把消息排队        | ⌘Enter    | Ctrl Enter |
+| 切换权限模式                   | Shift Tab | Shift Tab  |
 
 - **权限模式**：「自动」由 Claude Code 的分类器放行低风险操作；「接受编辑」自动通过文件修改；「计划」先探索并给出方案再动手；「手动」每次都询问；「跳过权限」不再询问任何操作，需要先在设置里开启，只适合可以随时丢弃的环境。
 - **Bot**（侧栏的「Bot」）：每个 Bot 可以设置人格、运行配置（模型、思考强度、权限模式和内置工具）、技能（来自 `~/.claude/skills` 和项目的 `.claude/skills`），以及 MCP 服务（来自 `~/.claude.json`、`.mcp.json` 或粘贴的 JSON）。
@@ -97,5 +97,7 @@ npm run package   # 为当前平台构建应用，输出到 release/
 ## 许可证
 
 [MIT](LICENSE) © promise96319
+
+文件图标来自 [File Icons](https://github.com/file-icons/vscode)，适用[各自的许可证](src/renderer/icons/LICENSE.md)。
 
 Claude 和 Claude Code 是 Anthropic, PBC 的商标。Kiln 依赖的 [Claude Agent SDK](https://www.npmjs.com/package/@anthropic-ai/claude-agent-sdk) 按 Anthropic 自己的条款发布。

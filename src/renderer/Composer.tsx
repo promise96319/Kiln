@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, type RefObject, type KeyboardEvent } from 'react'
-import { Button, Dropdown, Flex, Input, Segmented, Switch, Tag, Typography, type MenuProps } from 'antd'
+import { Button, Dropdown, Flex, Input, Segmented, Tag, Typography, type MenuProps } from 'antd'
 import {
   Plus,
   ArrowUp,
@@ -10,12 +10,10 @@ import {
   ShieldCheck,
   SquareSlash,
   Paperclip,
-  CircleDot,
   Square,
   Pencil,
   Bot as BotIcon,
   FileText,
-  Puzzle,
   RotateCcw,
   TriangleAlert,
   GitBranch,
@@ -23,7 +21,7 @@ import {
 } from 'lucide-react'
 import { routeBot, fileReference } from '../shared/bots.mjs'
 import { intake, limits, Pictures } from './Attach'
-import { Usage, usePlanUsage, resetsAt, windowName } from './Usage'
+import { resetsAt, windowName, type Window } from './Usage'
 import { t } from './i18n'
 import {
   basename,
@@ -83,13 +81,8 @@ type Row = {
   // A badge that warns, such as the extra usage of the highest effort.
   warn?: boolean
   detail?: string
-  // A line above the row that starts a new part of the menu, with an optional small caption.
+  // A line above the row that starts a new part of the menu.
   cut?: boolean
-  caption?: string
-  // A switch on the right instead of a value, for an option that is on or off.
-  toggle?: boolean
-  // A pill on the right that points to a paid extra.
-  offer?: string
   desc?: string
   checked?: boolean
   child?: Screen
@@ -123,8 +116,9 @@ type Props = {
   input: RefObject<HTMLTextAreaElement | null>
   patch: (v: object) => void
   add: () => void
-  page: (name: string) => void
   prefs: () => void
+  // Over 95% of the 5-hour or weekly limit the composer takes no more messages until it resets.
+  blocked?: Window
   files: (diff?: boolean) => void
   rewind: (turn: Item) => void
 }
@@ -139,8 +133,8 @@ export function Composer({
   input,
   patch,
   add,
-  page,
   prefs,
+  blocked,
   files,
   rewind,
 }: Props) {
@@ -217,16 +211,13 @@ export function Composer({
     )
   const prompts = chat.events.filter((e) => e.kind === 'user' && !e.steer)
   const escaped = useRef(0)
-  const usage = usePlanUsage(chat)
-  // Over 95% of the 5-hour or weekly limit the composer takes no more messages until it resets.
-  const blocked = usage.blocked
   const [gitBranch, setBranch] = useState<string | null>(null)
+  // Read on opening, also while a turn runs, and again when one starts or ends.
   useEffect(() => {
     let live = true
-    if (!busy)
-      call('branch', chat.id)
-        .then((b: string | null) => live && setBranch(b))
-        .catch(() => live && setBranch(null))
+    call('branch', chat.id)
+      .then((b: string | null) => live && setBranch(b))
+      .catch(() => live && setBranch(null))
     return () => {
       live = false
     }
@@ -580,9 +571,7 @@ export function Composer({
         Icon: Folder,
         action: () => folder.current?.click(),
       },
-      { label: t('导入 GitHub 议题'), Icon: CircleDot, disabled: true },
       { label: t('斜杠命令'), Icon: SquareSlash, action: slash },
-      { label: t('插件'), Icon: Puzzle, action: () => page('plugins') },
       branch('mode', modeName, ShieldCheck),
     ],
     model: [
@@ -594,15 +583,6 @@ export function Composer({
       })),
       { ...branch('effort', efforts[chat.effort || '']), cut: true },
       { ...branch('more'), cut: true },
-      {
-        label: t('启用快速模式'),
-        detail: t('需要用量额度'),
-        offer: t('购买额度'),
-        desc: t('Kiln 暂不支持快速模式'),
-        disabled: true,
-        cut: true,
-        caption: t('快速模式'),
-      },
     ],
     more: extra.map((m) => ({
       ...select(m.displayName, () => chooseModel(isDefault(m) ? '' : m.value), m === picked),
@@ -621,14 +601,6 @@ export function Composer({
         warn: v === 'max',
         disabled: !supported.includes(v),
       })),
-      {
-        label: 'Ultracode',
-        detail: t('大型编程任务。Claude 规划并执行工作流。'),
-        desc: t('Kiln 暂不支持 Ultracode'),
-        disabled: true,
-        toggle: true,
-        cut: true,
-      },
     ],
     rewind: prompts
       .filter((e) => e.checkpoint)
@@ -799,26 +771,13 @@ export function Composer({
         popupClassName: 'options ' + r.child,
         children: items(r.child, true),
       }
-    const extra = r.toggle ? (
-      <Switch size="small" checked={!!r.checked} disabled={r.disabled} />
-    ) : r.checked ? (
-      <Check />
-    ) : r.offer ? (
-      <Tag bordered={false} className="offer">
-        {r.offer}
-      </Tag>
-    ) : (
-      r.value
-    )
-    return { ...base, extra }
+    return { ...base, extra: r.checked ? <Check /> : r.value }
   }
   function items(kind: Screen, nested = false): MenuItem[] {
-    // Rows that start a new part of the menu get a line above them and, if any, their caption.
+    // Rows that start a new part of the menu get a line above them.
     const rows = screens[kind].flatMap((r, i): MenuItem[] => {
       const row = entry(kind, r, i, nested)
       const line: MenuItem[] = r.cut && i > 0 ? [{ type: 'divider', key: kind + ':cut' + i }] : []
-      if (r.caption)
-        return [...line, { type: 'group', key: kind + ':group' + i, label: r.caption, children: [row] }]
       return [...line, row]
     })
     if (!rows.length)
@@ -856,8 +815,8 @@ export function Composer({
   }
   const branchKey = child ? menu + ':' + screens[menu as Screen].findIndex((r) => r.child === child) : ''
   const fresh = !chat.events.length
-  // The project and its branch. As in Codex, a new conversation picks its project from a strip above the
-  // box; once it has messages they sit below the box, with the folder menu of Claude desktop.
+  // The project and its branch, always below the box so they stay put once the conversation starts. A new
+  // conversation's menu lists the projects at once; later it is the folder menu of Claude desktop.
   const where = (
     <>
       <Dropdown
@@ -1036,11 +995,6 @@ export function Composer({
             )}
           </Flex>
         )}
-        {fresh && (
-          <Flex className="where" align="center" gap={2}>
-            {where}
-          </Flex>
-        )}
         <div
           className="entry"
           onDragOver={(e) => {
@@ -1143,7 +1097,7 @@ export function Composer({
           </Flex>
         </div>
         <Flex className="underbar" align="center" gap={2}>
-          {!fresh && where}
+          {where}
           <span className="grow" />
           <Button
             size="small"
@@ -1156,7 +1110,6 @@ export function Composer({
             <Typography.Text type="secondary">{efforts[chat.effort || ''] || ''}</Typography.Text>
             <ChevronDown />
           </Button>
-          <Usage usage={usage} />
           {mode !== 'auto' && (
             <Tag className="tag" color={mode === 'plan' ? 'blue' : 'orange'}>
               <span role="button" tabIndex={0} onClick={() => toggle('mode')}>

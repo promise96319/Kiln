@@ -748,6 +748,29 @@ test('changes name renames and conflicts, and work before the first commit', asy
   assert.equal((await read(root, 'renamed.txt', true)).previous.text, 'one\ntwo\nthree\n')
   assert.equal((await read(root, 'both.txt', true)).previous.text, 'ours\n')
 })
+test('pictures open up to 20 MB and text up to 2 MB, also from the last commit', async (t) => {
+  const root = await realpath(await mkdtemp(path.join(tmpdir(), 'ember-large-')))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const git = (...args) => execFileSync('git', args, { cwd: root })
+  const bytes = (n, fill) => Buffer.alloc(n * 1024 * 1024, fill)
+  const sized = (v) => Buffer.from(v.image.split(',')[1], 'base64').length
+  git('init', '-q')
+  await writeFile(path.join(root, 'shot.png'), bytes(6, 1))
+  git('add', '.')
+  git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'one')
+  await writeFile(path.join(root, 'shot.png'), bytes(7, 2))
+  await writeFile(path.join(root, 'new.png'), bytes(5, 3))
+  await writeFile(path.join(root, 'huge.png'), bytes(21, 4))
+  await writeFile(path.join(root, 'long.txt'), bytes(3, 'a'))
+  const { current, previous } = await read(root, 'shot.png', true)
+  assert.deepEqual([sized(previous), sized(current)], [6 * 1024 * 1024, 7 * 1024 * 1024])
+  await assert.rejects(read(root, 'huge.png'), /20 MB/)
+  await assert.rejects(read(root, 'long.txt'), /2 MB/)
+  // A new picture is listed without line counts.
+  const added = (await changes(root)).find((f) => f.path === 'new.png')
+  assert.deepEqual([added.kind, added.added], ['added', undefined])
+})
+
 test('catalog lists SDK commands without sending a message and separates gateway models', async (t) => {
   const root = await temp(t)
   const { server, url, requests } = await gateway()

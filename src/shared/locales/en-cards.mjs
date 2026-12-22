@@ -7,6 +7,8 @@ export default {
   // Code blocks and split buttons
   复制代码: 'Copy code',
   更多选项: 'More options',
+  已复制: 'Copied',
+  纯文本: 'Plain text',
   // Question cards
   其他回答: 'Other',
   提交: 'Submit',

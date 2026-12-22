@@ -1,8 +1,20 @@
 // The main frame (sidebar, header, composer) against the real desktop process and SDK. A local
 // gateway stands in for the Messages API, so nothing leaves the machine and nothing is billed.
 import { _electron as electron } from 'playwright-core'
-import { mkdir, writeFile, mkdtemp, readFile, readdir, realpath, rm, access } from 'node:fs/promises'
+import {
+  mkdir,
+  stat,
+  writeFile,
+  mkdtemp,
+  readFile,
+  readdir,
+  realpath,
+  rm,
+  access,
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
+import { randomFillSync } from 'node:crypto'
+import { crc32, deflateSync } from 'node:zlib'
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import assert from 'node:assert/strict'
@@ -29,6 +41,29 @@ async function restoreClip() {
   clip = undefined
 }
 const step = (name) => console.log('·', name)
+// A PNG of random colours, which do not compress, so the file is about as large as its pixels.
+function noise(width, height) {
+  const rows = randomFillSync(Buffer.alloc(height * (1 + width * 3)))
+  for (let y = 0; y < height; y++) rows[y * (1 + width * 3)] = 0
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type), data])
+    const out = Buffer.alloc(body.length + 8)
+    out.writeUInt32BE(data.length)
+    body.copy(out, 4)
+    out.writeUInt32BE(crc32(body), body.length + 4)
+    return out
+  }
+  const head = Buffer.alloc(13)
+  head.writeUInt32BE(width)
+  head.writeUInt32BE(height, 4)
+  head.set([8, 2], 8)
+  return Buffer.concat([
+    Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'),
+    chunk('IHDR', head),
+    chunk('IDAT', deflateSync(rows)),
+    chunk('IEND', Buffer.alloc(0)),
+  ])
+}
 try {
   await mkdir(project)
   await mkdir('test-results', { recursive: true })
@@ -75,7 +110,7 @@ try {
   await snap('home')
   assert.deepEqual(
     (await names('.nav [role=menuitem]')).map((t) => t.replace(/\s*Ctrl \w$/, '')),
-    ['新建会话', '新建项目', '搜索', 'Bot', '更多'],
+    ['新建会话', '新建项目', '搜索', 'Bot'],
   )
   const actions = page.locator('header.head')
   const box = async (s) => (await actions.getByTitle(s).boundingBox()) ?? assert.fail(s)
@@ -86,34 +121,24 @@ try {
   // The folder is a fresh repository, so the composer shows its (unborn) branch beside the folder.
   assert.match(await page.locator('.composer .gitbranch .name').innerText(), /^(main|master|\S+)$/)
 
-  step('the 更多 sheet and the + menu follow the preview; missing features say so')
-  await nav('更多').click()
-  const more = page.getByRole('dialog', { name: '更多' })
-  assert.deepEqual(await more.locator('.ant-modal-body button').allInnerTexts(), [
-    '技能',
-    '项目',
-    '您的资料库',
-    '插件',
-  ])
-  await snap('more')
-  await more.getByText('插件', { exact: true }).click()
-  await page.getByRole('dialog', { name: '插件' }).getByText('Kiln 暂不支持插件。').waitFor()
-  await page.keyboard.press('Escape')
+  step('the + menu lists only what works')
   await page.locator('.entry [title="添加"]').click()
   assert.deepEqual(await names('.ant-dropdown.options.plus [role=menuitem]'), [
     '添加文件或照片',
     '添加文件夹',
-    '导入 GitHub 议题',
     '斜杠命令',
-    '插件',
     '权限模式',
   ])
   await page.keyboard.press('Escape')
-  // A new conversation's project is on a strip above the box: its menu lists the projects at once.
+  // A new conversation's project is below the box, as in any other: its menu lists the projects at once.
   const picked = page.locator('.composer .projectpick')
-  const strip = await page.locator('.composer .where').boundingBox()
-  assert.ok(strip.y < (await page.locator('.composer .entry').boundingBox()).y)
+  const entry = await page.locator('.composer .entry').boundingBox()
+  assert.ok((await picked.boundingBox()).y >= entry.y + entry.height)
   await picked.click()
+  await page.locator('.folderMenu').getByText('无项目').waitFor()
+  await page.locator('.ant-dropdown.options.plus').waitFor({ state: 'hidden' })
+  await page.waitForTimeout(300)
+  await snap('project-menu')
   assert.deepEqual(await names('.folderMenu [role=menuitem]'), [
     '无项目',
     'notes-desktop',
@@ -126,7 +151,7 @@ try {
   assert.equal(await page.locator('.composer .underbar').getByText('本地').count(), 0)
 
   step('设置 is a page with its sections, and offers neither an API nor colour themes')
-  await page.locator('.side .bar .prefs').click()
+  await page.locator('.side .foot .prefs').click()
   const prefsPage = page.locator('.center.settings')
   assert.deepEqual(await prefsPage.locator('.prefsNav button').allInnerTexts(), [
     '通用',
@@ -162,6 +187,62 @@ try {
   assert.equal(await page.locator('.composer .tag').count(), 0)
   await snap('custom')
 
+  step('the plan usage ring at the foot of the sidebar, and the row with the window buttons')
+  assert.equal(await page.locator('.side .usage').count(), 0)
+  // The test account has no plan: the answer is replaced with a sample.
+  await app.evaluate(({ ipcMain }) => {
+    const real = ipcMain._invokeHandlers.get('workspace')
+    const windows = [
+      { key: 'five_hour', used: 20, resets: new Date(Date.now() + 3600e3).toISOString() },
+      { key: 'seven_day', used: 80, resets: new Date(Date.now() + 2 * 86400e3).toISOString() },
+    ]
+    ipcMain.removeHandler('workspace')
+    ipcMain.handle('workspace', (e, op, ...args) =>
+      op === 'usage' ? { value: { available: true, windows } } : real(e, op, ...args),
+    )
+  })
+  await page.reload()
+  const limits = page.locator('.usageDetail .limit')
+  // The real pointer passing over the test window can end a hover, so it is tried again.
+  for (let i = 0; i < 3 && !(await limits.first().isVisible()); i++) {
+    await page.mouse.move(400, 300)
+    await page.locator('.side .usage').hover()
+    await limits
+      .first()
+      .waitFor({ timeout: 3000 })
+      .catch(() => {})
+  }
+  await limits.first().waitFor()
+  const said = await limits.allInnerTexts()
+  assert.match(said[0], /^5 小时额度 · 剩余 80%\s+.*重置$/)
+  assert.match(said[1], /^每周额度 · 剩余 20%\s+.*重置$/)
+  // The upper arc is the 5-hour limit and the lower one the weekly, each filled by what is left.
+  const arc = (key) => page.locator(`.side .usage [data-limit=${key}] path`)
+  const filled = async (key) => parseFloat(await arc(key).nth(1).getAttribute('stroke-dasharray'))
+  assert.deepEqual([await filled('five_hour'), await filled('seven_day')], [80, 20])
+  assert.ok(
+    (await arc('five_hour').first().boundingBox()).y < (await arc('seven_day').first().boundingBox()).y,
+  )
+  await snap('usage')
+  await page.locator('header.head').hover()
+  if (process.platform === 'darwin') {
+    // The first button clears the window's own three, whether the sidebar is open or not.
+    const left = async (s) => (await page.locator(s).first().boundingBox()).x
+    assert.ok((await left('.side .bar button')) >= 80)
+    await page.locator('.side .bar button').click()
+    assert.ok((await left('header.head button')) >= 80)
+    await snap('no-sidebar')
+    // Full screen has no such buttons, so nothing is kept free for them.
+    const full = (name) =>
+      app.evaluate(({ BrowserWindow }, n) => BrowserWindow.getAllWindows()[0].emit(n), name)
+    await full('enter-full-screen')
+    await page.locator('html.full').waitFor()
+    assert.ok((await left('header.head button')) < 30)
+    await full('leave-full-screen')
+    await page.locator('html:not(.full)').waitFor()
+    await page.getByTitle('显示侧栏').click()
+  }
+
   step('switch the model from the composer')
   await page.locator('.modelpick').click()
   await page
@@ -169,7 +250,6 @@ try {
     .filter({ hasText: 'Sonnet 4.6' })
     .filter({ hasText: '默认' })
     .waitFor()
-  await page.locator('.options.model [aria-disabled=true]').getByText('启用快速模式').waitFor()
   await page.locator('.options.model').getByText('Opus 4.6').click()
   await page.locator('.modelpick').filter({ hasText: 'Opus 4.6' }).waitFor()
   // Picking an effort closes the menu and its submenu.
@@ -203,6 +283,10 @@ try {
   await area.press('Enter')
   const choice = stream.locator('.question').getByRole('button', { name: /甲/ })
   await choice.waitFor({ timeout: 40000 })
+  // Opened while its turn runs, a conversation still shows the branch.
+  await page.reload()
+  await choice.waitFor()
+  await page.locator('.composer .gitbranch').waitFor()
   // While the turn runs, the send button is the stop button and no status bar sits above the box.
   await page.locator('.composer .entry .stop').waitFor()
   assert.equal(await page.locator('.composer .queue').count(), 0)
@@ -343,6 +427,48 @@ try {
   await actions.getByTitle('文件').click()
   const panel = page.locator('.files')
   const nodes = panel.locator('.tree .ant-tree-node-content-wrapper')
+  // Files carry the icon of their type, drawn from a font that has loaded.
+  const badge = (name) =>
+    nodes
+      .filter({ hasText: name })
+      .locator('.fileIcon')
+      .evaluate((e) => {
+        const { fontFamily, color } = getComputedStyle(e)
+        return [e.textContent, fontFamily, color].join(' ')
+      })
+  await writeFile(path.join(project, 'icon.md'), '# Icon\n')
+  await writeFile(path.join(project, 'icon.zzz'), 'plain\n')
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await nodes.filter({ hasText: 'icon.zzz' }).waitFor()
+  const badges = await Promise.all(['example.ts', 'icon.md', 'icon.zzz'].map(badge))
+  assert.equal(new Set(badges).size, 3, badges.join('\n'))
+  await page.waitForFunction(() =>
+    [...document.fonts].some((f) => f.family === 'icons-fi' && f.status === 'loaded'),
+  )
+  await rm(path.join(project, 'icon.md'))
+  await rm(path.join(project, 'icon.zzz'))
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await nodes.filter({ hasText: 'icon.zzz' }).waitFor({ state: 'detached' })
+  // A PNG larger than text may be opens as a picture that fits the panel, and a click enlarges it.
+  await writeFile(path.join(project, 'shot.png'), noise(2000, 1300))
+  assert.ok((await stat(path.join(project, 'shot.png'))).size > 5 * 1024 * 1024)
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await nodes.filter({ hasText: 'shot.png' }).click()
+  const picture = panel.locator('.pictures img')
+  await picture.waitFor()
+  await page.waitForFunction(() => document.querySelector('.files .pictures img')?.naturalWidth > 100)
+  const [photo, around] = [await picture.boundingBox(), await panel.locator('.pictures').boundingBox()]
+  assert.ok(photo.width > 100 && photo.x + photo.width <= around.x + around.width)
+  await snap('picture')
+  await picture.click()
+  await page.locator('.ant-image-preview img').waitFor()
+  await page.waitForTimeout(400)
+  await snap('picture-large')
+  await page.keyboard.press('Escape')
+  await page.locator('.ant-image-preview').waitFor({ state: 'hidden' })
+  await rm(path.join(project, 'shot.png'))
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await nodes.filter({ hasText: 'shot.png' }).waitFor({ state: 'detached' })
   await nodes.filter({ hasText: 'example.ts' }).click()
   await page.locator('.monaco-editor').first().waitFor()
   // The list stays when a file is picked, also beside the conversation, where the panel is narrow.
@@ -659,6 +785,42 @@ try {
   await page.locator('.stream .markdown h2').scrollIntoViewIfNeeded()
   await snap('markdown')
 
+  step('what a message offers under the pointer')
+  const asked = page.locator('.stream article.user').last()
+  const hint = page.locator('.actHint:not(.ant-tooltip-hidden)')
+  await asked.scrollIntoViewIfNeeded()
+  await asked.hover()
+  await asked.getByRole('button', { name: '编辑' }).hover()
+  await hint.getByText('编辑', { exact: true }).waitFor()
+  await snap('message-actions')
+  // The row keeps clear of what comes next.
+  assert.ok(
+    await asked.evaluate(
+      (e) =>
+        e.nextElementSibling.getBoundingClientRect().top >=
+        e.querySelector('.actions').getBoundingClientRect().bottom,
+    ),
+  )
+  await asked.getByRole('button', { name: '复制' }).click()
+  await hint.getByText('已复制', { exact: true }).waitFor()
+  // A code block's button too: it says so, and what was copied is the code alone.
+  const code = page.locator('.stream .codeblock').last()
+  await code.getByRole('button', { name: '复制代码' }).hover()
+  await hint.getByText('复制代码', { exact: true }).waitFor()
+  await code.getByRole('button', { name: '复制代码' }).click()
+  await hint.getByText('已复制', { exact: true }).waitFor()
+  assert.equal((await app.evaluate(({ clipboard }) => clipboard.readText())).trim(), 'const open = true')
+  // The block names its language and stands out from the page.
+  assert.match(await code.locator('.top').innerText(), /TypeScript/)
+  const ground = (l) => l.evaluate((e) => getComputedStyle(e).backgroundColor)
+  assert.notEqual(await ground(code), await ground(page.locator('body')))
+  // A message's buttons, pressed with the pointer, still go away with the pointer.
+  await page.locator('header .title').hover()
+  await page.waitForFunction(
+    (e) => getComputedStyle(e).opacity === '0',
+    await asked.locator('.actions').elementHandle(),
+  )
+
   step('the sidebar menu, search and delete dialog')
   const row = page.locator('.thread').first()
   await row.click({ button: 'right' })
@@ -673,9 +835,8 @@ try {
   await page.locator('.hit').first().waitFor()
   await snap('search')
   await page.keyboard.press('Escape')
-  // The sidebar is cut down: no menu, back, forward or archive, and Settings sits at the top.
+  // The sidebar is cut down: no menu, back, forward or archive, and Settings sits at the foot.
   assert.deepEqual(await page.locator('.side .bar button').evaluateAll((b) => b.map((x) => x.title)), [
-    '设置',
     '收起侧栏',
   ])
   await row.click({ button: 'right' })
@@ -839,7 +1000,7 @@ try {
   assert.equal(looks[0][3], 0)
 
   step('switch the language to English from 设置: the window reloads in English')
-  await page.locator('.side .bar .prefs').click()
+  await page.locator('.side .foot .prefs').click()
   await page.locator('.settings .language').getByText('English', { exact: true }).click()
   await page
     .locator('.nav [role=menuitem]')
@@ -847,7 +1008,7 @@ try {
     .waitFor()
   assert.deepEqual(
     (await names('.nav [role=menuitem]')).map((s) => s.replace(/\s*(Ctrl|⌘) ?\w$/, '')),
-    [english('新建会话'), english('新建项目'), english('搜索'), 'Bot', english('更多')],
+    [english('新建会话'), english('新建项目'), english('搜索'), 'Bot'],
   )
   await snap('english')
   assert.deepEqual(errors, [])

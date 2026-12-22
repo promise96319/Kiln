@@ -14,12 +14,21 @@ All notable changes to Kiln are recorded here. The format follows
 
 ### Changed
 
+- Code blocks and tables in the conversation stand apart from the text: framed, on a ground of their own, with
+  more room around them. A code block names its language and keeps its copy button in view.
+- The plan's usage is one ring at the foot of the sidebar: the arc above is what is left of the five-hour
+  limit, the one below of the weekly limit. Hover for each limit and when it resets. Settings moved down beside it.
+- On macOS the window has no title bar: the sidebar and the conversation run up to the top edge.
+- Files and folders in the file panel carry icons by type, from the File Icons set.
+- The actions under a message are quieter: small grey icons that light up one at a time and name themselves,
+  clear of the text that follows.
 - Moving a session to another folder keeps its context: Claude remembers the conversation. Files changed
   before the move can no longer be restored from it.
 - The sidebar lists pinned sessions, projects and, under **Recents**, sessions without a project. Projects
   start folded, show the state of the sessions inside, and past five wait behind **Show more**.
-- New session starts without a project; choose one on the strip above the composer. The + on a project
+- New session starts without a project; choose one below the composer. The + on a project
   still starts a session in it.
+- Pictures up to 20 MB open in the file panel, up from 2 MB. Text files stay at 2 MB.
 - Changed files are listed by name with their line counts, and as new, deleted, renamed or in conflict,
   instead of with Git's status letters. A renamed file is one entry.
 - Changes open in one column at the first difference, with more room around the text; the choice between
@@ -32,11 +41,17 @@ All notable changes to Kiln are recorded here. The format follows
 
 ### Removed
 
+- Entries that did nothing: **More** in the sidebar with its library and plugins, and plugins, GitHub issues,
+  fast mode and Ultracode in the composer's menus. Skills are found by typing `/`.
 - The session settings panel, with its per-session instructions and always-loaded skills. Standing
   instructions go in the project's `CLAUDE.md`; skills still work through slash commands and Bots.
 
 ### Fixed
 
+- Kiln's own Git queries no longer lock the index, which could make a commit running at the same moment fail.
+- The copy button on a code block shows that it copied.
+- A conversation opened while Claude works shows its Git branch right away, and the plan's usage no longer
+  goes blank while it is checked again.
 - Picking a file or a change no longer closes the list beside it in a narrow panel, and the open change is
   marked in the list.
 - The file list button in the file panel now also hides the list when no file is open.

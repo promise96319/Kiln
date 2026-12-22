@@ -136,12 +136,12 @@ export default {
   请使用项目内的相对路径: 'Use a path relative to the project.',
   '无法访问项目之外的路径或 Git 内部目录': 'Paths outside the project or inside .git can’t be opened.',
   正则表达式无效: 'Invalid regular expression.',
-  '文件超过 2 MB，请在外部编辑器中查看': 'File is larger than 2 MB. Open it in an editor.',
+  '文件超过 {size} MB，请在外部编辑器中查看': 'File is larger than {size} MB. Open it in an editor.',
   暂不支持该二进制格式: 'This file type can’t be previewed.',
   这一轮的改动记录已不存在: 'The record of this turn’s changes is gone.',
   '改动超过 2 MB，请在外部编辑器中查看': 'The change is larger than 2 MB. Open it in an editor.',
   这个文件没有未提交的变更: 'This file has no uncommitted changes.',
-  '仅支持预览 2 MB 以内的文件': 'Only files up to 2 MB can be previewed.',
+  '仅支持预览 {size} MB 以内的文件': 'Only files up to {size} MB can be previewed.',
   '备份已丢失：{file}': 'Backup is missing: {file}',
 
   // Sessions (store.mjs)

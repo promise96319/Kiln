@@ -1,16 +1,15 @@
-import { useEffect, useState } from 'react'
-import { Flex, Popover, Progress, Typography } from 'antd'
+import { useEffect, useRef, useState } from 'react'
+import { Popover } from 'antd'
 import { call, running, type Chat } from './types'
 import { useLook } from './theme'
 import type { Palette } from './themes'
 import { t, locale } from './i18n'
 
 export type Window = { key: string; model?: string; used: number; resets: string | null }
-export type PlanUsage = { available: boolean; plan?: string | null; windows?: Window[] }
+type PlanUsage = { available: boolean; windows?: Window[] }
 
-const plans: Record<string, string> = { pro: 'Pro', max: 'Max', team: 'Team', enterprise: 'Enterprise' }
-// The two windows shown in the composer bar; the per-model weekly windows appear only on hover.
-const short = (key: string) => (key === 'five_hour' ? t('5 小时') : key === 'seven_day' ? t('每周') : '')
+// The two windows the ring shows; the per-model weekly ones appear only on hover.
+const main = (w: Window) => w.key === 'five_hour' || w.key === 'seven_day'
 export const windowName = (w: Window) =>
   w.key === 'five_hour'
     ? t('5 小时额度')
@@ -18,9 +17,8 @@ export const windowName = (w: Window) =>
       ? t('每周额度')
       : t('每周 · {model}', { model: w.model ?? w.key })
 // Above 75% amber, above 85% red; above 95% the composer stops taking messages.
-export const blocking = 95
-export const tone = (used: number, p: Palette) =>
-  used > 85 ? p.danger : used > 75 ? p.warning : p.quiet
+const blocking = 95
+const tone = (used: number, p: Palette) => (used > 85 ? p.danger : used > 75 ? p.warning : p.quiet)
 
 export function resetsAt(iso: string | null) {
   if (!iso) return ''
@@ -32,96 +30,95 @@ export function resetsAt(iso: string | null) {
   return t('{day} {time} 重置', { day, time })
 }
 
-// The plan's usage, read when the conversation opens, after each turn and whenever the SDK reports the
-// limit. While a window is over the block, it is read again when that window resets.
-export function usePlanUsage(chat: Chat) {
+// The plan's usage, read when the app opens, after each turn, whenever the SDK reports the limit, and
+// when a window resets.
+export function usePlanUsage(chats: Chat[]) {
   const [data, set] = useState<PlanUsage>()
-  const busy = running(chat)
-  const local = chat.provider === 'local'
-  function load(fresh: boolean) {
-    if (!local) return set(undefined)
-    call('usage', chat.id, fresh)
-      .then((v: PlanUsage | undefined) => set(v))
-      .catch(() => set(undefined))
-  }
-  useEffect(() => load(false), [chat.id, chat.provider])
+  // A check that fails leaves the last figures up.
+  const load = (fresh: boolean) =>
+    void call('usage', fresh)
+      .then((v: PlanUsage) => set(v))
+      .catch(() => {})
+  const busy = chats.filter(running).length
+  const before = useRef(0)
   useEffect(() => {
-    if (!busy) load(true)
+    if (busy < before.current) load(true)
+    before.current = busy
   }, [busy])
+  const reported = chats
+    .flatMap((c) => (c.limit ? [c.limit.status + ' ' + c.limit.used] : []))
+    .sort()
+    .join()
   useEffect(() => {
-    if (chat.limit) load(true)
-  }, [chat.limit?.status, chat.limit?.used])
+    load(false)
+    load(true)
+  }, [reported])
   const windows = data?.available ? (data.windows ?? []) : []
-  const blocked = windows.find((w) => short(w.key) && w.used > blocking)
+  const blocked = windows.find((w) => main(w) && w.used > blocking)
   useEffect(() => {
-    if (!blocked) return
-    // Check again just after the reset, or in five minutes when the reset time is unknown or far off.
-    const reset = blocked.resets ? new Date(blocked.resets).getTime() - Date.now() + 5000 : Infinity
-    const wait = Math.max(30000, Math.min(Number.isFinite(reset) ? reset : Infinity, 5 * 60000))
+    if (!windows.length) return
+    // Just after the next reset. While sending is paused, at least every five minutes.
+    const resets = windows.map((w) => new Date(w.resets ?? NaN).getTime()).filter(Number.isFinite)
+    const next = Math.min(...resets) - Date.now() + 5000
+    const wait = blocked ? Math.min(Math.max(30000, next), 5 * 60000) : Math.max(5 * 60000, next)
+    if (!Number.isFinite(wait)) return
     const timer = setTimeout(() => load(true), wait)
     return () => clearTimeout(timer)
-  }, [blocked?.key, blocked?.resets, data])
-  return { plan: data?.plan, windows, blocked, refresh: () => load(true) }
+  }, [data])
+  return { windows, blocked, refresh: () => load(true) }
 }
 
-// The 5-hour and weekly windows beside the model, each a small ring and its share; every window in
-// detail on hover. Shown only for a claude.ai login on the local Claude Code.
+// The ring's two arcs, clockwise from the top left: the 5-hour limit over it, the weekly one under it.
+// Both fill from their left end.
+const arcs: Record<string, string> = {
+  five_hour: 'M3.2 5.4A11 11 0 0 1 20.8 5.4',
+  seven_day: 'M1.3 9.5A11 11 0 1 0 22.7 9.5',
+}
+// One ring at the foot of the sidebar, as in Codex: what is left of the 5-hour and the weekly limit.
+// Hovering names every limit. Shown only for a claude.ai login.
 export function Usage({ usage }: { usage: ReturnType<typeof usePlanUsage> }) {
   const { palette } = useLook()
-  const { windows, plan } = usage
-  const bar = windows.filter((w) => short(w.key))
-  if (!bar.length) return null
-  const detail = (
-    <Flex vertical gap={10} className="usageDetail">
-      <Typography.Text type="secondary">
-        {t('套餐额度')}
-        {plan ? ' · ' + (plans[plan] ?? plan) : ''}
-      </Typography.Text>
-      {windows.map((w) => (
-        <div key={w.key}>
-          <Flex justify="space-between" gap={16}>
-            <span>{windowName(w)}</span>
-            <span>{t('已用 {percent}%', { percent: Math.round(w.used) })}</span>
-          </Flex>
-          <Progress percent={w.used} showInfo={false} size="small" strokeColor={tone(w.used, palette)} />
-          <Typography.Text type="secondary" className="resets">
-            {resetsAt(w.resets)}
-          </Typography.Text>
-        </div>
-      ))}
-    </Flex>
-  )
+  const { windows } = usage
+  if (!windows.some(main)) return null
+  const left = (w: Window) => Math.max(0, 100 - Math.round(w.used))
+  const line = (w: Window) => windowName(w) + ' · ' + t('剩余 {percent}%', { percent: left(w) })
   return (
     <Popover
-      content={detail}
-      placement="topRight"
+      content={windows.map((w) => (
+        <div key={w.key} className="limit">
+          <span>{line(w)}</span>
+          <span className="resets">{resetsAt(w.resets)}</span>
+        </div>
+      ))}
+      placement="topLeft"
       arrow={false}
+      rootClassName="usageDetail"
       onOpenChange={(open) => open && usage.refresh()}
     >
-      <span className="usage">
-        {bar.map((w) => {
-          const percent = Math.round(w.used)
-          const color = w.used > 75 ? tone(w.used, palette) : undefined
-          return (
-            <span
-              key={w.key}
-              className="window"
-              style={{ color }}
-              aria-label={windowName(w) + ' ' + t('已用 {percent}%', { percent })}
-            >
-              <Progress
-                type="circle"
-                percent={w.used}
-                size={14}
-                strokeWidth={14}
-                showInfo={false}
-                strokeColor={tone(w.used, palette)}
-                railColor={palette.track}
-              />
-              {short(w.key)} {percent}%
-            </span>
-          )
-        })}
+      <span className="usage" role="img" tabIndex={0} aria-label={windows.map(line).join(', ')}>
+        <svg
+          viewBox="0 0 24 24"
+          width={24}
+          height={24}
+          fill="none"
+          strokeWidth={2}
+          strokeLinecap="round"
+        >
+          {windows.filter(main).map((w) => (
+            <g key={w.key} data-limit={w.key}>
+              <path d={arcs[w.key]} stroke={palette.track} />
+              {left(w) > 0 && (
+                <path
+                  d={arcs[w.key]}
+                  stroke={tone(w.used, palette)}
+                  pathLength={100}
+                  strokeDasharray={left(w) + ' 200'}
+                />
+              )}
+            </g>
+          ))}
+          <circle cx={12} cy={12} r={4} />
+        </svg>
       </span>
     </Popover>
   )

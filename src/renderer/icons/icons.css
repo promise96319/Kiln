@@ -1,0 +1,40 @@
+@font-face {
+  font-family: icons-fi;
+  src: url('./file-icons.woff2') format('woff2');
+  font-display: block;
+}
+@font-face {
+  font-family: icons-devicons;
+  src: url('./devopicons.woff2') format('woff2');
+  font-display: block;
+}
+@font-face {
+  font-family: icons-fa;
+  src: url('./fontawesome.woff2') format('woff2');
+  font-display: block;
+}
+@font-face {
+  font-family: icons-mf;
+  src: url('./mfixx.woff2') format('woff2');
+  font-display: block;
+}
+@font-face {
+  font-family: icons-octicons;
+  src: url('./octicons.woff2') format('woff2');
+  font-display: block;
+}
+/* Every icon is centred in the same square, whatever its font's own size and spacing. */
+.fileIcon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  overflow: visible !important;
+  color: var(--ant-color-text-secondary);
+  font-style: normal;
+  font-weight: normal;
+  line-height: 1;
+  -webkit-font-smoothing: antialiased;
+}

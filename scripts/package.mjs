@@ -99,6 +99,8 @@ async function macos() {
 // dependencies the lock file lists for it (only those installed for this platform exist).
 async function app(dest) {
   await mkdir(dest, { recursive: true })
+  // The file icons' licenses ask to go with every copy.
+  await cp(path.join('src', 'renderer', 'icons', 'LICENSE.md'), path.join(dest, 'FILE-ICONS-LICENSE.md'))
   await writeFile(
     path.join(dest, 'package.json'),
     JSON.stringify({ name, main, version, type: 'module' }),

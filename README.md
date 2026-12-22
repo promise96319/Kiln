@@ -42,7 +42,7 @@ already use, with your login, settings, permission rules and hooks, and adds:
   can wait in a queue. Questions and permission requests appear as cards you can answer.
 - **Rewind and fork.** You can go back to any prompt and restore the conversation, the files or both,
   or branch off a new session from any point.
-- **Plan usage at a glance.** The five-hour and weekly limits sit next to the model picker. They turn
+- **Plan usage at a glance.** The five-hour and weekly limits show as a ring at the foot of the sidebar. It turns
   amber at 75% and red at 85%, and sending pauses at 95%.
 
 ## Requirements
@@ -77,21 +77,21 @@ Then:
 
 ## Everyday use
 
-| Action | macOS | Windows |
-| --- | --- | --- |
-| New session (choose its project above the box) | ⌘N | Ctrl N |
-| Search sessions | ⌘K | Ctrl K |
-| Show or hide the sidebar | ⌘B | Ctrl B |
-| Open the file panel | ⌘P | Ctrl P |
-| Find in the conversation | ⌘F | Ctrl F |
-| Queue a message while Claude works | ⌘Enter | Ctrl Enter |
-| Cycle the permission mode | Shift Tab | Shift Tab |
+| Action                                         | macOS     | Windows    |
+| ---------------------------------------------- | --------- | ---------- |
+| New session (choose its project above the box) | ⌘N        | Ctrl N     |
+| Search sessions                                | ⌘K        | Ctrl K     |
+| Show or hide the sidebar                       | ⌘B        | Ctrl B     |
+| Open the file panel                            | ⌘P        | Ctrl P     |
+| Find in the conversation                       | ⌘F        | Ctrl F     |
+| Queue a message while Claude works             | ⌘Enter    | Ctrl Enter |
+| Cycle the permission mode                      | Shift Tab | Shift Tab  |
 
-- **Permission modes.** *Auto* lets Claude Code's classifier approve low-risk actions. *Accept edits*
-  approves file changes. *Plan* explores and proposes before acting. *Manual* asks every time.
-  *Bypass permissions* asks nothing. It is off until you allow it in Settings, and is only meant for
+- **Permission modes.** _Auto_ lets Claude Code's classifier approve low-risk actions. _Accept edits_
+  approves file changes. _Plan_ explores and proposes before acting. _Manual_ asks every time.
+  _Bypass permissions_ asks nothing. It is off until you allow it in Settings, and is only meant for
   disposable environments.
-- **Bots** live under *Bot* in the sidebar. Each Bot has a persona, run settings (model, effort,
+- **Bots** live under _Bot_ in the sidebar. Each Bot has a persona, run settings (model, effort,
   permission mode and built-in tools), skills from `~/.claude/skills` and the project's
   `.claude/skills`, and MCP servers from `~/.claude.json`, `.mcp.json` or pasted JSON.
 - **Settings** (the gear at the top left) cover the interface language (English or 简体中文),
@@ -134,6 +134,9 @@ See [docs/architecture.md](docs/architecture.md) for how the code is organised, 
 ## License
 
 [MIT](LICENSE) © promise96319
+
+The file icons come from [File Icons](https://github.com/file-icons/vscode) under
+[their own licenses](src/renderer/icons/LICENSE.md).
 
 Claude and Claude Code are trademarks of Anthropic, PBC. Kiln depends on the
 [Claude Agent SDK](https://www.npmjs.com/package/@anthropic-ai/claude-agent-sdk), which is

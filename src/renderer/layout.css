@@ -44,7 +44,38 @@ body {
    conversation, 14px for controls, 12–13px for secondary details. Secondary controls (shortcut hints,
    a group's + and fold arrow, row menus) stay hidden until their row is hovered, as in Claude desktop. */
 
-/* Sidebar: Settings and hide at the top, the entries, then conversations by project. */
+/* On macOS there is no title bar: the top row of each column moves the window, and whichever column is
+   leftmost keeps room for the window's buttons (see BrowserWindow in main.mjs). */
+.app {
+  --lights: 0px;
+}
+.inset:not(.full) .app {
+  --lights: 84px;
+}
+.inset :is(.side .bar, header.head, .files > .head) {
+  -webkit-app-region: drag;
+}
+.inset
+  :is(.side .bar, header.head, .files > .head)
+  :is(button, input, .ant-tabs-tab, .ant-tabs-nav-operations),
+.inset .files .grip,
+.inset
+  :is(
+    .ant-dropdown,
+    .ant-popover,
+    .ant-tooltip,
+    .ant-modal-wrap,
+    .ant-message-notice,
+    .ant-image-preview
+  ) {
+  -webkit-app-region: no-drag;
+}
+.app:not(:has(> .side)) header.head,
+.files.wide > .head {
+  padding-left: max(16px, var(--lights));
+}
+
+/* Sidebar: hide at the top, the entries, conversations by project, Settings and the plan's usage. */
 .side {
   border-right: 1px solid var(--ant-color-border-secondary);
 }
@@ -56,7 +87,21 @@ body {
 .side .bar {
   height: 46px;
   flex: none;
+  padding: 0 8px 0 max(8px, var(--lights));
+}
+.side .foot {
+  flex: none;
+  padding: 8px;
+}
+.side .foot .prefs {
+  flex: 1;
+  justify-content: flex-start;
   padding: 0 8px;
+  color: var(--ant-color-text-secondary);
+}
+.side .foot .prefs.on {
+  background: var(--e-current);
+  color: var(--ant-color-text);
 }
 .side .ant-menu {
   border-inline-end: 0 !important;
@@ -491,6 +536,34 @@ body {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
+/* Arrow, icon and name sit close together and on one line. */
+.files .tree .ant-tree-switcher {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  margin-inline-end: 2px;
+  color: var(--ant-color-text-secondary);
+}
+.files .tree .ant-tree-switcher::before {
+  display: none;
+}
+.files .tree .ant-tree-switcher .lucide {
+  width: 14px;
+  height: 14px;
+  transition: transform 0.15s;
+}
+.files .tree .ant-tree-switcher_close .lucide {
+  transform: rotate(-90deg);
+}
+.files .tree .ant-tree-iconEle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 18px;
+  margin-inline-end: 6px;
+}
 /* A list without folders needs no room for the arrows. */
 .files .tree .flat .ant-tree-switcher {
   display: none;
@@ -722,22 +795,6 @@ body {
 .composer .underbar .ant-btn {
   font-size: 13px;
 }
-/* A new conversation's project, on a strip tucked behind the top of the box. */
-.composer .where {
-  margin: 0 12px -12px;
-  padding: 4px 6px 16px;
-  border-radius: 14px 14px 0 0;
-  background: var(--e-bubble);
-}
-.composer .where + .entry {
-  position: relative;
-}
-.composer .where .ant-btn {
-  font-size: 13px;
-}
-.composer .where .projectpick .name {
-  max-width: 320px;
-}
 .composer .projectpick.unset {
   color: var(--ant-color-text-secondary);
 }
@@ -870,24 +927,52 @@ body {
   line-height: 1.65;
   overflow-wrap: anywhere;
 }
+/* What can be done with a message, as in Claude desktop: small and grey, out of the text's way, and only
+   the one pointed at stands out. The space above the row belongs to it, so the pointer can cross. */
 .stream article > .actions {
   position: absolute;
   top: 100%;
+  gap: 2px;
+  padding-top: 4px;
   opacity: 0;
   transition: opacity 0.15s;
 }
-.stream article:is(:hover, :focus-within) > .actions {
+.stream article:is(:hover, :has(:focus-visible)) > .actions {
   opacity: 1;
+}
+.act {
+  display: inline-flex;
+}
+.act .ant-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  color: var(--e-quiet);
+}
+.act .ant-btn:not(:disabled):is(:hover, :focus-visible) {
+  color: var(--ant-color-text);
+}
+.act .ant-btn:disabled {
+  opacity: 0.45;
+}
+.act .lucide {
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.75;
 }
 .stream .time {
   padding: 0 6px;
+  color: var(--e-quiet) !important;
   font-size: 12px;
+  line-height: 26px;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
 }
 .stream .user {
   align-self: flex-end;
   max-width: min(80%, 600px);
-  margin: 12px 0;
+  margin: 12px 0 24px;
   padding: 10px 16px;
   border-radius: 16px;
   background: var(--e-bubble);
@@ -895,7 +980,6 @@ body {
 }
 .stream .user > .actions {
   right: 0;
-  margin-top: 2px;
 }
 .stream .user > .hurry {
   position: absolute;
@@ -908,11 +992,12 @@ body {
 .stream .assistant {
   align-self: stretch;
 }
+/* The first icon lines up with the text, not the edge of its button. */
 .stream .assistant > .actions {
   left: -6px;
 }
 .stream .assistant.final {
-  margin-bottom: 12px;
+  margin-bottom: 24px;
 }
 
 /* Markdown, inside Ant Design's Typography. */
@@ -922,7 +1007,7 @@ body {
   margin: 0 0 14px;
 }
 .markdown :is(h1, h2, h3, h4) {
-  margin: 22px 0 8px;
+  margin: 28px 0 10px;
   color: var(--ant-color-text);
   font-weight: 600;
   line-height: 1.4;
@@ -960,7 +1045,7 @@ body {
 }
 .markdown blockquote {
   padding: 0 0 0 14px;
-  border-inline-start: 2px solid var(--ant-color-border);
+  border-inline-start: 3px solid var(--e-block-edge);
   color: var(--ant-color-text-secondary);
 }
 .markdown :not(pre) > code {
@@ -968,13 +1053,13 @@ body {
   padding: 1px 5px;
   border: 0;
   border-radius: 5px;
-  background: var(--ant-color-fill-tertiary);
+  background: var(--e-inline);
   font-size: 0.88em;
 }
 .markdown hr {
-  margin: 20px 0;
+  margin: 24px 0;
   border: 0;
-  border-top: 1px solid var(--ant-color-border-secondary);
+  border-top: 1px solid var(--e-block-edge);
 }
 .markdown > :first-child {
   margin-top: 0;
@@ -982,45 +1067,80 @@ body {
 .markdown > :last-child {
   margin-bottom: 0;
 }
-.markdown table {
+/* Tables and code blocks are pieces of their own: framed, on a ground that differs from the page, and
+   further from the text around them than paragraphs are from each other. */
+.markdown .tableframe {
+  margin: 18px 0;
+  overflow-x: auto;
+  border: 1px solid var(--e-block-edge);
+  border-radius: 12px;
+}
+.markdown .tableframe table {
+  width: 100%;
+  margin: 0;
   border-collapse: collapse;
-  margin: 8px 0;
   font-size: 14px;
 }
-.markdown :is(td, th) {
-  padding: 4px 10px;
-  border: 1px solid var(--ant-color-border-secondary);
+.markdown .tableframe :is(td, th) {
+  padding: 9px 16px;
+  border: 0;
+  text-align: start;
+  vertical-align: top;
 }
-.markdown th {
-  background: var(--ant-color-fill-quaternary);
+.markdown .tableframe tbody tr {
+  border-top: 1px solid var(--e-block-edge);
+}
+/* The shadow covers the hairline that shows between cells of fractional width. */
+.markdown .tableframe thead > tr > th {
+  background: var(--e-block);
+  box-shadow: 1px 0 var(--e-block);
+  font-weight: 600;
+  white-space: nowrap;
+}
+/* Ant Design draws a short line between the heads. */
+.markdown .tableframe thead > tr > th:not(:last-child)::before {
+  display: none;
 }
 .codeblock {
-  position: relative;
-  margin: 8px 0;
+  margin: 18px 0;
+  overflow: hidden;
+  border: 1px solid var(--e-block-edge);
+  border-radius: 12px;
+  background: var(--e-block);
+}
+.codeblock .top {
+  height: 38px;
+  padding: 0 8px 0 16px;
+  color: var(--ant-color-text-secondary);
+  font-size: 13px;
+}
+.codeblock .top > .lucide {
+  width: 14px;
+  height: 14px;
 }
 .codeblock pre,
 .markdown .codeblock pre {
   margin: 0;
   max-height: 420px;
   overflow: auto;
-  padding: 10px 40px 10px 10px;
+  padding: 2px 16px 14px;
   border: 0;
-  border-radius: 8px;
-  background: var(--e-code);
+  border-radius: 0;
+  background: none;
   font-family: var(--ant-font-family-code);
   font-size: 13px;
-  line-height: 1.8;
+  line-height: 1.65;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.codeblock > .ant-btn {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  opacity: 0;
+.markdown li > :is(.codeblock, .tableframe) {
+  margin: 10px 0 12px;
 }
-.codeblock:is(:hover, :focus-within) > .ant-btn {
-  opacity: 1;
+.markdown > :is(.codeblock, .tableframe):first-child {
+  margin-top: 0;
+}
+.markdown > :is(.codeblock, .tableframe):last-child {
+  margin-bottom: 0;
 }
 
 /* Editing a sent prompt where it stands. */
@@ -1243,8 +1363,9 @@ body {
 .stream .diff {
   max-height: 360px;
   overflow: auto;
+  border: 1px solid var(--e-block-edge);
   border-radius: 8px;
-  background: var(--e-code);
+  background: var(--e-block);
   font: 13px/1.8 var(--ant-font-family-code);
 }
 .stream .diff > div {
@@ -1590,6 +1711,11 @@ body {
     inset: 0 auto 0 0;
     z-index: 20;
   }
+  /* What lies under the sidebar must not take its clicks for moving the window. */
+  .inset .app > .side ~ .center > header.head,
+  .inset .app > .side ~ .session header.head {
+    -webkit-app-region: initial;
+  }
   .shade {
     display: block;
     position: fixed;
@@ -1643,28 +1769,32 @@ body {
   height: 12px;
   fill: currentColor;
 }
-/* The plan's usage beside the model: a small ring and the fullest window's share. */
-.composer .usage {
+/* The plan's usage at the foot of the sidebar: a ring of two arcs, and each limit in a line on hover. */
+.side .usage {
   display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 0 6px;
-  color: var(--ant-color-text-secondary);
-  font-size: 12px;
+  padding: 4px;
+  border-radius: 8px;
   cursor: default;
 }
-.usageDetail {
-  width: 220px;
+.side .usage circle {
+  fill: var(--ant-color-text-quaternary);
 }
-.usageDetail .ant-progress {
-  margin: 2px 0 0;
+.side .usage:hover {
+  background: var(--ant-control-item-bg-hover);
+}
+.usageDetail .limit {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  font-size: 13px;
+  line-height: 22px;
+  font-variant-numeric: tabular-nums;
 }
 .usageDetail .resets {
-  font-size: 12px;
+  color: var(--ant-color-text-tertiary);
 }
 
-/* The model menu as in the Claude app: a warning pill on the highest effort, a pill for the paid
-   fast mode, and a switch for Ultracode. Disabled rows keep these readable but dimmed. */
+/* The model menu as in the Claude app: a warning pill on the highest effort. */
 .options .row .ant-tag.warn {
   display: inline-flex;
   align-items: center;
@@ -1675,14 +1805,6 @@ body {
 .options .row .ant-tag.warn .lucide {
   width: 13px;
   height: 13px;
-}
-.options .ant-tag.offer {
-  margin: 0;
-  color: var(--e-check);
-  background: color-mix(in srgb, var(--e-pick) 20%, transparent);
-}
-.options .ant-dropdown-menu-item .ant-switch {
-  margin-inline-start: 12px;
 }
 .options.model .ant-dropdown-menu-item-group-list {
   margin: 0 !important;
@@ -1728,14 +1850,6 @@ body {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-.composer .usage .window {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-.composer .usage .window + .window {
-  margin-left: 8px;
 }
 /* The entry's one line: + and the send button sit at the bottom as the box grows. */
 .composer .entry .line .ant-input {

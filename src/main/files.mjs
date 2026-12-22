@@ -6,8 +6,13 @@ import { promisify } from 'node:util'
 import { t } from '../shared/i18n.mjs'
 
 const run = promisify(execFile)
-const limit = 2 * 1024 * 1024
+const mb = 1024 * 1024
+const limit = 2 * mb
+// Pictures may be larger than text: a screenshot of a whole high-resolution screen passes 2 MB.
+const pictureLimit = 20 * mb
 const images = { '.png': 'png', '.jpeg': 'jpeg', '.jpg': 'jpeg', '.gif': 'gif', '.webp': 'webp' }
+const imageType = (file) => images[path.extname(file).toLowerCase()]
+const limitOf = (file) => (imageType(file) ? pictureLimit : limit)
 const ignore = new Set(['.git', 'node_modules', '.next', 'dist', '.venv', '__pycache__'])
 export async function resolveFile(root, file) {
   if (typeof file !== 'string' || file.includes('\0') || file.includes(':') || path.isAbsolute(file))
@@ -102,7 +107,7 @@ export async function grep(root, text, { exact = false, word = false, regex = fa
   const until = Date.now() + 4000
   await walk(root, async (f) => {
     if (Date.now() > until || total >= 200 || files.length >= 60) return ((capped = true), false)
-    if (images[path.extname(f.name).toLowerCase()]) return
+    if (imageType(f.name)) return
     let content
     try {
       const full = await resolveFile(root, f.path)
@@ -137,11 +142,13 @@ export async function grep(root, text, { exact = false, word = false, regex = fa
   return { files, total, capped }
 }
 
+// Only reads, so it takes no locks: status would otherwise hold the index for a moment to refresh it,
+// and a commit made at that moment, by Claude or in a terminal, would fail.
 async function git(cwd, ...args) {
   const { stdout } = await run(
     'git',
-    ['--no-pager', '--literal-pathspecs', '-c', 'core.fsmonitor=false', ...args],
-    { cwd, windowsHide: true, encoding: 'buffer', timeout: 12000, maxBuffer: limit },
+    ['--no-pager', '--no-optional-locks', '--literal-pathspecs', '-c', 'core.fsmonitor=false', ...args],
+    { cwd, windowsHide: true, encoding: 'buffer', timeout: 12000, maxBuffer: pictureLimit },
   )
   return stdout
 }
@@ -219,7 +226,7 @@ export async function changes(root) {
   let left = 300
   return Promise.all(
     list.map(async ({ untracked, ...f }) => {
-      if (untracked && !counts.has(f.path) && left-- > 0) {
+      if (untracked && !imageType(f.path) && !counts.has(f.path) && left-- > 0) {
         const text = await read(root, f.path).then(
           (v) => v.current.text,
           () => undefined,
@@ -248,8 +255,9 @@ export async function branch(root) {
   }
 }
 function decode(buf, file) {
-  if (buf.length > limit) throw Error(t('文件超过 2 MB，请在外部编辑器中查看'))
-  const type = images[path.extname(file).toLowerCase()]
+  const most = limitOf(file)
+  if (buf.length > most) throw Error(t('文件超过 {size} MB，请在外部编辑器中查看', { size: most / mb }))
+  const type = imageType(file)
   if (type) return { image: 'data:image/' + type + ';base64,' + buf.toString('base64') }
   if (buf.includes(0)) throw Error(t('暂不支持该二进制格式'))
   return { text: buf.toString('utf8') }
@@ -332,7 +340,9 @@ export async function read(root, file, diff = false) {
   try {
     const full = await resolveFile(root, file)
     const stat = await fs.stat(full)
-    if (!stat.isFile() || stat.size > limit) throw Error(t('仅支持预览 2 MB 以内的文件'))
+    const most = limitOf(file)
+    if (!stat.isFile() || stat.size > most)
+      throw Error(t('仅支持预览 {size} MB 以内的文件', { size: most / mb }))
     current = decode(await fs.readFile(full), file)
   } catch (err) {
     if (!diff || err.code !== 'ENOENT') throw err

@@ -4,7 +4,6 @@ import { t, either } from './i18n'
 import {
   PanelLeft,
   Bot,
-  Sparkles,
   Search,
   SquarePen,
   ChevronRight,
@@ -21,14 +20,11 @@ import {
   Pencil,
   Mail,
   Trash2,
-  X,
   CornerDownLeft,
   GitFork,
   Settings as Gear,
   Monitor,
   Server,
-  Library,
-  Puzzle,
 } from 'lucide-react'
 import {
   Message,
@@ -44,6 +40,7 @@ import {
 } from './Cards'
 import { place, placeItems, placeName, placeOf } from './Places'
 import { Composer } from './Composer'
+import { Usage, usePlanUsage, type Window } from './Usage'
 import { Find } from './Find'
 import { Rewind, SettingsPage } from './Dialogs'
 import { fileReference } from '../shared/bots.mjs'
@@ -82,7 +79,6 @@ import {
   type Todo,
   type Tab,
   type BotProfile,
-  type Command,
   tabId,
 } from './types'
 import './layout.css'
@@ -100,14 +96,6 @@ const states: Record<string, string> = {
 const titleOf = (c: Chat) => (either(c.title, '新对话') ? t('新对话') : c.title)
 // A shortcut as the system writes it: ⌘N on macOS, Ctrl N elsewhere.
 const shortcut = (key: string) => (navigator.platform.startsWith('Mac') ? '⌘' + key : 'Ctrl ' + key)
-// The sheets opened from the sidebar, by id.
-const sheets: Record<string, string> = {
-  more: t('更多'),
-  projects: t('项目'),
-  library: t('您的资料库'),
-  plugins: t('插件'),
-  skills: t('技能'),
-}
 function Match({ value, term }: { value: string; term: string }) {
   const i = value.toLowerCase().indexOf(term)
   return !term || i < 0 ? (
@@ -144,17 +132,18 @@ type Shared = {
   settings: Settings
   side: boolean
   showSide: () => void
-  page: (name: string) => void
   menu: (e: React.MouseEvent<HTMLElement>, id: string) => void
   add: (root?: string) => void
   projects: string[]
   relocate: (c: Chat, root?: string) => void
   activate: (c: Chat) => void
   prefs: () => void
+  // The plan limit that is used up, if any: no more messages until it resets.
+  blocked?: Window
 }
 // One conversation: its header, messages, composer and side panels. Keyed by chat id.
 function Conversation({ chat, shared }: { chat: Chat; shared: Shared }) {
-  const { bots, settings, side, page } = shared
+  const { bots, settings, side } = shared
   const id = chat.id
   const patch = (v: object) => call('update', id, v).catch(report)
   const [draft, write] = useState<string>(saved('draft:' + id, ''))
@@ -237,16 +226,6 @@ function Conversation({ chat, shared }: { chat: Chat; shared: Shared }) {
   useEffect(() => {
     if (chat.unread) patch({ read: true })
   }, [])
-  // Sheets and the sidebar put text into this draft: a skill, a Bot or a file.
-  useEffect(() => {
-    const shortcut = (event: Event) => {
-      const value = (event as CustomEvent<string>).detail
-      setDraft(value + ' ' + draft)
-      requestAnimationFrame(() => input.current?.focus())
-    }
-    window.addEventListener('shortcut', shortcut)
-    return () => window.removeEventListener('shortcut', shortcut)
-  }, [draft])
   useEffect(() => {
     function keys(e: KeyboardEvent) {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || modalOpen()) return
@@ -480,8 +459,8 @@ function Conversation({ chat, shared }: { chat: Chat; shared: Shared }) {
                   input={input}
                   patch={patch}
                   add={() => shared.add(place(chat))}
-                  page={page}
                   prefs={shared.prefs}
+                  blocked={shared.blocked}
                   files={(diff = false) => {
                     requestList({ diff })
                     change({ panel: 'files' })
@@ -642,8 +621,6 @@ function App() {
   const [settings, configure] = useState<Settings>()
   const [id, select] = useState<string>(saved('active', ''))
   const [side, toggle] = useState(innerWidth >= 760)
-  const [sheetView, navigate] = useState('')
-  const [skills, setSkills] = useState<Command[]>()
   // Projects in the sidebar start folded; false marks one that is open.
   const [fold, collapse] = useState<Record<string, boolean>>(saved('fold3', {}))
   // Whether every project is listed, or only the first few.
@@ -656,6 +633,7 @@ function App() {
   const [query, filter] = useState(''),
     [cursor, point] = useState(0)
   const live = chats
+  const usage = usePlanUsage(chats)
   const roots = [...new Set([...projects, ...live.map(place)])].filter(Boolean)
   const chat = chats.find((c) => c.id === id) ?? live[0]
   const target = chats.find((c) => c.id === menu?.id)
@@ -760,22 +738,6 @@ function App() {
       .then((copy) => window.dispatchEvent(new CustomEvent('openChat', { detail: copy })))
       .catch(report)
   }
-  function page(name: string) {
-    navigate(name)
-    if (name === 'skills' && chat && !chat.commands && settings?.cli && chat.provider === 'local')
-      call('catalog', chat.id)
-        .then((d) => setSkills(d.commands))
-        .catch(report)
-  }
-  function leave() {
-    navigate('')
-  }
-  function insert(value: string) {
-    if (!chat) return
-    leave()
-    if (innerWidth < 760) toggle(false)
-    window.dispatchEvent(new CustomEvent('shortcut', { detail: value }))
-  }
   function search() {
     filter('')
     point(0)
@@ -839,7 +801,7 @@ function App() {
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       // The search dialog's keys stay here; any other dialog keeps its own.
-      if (sheetView || (dialog && dialog !== 'search') || (dialog !== 'search' && modalOpen())) return
+      if ((dialog && dialog !== 'search') || (dialog !== 'search' && modalOpen())) return
       if (e.isComposing) return
       if (e.key === 'Escape' && (menu || dialog || rename)) {
         pop(undefined)
@@ -1032,7 +994,6 @@ function App() {
     settings: settings!,
     side,
     showSide: () => toggle(true),
-    page,
     menu: openMenu,
     add,
     projects: roots,
@@ -1042,116 +1003,13 @@ function App() {
       go(c.id)
     },
     prefs: () => show('settings'),
+    blocked: chat?.provider === 'local' ? usage.blocked : undefined,
   }
-  const skillList = (chat?.commands ?? skills ?? []).filter((c) => !c.builtin)
   return (
     <Layout className="app">
-      <Modal
-        open={!!sheetView}
-        title={sheets[sheetView]}
-        footer={null}
-        width={400}
-        rootClassName="sheet"
-        closable={{ closeIcon: <X />, 'aria-label': t('关闭窗口') }}
-        onCancel={leave}
-        destroyOnHidden
-      >
-        {sheetView === 'more' ? (
-          <>
-            <Button type="text" block icon={<Sparkles />} onClick={() => page('skills')}>
-              {t('技能')}
-            </Button>
-            <Button type="text" block icon={<Folder />} onClick={() => navigate('projects')}>
-              {t('项目')}
-            </Button>
-            <Button type="text" block icon={<Library />} onClick={() => navigate('library')}>
-              {t('您的资料库')}
-            </Button>
-            <Button type="text" block icon={<Puzzle />} onClick={() => navigate('plugins')}>
-              {t('插件')}
-            </Button>
-          </>
-        ) : sheetView === 'plugins' ? (
-          <p>{t('Kiln 暂不支持插件。')}</p>
-        ) : sheetView === 'library' ? (
-          <p>{t('Kiln 暂不支持资料库。')}</p>
-        ) : sheetView === 'skills' ? (
-          <>
-            {skillList.length ? (
-              skillList.map((c) => (
-                <Button
-                  type="text"
-                  block
-                  key={c.name}
-                  icon={<Sparkles />}
-                  disabled={!chat}
-                  title={c.description}
-                  onClick={() => insert('/' + c.name)}
-                >
-                  /{c.name}
-                </Button>
-              ))
-            ) : (
-              <p>{t('当前项目还没有技能。技能放在项目或用户目录的 .claude/skills 中。')}</p>
-            )}
-          </>
-        ) : sheetView === 'projects' ? (
-          <>
-            <Button
-              type="text"
-              block
-              icon={<FolderOpen />}
-              onClick={() => {
-                leave()
-                void add()
-              }}
-            >
-              {t('打开项目文件夹')}
-            </Button>
-            {roots.map((root) => (
-              <div key={root}>
-                <Button
-                  type="text"
-                  block
-                  title={root}
-                  icon={<Plus />}
-                  onClick={() => {
-                    leave()
-                    void add(root)
-                  }}
-                >
-                  {t('在 {name} 中新建', { name: basename(root) })}
-                </Button>
-                {live
-                  .filter((c) => place(c) === root)
-                  .map((c) => (
-                    <Button
-                      type="text"
-                      block
-                      key={c.id}
-                      onClick={() => {
-                        leave()
-                        go(c.id)
-                      }}
-                    >
-                      {titleOf(c)}
-                    </Button>
-                  ))}
-              </div>
-            ))}
-          </>
-        ) : null}
-      </Modal>
       {side && (
         <Layout.Sider width={252} theme="light" className="side">
           <Flex className="bar" align="center" gap={2}>
-            <Button
-              className="prefs"
-              title={t('设置')}
-              icon={<Gear />}
-              type={area === 'settings' ? 'default' : 'text'}
-              onClick={() => show('settings')}
-            />
             <Button
               type="text"
               title={t('收起侧栏')}
@@ -1169,7 +1027,6 @@ function App() {
               { key: 'project', icon: <FolderPlus />, label: t('新建项目') },
               { key: 'search', icon: <Search />, label: t('搜索'), extra: shortcut('K') },
               { key: 'bots', icon: <Bot />, label: 'Bot' },
-              { key: 'more', icon: <Ellipsis />, label: t('更多') },
             ]}
             onClick={({ key }) =>
               (
@@ -1179,7 +1036,6 @@ function App() {
                   project: () => add(),
                   search: () => search(),
                   bots: () => show('bots'),
-                  more: () => page('more'),
                 }) as Record<string, () => void>
               )[key]?.()
             }
@@ -1220,6 +1076,17 @@ function App() {
               <div className={'moveOut' + (over === '' ? ' dropping' : '')}>{t('移出项目')}</div>
             )}
           </div>
+          <Flex className="foot" align="center" gap={2}>
+            <Button
+              className={'prefs' + (area === 'settings' ? ' on' : '')}
+              type="text"
+              icon={<Gear />}
+              onClick={() => show('settings')}
+            >
+              {t('设置')}
+            </Button>
+            <Usage usage={usage} />
+          </Flex>
         </Layout.Sider>
       )}
       {side && <div className="shade" onClick={() => toggle(false)} />}

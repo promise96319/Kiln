@@ -50,7 +50,7 @@ import {
   scratch,
 } from './files.mjs'
 
-const usageCache = { at: 0, value: undefined, pending: undefined }
+const usageCache = { value: undefined, pending: undefined }
 app.setName('Kiln')
 // Kiln was called Ember: its data stays where Ember kept it, so conversations, settings and Bots carry
 // over, and one lock still keeps a single copy running. A --user-data-dir given at launch (the tests)
@@ -349,14 +349,13 @@ app
         if (runner.active.has(id)) throw Error(t('执行期间显示上一次的统计'))
         return contextUsage(c, await configFor(c))
       },
-      // The plan's usage is the account's, not the conversation's: one answer serves every conversation
-      // for a minute, and asking again while a check runs waits for that check.
-      async usage(id, fresh) {
-        const c = store.find(id)
-        if (c.provider !== 'local' || !cli) return { available: false }
-        if (!fresh && usageCache.value && Date.now() - usageCache.at < 60000) return usageCache.value
-        usageCache.pending ??= planUsage(c, await configFor(c))
-          .then((value) => Object.assign(usageCache, { value, at: Date.now() }).value)
+      // The plan's usage is the account's, so it needs no conversation. The last answer serves until a
+      // fresh one is asked for, and asking while a check runs waits for that check.
+      async usage(fresh) {
+        if (!cli || gateway) return { available: false }
+        if (!fresh && usageCache.value) return usageCache.value
+        usageCache.pending ??= planUsage({ provider: 'local', root: data })
+          .then((value) => (usageCache.value = value))
           .finally(() => (usageCache.pending = undefined))
         return usageCache.pending
       },
@@ -872,6 +871,11 @@ app
         minWidth: 760,
         minHeight: 550,
         autoHideMenuBar: true,
+        // On macOS the sidebar runs up to the top edge, with the window's buttons on its first row
+        // (46px high, see layout.css). Windows keeps its own title bar.
+        ...(process.platform === 'darwin'
+          ? { titleBarStyle: 'hidden', trafficLightPosition: { x: 16, y: 16 } }
+          : {}),
         webPreferences: {
           preload: path.join(base, 'preload.cjs'),
           sandbox: true,
@@ -880,6 +884,11 @@ app
         },
       })
       win.removeMenu()
+      // In full screen macOS hides the window's buttons, and the room kept for them goes too.
+      const full = (on) => win.webContents.send('fullscreen', on)
+      win.on('enter-full-screen', () => full(true))
+      win.on('leave-full-screen', () => full(false))
+      win.webContents.on('did-finish-load', () => full(win.isFullScreen()))
       win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
       win.webContents.on('will-navigate', (e) => e.preventDefault())
       // Only writing to the clipboard is allowed; everything else a page can ask for is refused.

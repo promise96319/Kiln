@@ -36,6 +36,7 @@ import Worker from 'monaco-editor/esm/vs/editor/editor.worker.js?worker'
 import { editor, paint } from './colorize'
 import { useLook } from './theme'
 import { Lines, Mark } from './Cards'
+import { FileIcon } from './FileIcon'
 import { call, basename, report, saved, save, tabId, type Entry, type Tab } from './types'
 import { t } from './i18n'
 const mac = navigator.platform.startsWith('Mac')
@@ -128,6 +129,10 @@ function FolderTree({
   return (
     <Tree.DirectoryTree
       treeData={top}
+      switcherIcon={<ChevronDown />}
+      icon={({ eventKey, isLeaf }: { eventKey?: string; isLeaf?: boolean }) => (
+        <FileIcon path={eventKey ?? ''} dir={!isLeaf} />
+      )}
       expandedKeys={expanded}
       selectedKeys={current ? [current] : []}
       loadData={({ key }) =>
@@ -232,6 +237,7 @@ function FileList({
               className="entry"
               title={(f.from ? f.from + ' → ' : '') + f.path}
             >
+              <FileIcon path={f.path} />
               <span className="name">
                 <Marked text={basename(f.path)} term={term} />
               </span>
@@ -289,7 +295,8 @@ function Matches({ id, text, open }: { id: string; text: string; open: Open }) {
     found?.files.map((f) => ({
       key: f.path,
       title: (
-        <Flex gap={6} className="entry" title={f.path}>
+        <Flex gap={6} align="center" className="entry" title={f.path}>
+          <FileIcon path={f.path} />
           <span className="name">{f.name}</span>
           <Typography.Text type="secondary" ellipsis className="folder">
             {folder(f.path)}
@@ -917,7 +924,7 @@ export default function Files({
                   title={f.path + (tabId(f) === passing ? '\n' + t('预览中，双击固定') : '')}
                   onDoubleClick={() => tabId(f) === passing && stick()}
                 >
-                  {f.diff && <FileDiff aria-label={t('变更')} />}
+                  {f.diff ? <FileDiff aria-label={t('变更')} /> : <FileIcon path={f.path} />}
                   <span>{basename(f.path)}</span>
                 </Flex>
               </Dropdown>

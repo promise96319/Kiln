@@ -1,6 +1,6 @@
 import type React from 'react'
-import { isValidElement, useEffect, useRef, useState, memo } from 'react'
-import Markdown from 'react-markdown'
+import { isValidElement, useEffect, useMemo, useRef, useState, memo } from 'react'
+import Markdown, { type Components } from 'react-markdown'
 import gfm from 'remark-gfm'
 import breaks from 'remark-breaks'
 import {
@@ -62,57 +62,107 @@ import { t, either, locale } from './i18n'
 
 // The conversation: prompts, replies, tool calls, and the cards that ask the user something.
 export function Mark({ text, open }: { text?: string; open?: (path: string, line?: number) => void }) {
+  const latest = useRef(open)
+  useEffect(() => {
+    latest.current = open
+  })
+  const links = !!open
+  // The same functions from one render to the next: with new ones React would rebuild every code
+  // block, and its copy button would forget that it was just pressed.
+  const components = useMemo<Components>(
+    () => ({
+      img: ({ alt }) => <span>{alt}</span>,
+      pre: ({ children }) => (
+        <Code
+          language={
+            isValidElement(children)
+              ? /language-([\w+#-]+)/.exec(
+                  String((children.props as { className?: string }).className ?? ''),
+                )?.[1]
+              : undefined
+          }
+        >
+          {children}
+        </Code>
+      ),
+      // Wide tables scroll inside their frame.
+      table: ({ children }) => (
+        <div className="tableframe">
+          <table>{children}</table>
+        </div>
+      ),
+      a: ({ href, children }) => {
+        const match = href?.match(/^([^:?#]+)(?:#L(\d+))?$/)
+        if (!match || !links) return <span title={href}>{children}</span>
+        return (
+          <Typography.Link
+            onClick={() => {
+              try {
+                latest.current?.(decodeURIComponent(match[1]), Number(match[2]))
+              } catch (e) {
+                report(e)
+              }
+            }}
+          >
+            {children}
+          </Typography.Link>
+        )
+      },
+    }),
+    [links],
+  )
   return (
     <Typography className="markdown">
-      <Markdown
-        // A single line break is kept, as Claude desktop shows it: a bold lead-in, its text below.
-        remarkPlugins={[gfm, breaks]}
-        components={{
-          img: ({ alt }) => <span>{alt}</span>,
-          pre: ({ children }) => (
-            <Code
-              language={
-                isValidElement(children)
-                  ? /language-([\w+#-]+)/.exec(
-                      String((children.props as { className?: string }).className ?? ''),
-                    )?.[1]
-                  : undefined
-              }
-            >
-              {children}
-            </Code>
-          ),
-          a: ({ href, children }) => {
-            const match = href?.match(/^([^:?#]+)(?:#L(\d+))?$/)
-            if (!match || !open) return <span title={href}>{children}</span>
-            return (
-              <Typography.Link
-                onClick={() => {
-                  try {
-                    open(decodeURIComponent(match[1]), Number(match[2]))
-                  } catch (e) {
-                    report(e)
-                  }
-                }}
-              >
-                {children}
-              </Typography.Link>
-            )
-          },
-        }}
-      >
+      {/* A single line break is kept, as Claude desktop shows it: a bold lead-in, its text below. */}
+      <Markdown remarkPlugins={[gfm, breaks]} components={components}>
         {text}
       </Markdown>
     </Typography>
   )
 }
+// A quiet icon button that names itself shortly after the pointer rests on it.
+function Act({
+  label,
+  hint = label,
+  icon,
+  disabled,
+  onClick,
+}: {
+  label: string
+  // Said instead of the label, such as why the button is off.
+  hint?: string
+  icon: React.ReactNode
+  disabled?: boolean
+  onClick: () => void
+}) {
+  return (
+    <Tooltip
+      title={hint}
+      placement="bottom"
+      arrow={false}
+      mouseEnterDelay={0.3}
+      classNames={{ root: 'actHint' }}
+    >
+      {/* A disabled button gets no pointer events, so the hint listens on what is around it. */}
+      <span className="act">
+        <Button
+          type="text"
+          size="small"
+          aria-label={label}
+          icon={icon}
+          disabled={disabled}
+          onClick={onClick}
+        />
+      </span>
+    </Tooltip>
+  )
+}
 function Copied({ text, title }: { text: () => string; title: string }) {
   const [done, set] = useState(false)
   return (
-    <Button
-      type="text"
-      size="small"
-      title={title}
+    <Act
+      label={title}
+      hint={done ? t('已复制') : title}
       icon={done ? <Check /> : <Copy />}
       onClick={() =>
         navigator.clipboard
@@ -135,6 +185,45 @@ const plain = (node: React.ReactNode): string =>
       : isValidElement(node)
         ? plain((node.props as { children?: React.ReactNode }).children)
         : ''
+// What a fence calls its language, written out where the short form is not the name.
+const languageNames: Record<string, string> = {
+  bash: 'Bash',
+  c: 'C',
+  cpp: 'C++',
+  cs: 'C#',
+  csharp: 'C#',
+  css: 'CSS',
+  diff: 'Diff',
+  go: 'Go',
+  html: 'HTML',
+  java: 'Java',
+  javascript: 'JavaScript',
+  js: 'JavaScript',
+  json: 'JSON',
+  jsx: 'JSX',
+  markdown: 'Markdown',
+  md: 'Markdown',
+  mjs: 'JavaScript',
+  py: 'Python',
+  python: 'Python',
+  rs: 'Rust',
+  rust: 'Rust',
+  sh: 'Shell',
+  shell: 'Shell',
+  sql: 'SQL',
+  toml: 'TOML',
+  ts: 'TypeScript',
+  tsx: 'TSX',
+  typescript: 'TypeScript',
+  xml: 'XML',
+  yaml: 'YAML',
+  yml: 'YAML',
+  zsh: 'Zsh',
+}
+const languageName = (language = '') =>
+  !language || /^(text|txt|plain|plaintext)$/i.test(language)
+    ? t('纯文本')
+    : (languageNames[language.toLowerCase()] ?? language)
 // A code block, coloured by Monaco when its language is known. While a reply streams in, the
 // last colouring stays up until the next one is ready, so the block does not flicker. A new theme
 // colours it again.
@@ -155,8 +244,12 @@ function Code({ children, language }: { children?: React.ReactNode; language?: s
   }, [text, language, palette])
   return (
     <div className="codeblock">
+      <Flex align="center" gap={8} className="top">
+        <CodeXml />
+        <span className="grow">{languageName(language)}</span>
+        <Copied title={t('复制代码')} text={() => text} />
+      </Flex>
       {html ? <pre dangerouslySetInnerHTML={{ __html: html }} /> : <pre>{children}</pre>}
-      <Copied title={t('复制代码')} text={() => text} />
     </div>
   )
 }
@@ -756,10 +849,8 @@ function Reply({
         <Flex align="center" className="actions">
           <Copied title={t('复制消息')} text={() => item.text || ''} />
           {end !== undefined && (
-            <Button
-              type="text"
-              size="small"
-              title={t('从此处分叉')}
+            <Act
+              label={t('从此处分叉')}
               icon={<GitFork />}
               onClick={() =>
                 call('fork', chat, end)
@@ -1093,12 +1184,10 @@ function Prompt({
       <Flex align="center" className="actions">
         <Sent time={item.time} now={now} />
         {actions.map(([label, icon, act]) => (
-          <Button
+          <Act
             key={label}
-            type="text"
-            size="small"
-            title={reason || label}
-            aria-label={label}
+            label={label}
+            hint={reason || label}
             icon={icon}
             disabled={!!reason || busy}
             onClick={act}

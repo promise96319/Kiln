@@ -48,6 +48,9 @@ type Derived = {
   field: string // text areas and inputs
   panel: string // the file panel, the plan card
   bubble: string // the user's messages
+  block: string // code blocks, table heads and diffs in the conversation, set off from the page
+  blockEdge: string // the line around them
+  inline: string // code within a sentence
   chip: string // grey tags
   raisedHover: string
   strong: string // text that stands out more than text
@@ -110,6 +113,9 @@ function member(id: string, name: string, family: Family, base: Base, own: Parti
     field: dark ? base.sidebar : base.card,
     panel: mix(base.window, base.sidebar, 0.5),
     bubble: mix(base.window, base.text, dark ? 0.06 : 0.05),
+    block: mix(base.window, ink, dark ? 0.06 : 0.035),
+    blockEdge: mix(base.window, ink, dark ? 0.13 : 0.11),
+    inline: mix(base.window, ink, dark ? 0.1 : 0.065),
     chip: mix(base.raised, base.text, dark ? 0.08 : 0.07),
     raisedHover: mix(base.raised, base.text, 0.1),
     strong: ink,

@@ -1,4 +1,9 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron')
+// macOS draws the window's buttons over the page: the page keeps room for them, except in full screen.
+if (process.platform === 'darwin') {
+  addEventListener('DOMContentLoaded', () => document.documentElement.classList.add('inset'))
+  ipcRenderer.on('fullscreen', (_event, on) => document.documentElement.classList.toggle('full', on))
+}
 contextBridge.exposeInMainWorld('desktop', {
   // Empty for clipboard images that never existed on disk.
   pathFor: (file) => webUtils.getPathForFile(file),

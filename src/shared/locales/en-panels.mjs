@@ -1,17 +1,14 @@
-// English for the panels, dialogs, Bot pages and the composer's usage and branch; see src/shared/i18n.mjs.
+// English for the panels, dialogs, Bot pages and the sidebar's usage and the composer's branch; see src/shared/i18n.mjs.
 // Keys are the Chinese source texts.
 /** @type {Record<string, string | ((v: Record<string, any>) => string)>} */
 export default {
   // Plan usage (Usage.tsx)
-  '5 小时': '5h',
-  每周: 'Weekly',
   '5 小时额度': '5-hour limit',
   每周额度: 'Weekly limit',
   '每周 · {model}': 'Weekly · {model}',
   '今天 {time} 重置': 'Resets at {time}',
   '{day} {time} 重置': 'Resets {day} at {time}',
-  套餐额度: 'Plan usage limits',
-  '已用 {percent}%': '{percent}% used',
+  '剩余 {percent}%': '{percent}% remaining',
   // The composer's branch and the usage block (Composer.tsx)
   额度即将用完: 'Usage limit almost reached',
   '分支：{branch}': 'Branch: {branch}',
@@ -222,7 +219,6 @@ export default {
   '冲突##change': 'Conflict',
   '筛选，或输入 ? 搜索': 'Filter, or type ? to search',
   保存: 'Save',
-  技能: 'Skills',
   // Where a skill or server comes from, as sent by the desktop process
   // Where a skill or MCP server comes from (src/main/bot-resources.mjs keeps these Chinese as ids).
   '用户##source': 'User',
