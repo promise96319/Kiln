@@ -17,7 +17,11 @@ const ignore = new Set(['.git', 'node_modules', '.next', 'dist', '.venv', '__pyc
 export async function resolveFile(root, file) {
   if (typeof file !== 'string' || file.includes('\0') || file.includes(':') || path.isAbsolute(file))
     throw Error(t('请使用项目内的相对路径'))
-  const full = await fs.realpath(path.resolve(root, file))
+  const full = await fs.realpath(path.resolve(root, file)).catch((err) => {
+    // The code stays, for callers that expect a file may be gone.
+    if (err.code === 'ENOENT') throw Object.assign(Error(t('找不到文件')), { code: err.code })
+    throw err
+  })
   // Both sides resolved: on macOS /var and /tmp are links to /private/..., so comparing a real
   // path with the root as given would put every file outside the project.
   const rel = path.relative(await fs.realpath(root), full)

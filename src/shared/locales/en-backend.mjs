@@ -75,7 +75,7 @@ export default {
   这条消息已经发送或移除: 'This message was already sent or removed.',
   没有可以撤销的回退: 'There’s no rewind to undo.',
   图片已不存在: 'Image no longer available',
-  文件不存在: 'File not found',
+  找不到文件: 'File not found',
   '一次最多发送 20 张图片': 'You can send up to 20 images at a time.',
   '仅支持 PNG、JPEG、GIF 和 WebP 图片': 'Unsupported file type. Use a PNG, JPEG, GIF or WebP image.',
   '单张图片不能超过 5 MB': 'Each image must be 5 MB or smaller.',

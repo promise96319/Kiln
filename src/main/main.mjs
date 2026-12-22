@@ -845,10 +845,10 @@ app
       // Showing a file in Finder neither reads nor changes it, so files Claude edited outside the
       // project can be shown too; reading and writing stay limited to the project.
       async reveal(id, file) {
-        if (typeof file !== 'string' || file.includes('\0')) throw Error(t('文件不存在'))
+        if (typeof file !== 'string' || file.includes('\0')) throw Error(t('找不到文件'))
         const full = path.resolve(store.find(id).root, file)
         await fs.access(full).catch(() => {
-          throw Error(t('文件不存在'))
+          throw Error(t('找不到文件'))
         })
         shell.showItemInFolder(full)
       },

@@ -469,6 +469,9 @@ try {
   await rm(path.join(project, 'shot.png'))
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await nodes.filter({ hasText: 'shot.png' }).waitFor({ state: 'detached' })
+  // Its tab stays and says so.
+  await panel.getByText('找不到文件', { exact: true }).waitFor()
+  await snap('file-gone')
   await nodes.filter({ hasText: 'example.ts' }).click()
   await page.locator('.monaco-editor').first().waitFor()
   // The list stays when a file is picked, also beside the conversation, where the panel is narrow.

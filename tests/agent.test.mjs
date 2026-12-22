@@ -695,6 +695,9 @@ test('project boundary, nested Git paths, changed, deleted and untracked files',
   assert.equal((await read(root, 'removed', true)).current, undefined)
   assert.equal((await read(root, 'new.txt', true)).current.text, 'new')
   await assert.rejects(read(root, '../outside.txt'))
+  // A missing file is named as such, inside the project or out, not by the system's own message.
+  for (const gone of ['removed', '../../gone/ok.png'])
+    await assert.rejects(read(root, gone), { message: '找不到文件', code: 'ENOENT' })
   await assert.rejects(tree(dir, '.git'))
 })
 test('changes name renames and conflicts, and work before the first commit', async (t) => {

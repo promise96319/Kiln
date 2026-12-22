@@ -48,6 +48,7 @@ All notable changes to Kiln are recorded here. The format follows
 
 ### Fixed
 
+- Opening a file that is no longer there says **File not found** instead of showing a system error.
 - Kiln's own Git queries no longer lock the index, which could make a commit running at the same moment fail.
 - The copy button on a code block shows that it copied.
 - A conversation opened while Claude works shows its Git branch right away, and the plan's usage no longer
