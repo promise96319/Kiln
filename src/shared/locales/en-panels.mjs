@@ -1,0 +1,268 @@
+// English for the panels, dialogs, Bot pages and the composer's usage and branch; see src/shared/i18n.mjs.
+// Keys are the Chinese source texts.
+/** @type {Record<string, string | ((v: Record<string, any>) => string)>} */
+export default {
+  // Plan usage (Usage.tsx)
+  '5 小时': '5h',
+  每周: 'Weekly',
+  '5 小时额度': '5-hour limit',
+  每周额度: 'Weekly limit',
+  '每周 · {model}': 'Weekly · {model}',
+  '今天 {time} 重置': 'Resets at {time}',
+  '{day} {time} 重置': 'Resets {day} at {time}',
+  套餐额度: 'Plan usage limits',
+  '已用 {percent}%': '{percent}% used',
+  // The composer's branch and the usage block (Composer.tsx)
+  额度即将用完: 'Usage limit almost reached',
+  '分支：{branch}': 'Branch: {branch}',
+  '{name}已用 {percent}%，重置前暂停发送。': '{name} is {percent}% used. Sending is paused.',
+  // Bot pages (Bots.tsx)
+  代码审查: 'Code review',
+  测试: 'Tests',
+  文档: 'Docs',
+  等待中: 'Waiting',
+  待确认: 'Needs approval',
+  执行中: 'Running',
+  已完成: 'Done',
+  失败: 'Failed',
+  已跳过: 'Skipped',
+  已停止: 'Stopped',
+  '查看 SKILL.md': 'View SKILL.md',
+  '此项目缺少已选配置 {id}': '{id} was selected but isn’t available in this project',
+  移除: 'Remove',
+  低: 'Low',
+  中: 'Medium',
+  高: 'High',
+  很高: 'Extra high',
+  最高: 'Max',
+  已连接: 'Connected',
+  连接超时: 'Timed out',
+  已禁用: 'Disabled',
+  需要登录: 'Needs sign-in',
+  从模板开始: 'Start from a template',
+  头像: 'Avatar',
+  默认头像: 'Default avatar',
+  显示名称: 'Display name',
+  '例如 前端专家': 'e.g. Frontend expert',
+  调用标识: 'Handle',
+  简介: 'Description',
+  '在当前对话中输入 @{name} 调用。只有你主动提及时才会生效。':
+    'Type @{name} in a session to call it. It only acts when you mention it.',
+  标识: 'handle',
+  '在 @ 列表中展示它擅长的工作': 'What it’s good at, shown in the @ list',
+  查看人格定义: 'View persona',
+  继续填写人格定义: 'Continue to persona',
+  人格与工作方式: 'Persona and way of working',
+  编辑: 'Edit',
+  预览: 'Preview',
+  '用 Markdown 描述角色、工作流程、输出规范和行为边界。':
+    'Describe the role, workflow, output format and boundaries in Markdown.',
+  '还没有填写人格。': 'No persona yet.',
+  人格定义: 'Persona',
+  '# 角色\n你是…\n\n## 工作方式\n- …\n\n## 输出格式\n- …':
+    '# Role\nYou are…\n\n## Way of working\n- …\n\n## Output format\n- …',
+  接入服务: 'Provider',
+  跟随对话: 'Same as session',
+  '本机 Claude Code': 'Local Claude Code',
+  权限模式: 'Permission mode',
+  默认审批: 'Manual',
+  计划模式: 'Plan',
+  '模型 ID': 'Model ID',
+  跟随服务或对话: 'Same as provider or session',
+  推理强度: 'Effort',
+  '当前对话的计划模式优先。切换服务会在发送前请求确认。':
+    'Plan mode in the session takes priority. Switching provider asks for confirmation before sending.',
+  获取可用模型: 'Load available models',
+  内置工具: 'Built-in tools',
+  默认: 'Default',
+  只读组合: 'Read-only set',
+  清空: 'Clear',
+  '已有 Skills': 'Installed skills',
+  '从用户和当前项目的 .claude/skills 读取。勾选后，每次调用都会带上所选技能的 Markdown 内容。':
+    'Read from .claude/skills in your user folder and this project. Each call includes the Markdown of the skills you check.',
+  '未发现可用的 SKILL.md，可在下方直接编写。': 'No SKILL.md found. You can write one below.',
+  '专属 Skills': 'Bot’s own skills',
+  '添加 Skill': 'Add skill',
+  'Skill 名称': 'Skill name',
+  '编写或粘贴 SKILL.md': 'Write or paste a SKILL.md',
+  '已有 MCP 服务': 'Installed MCP servers',
+  '只加载选中的服务和下方专属配置。测试或调用时会启动服务，请确认来源可信。':
+    'Only the selected servers and the config below are loaded. Testing or calling starts them, so use only sources you trust.',
+  '未在 Claude Code 的用户或项目配置中发现服务。':
+    'No servers found in Claude Code’s user or project config.',
+  '专属 MCP 配置 · JSON': 'Bot’s own MCP config · JSON',
+  '支持 stdio、HTTP 和 SSE。专属配置在本机加密保存。':
+    'Supports stdio, HTTP and SSE. This config is stored encrypted on this computer.',
+  '正在连接…': 'Connecting…',
+  测试连接并查看工具: 'Test connection and list tools',
+  打开项目后可测试连接: 'Open a project to test the connection',
+  没有工具: 'No tools',
+  基本信息: 'Basics',
+  运行配置: 'Run settings',
+  'MCP 服务': 'MCP servers',
+  '删除 @{name}？': 'Delete @{name}?',
+  '删除后将不能再提及它，历史消息会保留。':
+    'You won’t be able to mention it anymore. Past messages stay.',
+  确认删除: 'Delete',
+  删除: 'Delete',
+  请填写调用标识: 'Enter a handle',
+  请填写人格定义: 'Enter a persona',
+  取消: 'Cancel',
+  保存更改: 'Save changes',
+  '创建 Bot': 'Create Bot',
+  // Settings (Dialogs.tsx)
+  设置: 'Settings',
+  移除配置: 'Remove config',
+  关闭: 'Close',
+  保存配置: 'Save',
+  '允许「跳过权限」模式': 'Allow bypass permissions mode',
+  '开启后可在权限模式里选择它。该模式下 Claude 的所有操作都不再询问。':
+    'Adds it to the permission modes. In this mode Claude doesn’t ask before any action.',
+  系统通知: 'Notifications',
+  'Kiln 不在前台时，对话完成、出错或等待回答会弹出通知。':
+    'When Kiln isn’t in front, get notified when a session finishes, fails or needs your input.',
+  新会话的接入方式: 'Provider for new sessions',
+  '未找到原生 CLI，请安装后重启': 'Native CLI not found. Install it, then restart.',
+  '使用本机登录和项目配置。请只打开信任的项目，项目设置可能包含可执行的钩子。':
+    'Uses your local sign-in and project config. Only open projects you trust: project settings can run hooks.',
+  '支持 Anthropic Messages 接口。对话及工具结果会发送到下方地址。':
+    'Works with the Anthropic Messages API. Sessions and tool results are sent to the address below.',
+  输入密钥: 'Enter key',
+  默认模型: 'Default model',
+  外观: 'Appearance',
+  主题: 'Theme',
+  明暗: 'Color mode',
+  亮色: 'Light',
+  暗色: 'Dark',
+  跟随系统: 'System',
+  语言: 'Language',
+  '切换语言后窗口会重新加载。Claude 的回复语言不受影响。':
+    'The window reloads after you switch. Claude’s replies aren’t affected.',
+  // Rewind (Dialogs.tsx)
+  '只恢复对话，保留当前文件': 'Restore conversation only, keep current files',
+  只恢复文件: 'Restore files only',
+  恢复对话和文件: 'Restore conversation and files',
+  完成: 'Done',
+  返回: 'Back',
+  '正在恢复…': 'Restoring…',
+  创建对话分支: 'Create branch',
+  确认恢复文件: 'Restore files',
+  回退到提问之前: 'Rewind',
+  '已恢复检查点文件，对话保持不变。请刷新文件栏查看。':
+    'Files restored to the checkpoint. The conversation is unchanged. Refresh the file panel to see them.',
+  '选择要重新开始的那一轮。原对话会保留。':
+    'Choose the turn to start over from. The original session is kept.',
+  '还没有可用的检查点。更新前的消息没有记录检查点，请从下一轮提问开始使用。':
+    'No checkpoints yet. Messages from before this update have none; they start with your next message.',
+  '正在检查文件变更…': 'Checking file changes…',
+  '将恢复 {count} 个文件，可能覆盖后续编辑或删除新文件。': (v) =>
+    'Restores ' +
+    v.count +
+    (v.count === 1 ? ' file' : ' files') +
+    '. Later edits may be overwritten and new files deleted.',
+  'SDK 未发现可恢复的文件变更。': 'The SDK found no file changes to restore.',
+  '上一轮没有记录消息 ID，无法从这里恢复对话。':
+    'The previous turn has no message ID, so the conversation can’t be restored from here.',
+  '恢复对话会创建分支，把选中的提问放回输入框。文件仅限 SDK 追踪的编辑，不保证撤销终端命令。':
+    'Restoring the conversation creates a branch and puts the chosen message back in the input. Only edits the SDK tracked are restored; terminal commands may not be undone.',
+  // File panel (Files.tsx)
+  '正在读取…': 'Loading…',
+  空目录: 'Empty folder',
+  '更改功能需要 Git 仓库': 'Changes need a Git repository',
+  工作区没有变更: 'No changes',
+  找不到匹配文件: 'No matching files',
+  区分大小写: 'Match case',
+  全词匹配: 'Match whole word',
+  正则表达式: 'Use regular expression',
+  此文件中有更多匹配项: 'More matches in this file',
+  输入要在文件内容里找的文字: 'Type text to find in file contents',
+  '正在搜索…': 'Searching…',
+  '{count} 处匹配': (v) => v.count + (String(v.count) === '1' ? ' match' : ' matches'),
+  并排: 'Side by side',
+  行内: 'Inline',
+  源码: 'Source',
+  复制文件: 'Copy file contents',
+  添加到对话: 'Add to session',
+  引用选段: 'Quote selection',
+  '这一轮没有存下完整文件，只显示改动的片段，片段之间以 ⋯ 隔开；另有 {count} 处改动的记录已不存在。': (
+    v,
+  ) =>
+    'This turn didn’t keep the whole file, so only the changed fragments are shown, separated by ⋯. ' +
+    v.count +
+    (v.count === 1 ? ' more change is' : ' more changes are') +
+    ' no longer on record.',
+  '这一轮没有存下完整文件，只显示改动的片段，片段之间以 ⋯ 隔开。':
+    'This turn didn’t keep the whole file, so only the changed fragments are shown, separated by ⋯.',
+  原图: 'Original',
+  作为上下文附加: 'Add as context',
+  复制路径: 'Copy path',
+  关闭文件: 'Close file',
+  刷新: 'Refresh',
+  隐藏文件树: 'Hide file tree',
+  显示文件树: 'Show file tree',
+  还原: 'Restore',
+  最大化: 'Maximize',
+  关闭侧栏: 'Close panel',
+  打开的文件显示在这里: 'Open files appear here',
+  '请在目录树中选择一个文件，或在对话中点击文件路径。':
+    'Pick a file in the tree, or click a file path in the session.',
+  拖动调整宽度: 'Drag to resize',
+  文件: 'Files',
+  变更: 'Changes',
+  '筛选，或输入 ? 搜索': 'Filter, or type ? to search',
+  // Session settings (SessionPanel.tsx)
+  关闭设置: 'Close settings',
+  指令: 'Instructions',
+  会话指令: 'Session instructions',
+  为当前会话添加指令: 'Add instructions for this session',
+  保存: 'Save',
+  技能: 'Skills',
+  '移除 {name}': 'Remove {name}',
+  搜索并添加技能: 'Search to add a skill',
+  没有匹配的技能: 'No matching skills',
+  '共 {count} 个可用技能': '{count} skills available',
+  '选中的技能每一轮都会交给 Claude，不用等它自己决定是否使用。':
+    'Checked skills go to Claude every turn, instead of waiting for Claude to decide to use them.',
+  '没有可用的技能。技能放在项目或用户目录的 .claude/skills 中。':
+    'No skills available. Put skills in .claude/skills in the project or your user folder.',
+  // Where a skill or server comes from, as sent by the desktop process
+  // Where a skill or MCP server comes from (src/main/bot-resources.mjs keeps these Chinese as ids).
+  '用户##source': 'User',
+  '项目##source': 'Project',
+  '本地##source': 'Local',
+  // Context usage (ContextPanel.tsx)
+  消息: 'Messages',
+  系统提示词: 'System prompt',
+  系统工具: 'System tools',
+  'MCP 工具': 'MCP tools',
+  'MCP 服务器指令': 'MCP instructions',
+  '自定义 Agent': 'Custom agents',
+  记忆文件: 'Memory files',
+  可用空间: 'Free space',
+  自动压缩缓冲区: 'Autocompact buffer',
+  压缩缓冲区: 'Compact buffer',
+  'MCP 工具（延迟加载）': 'MCP tools (deferred)',
+  '系统工具（延迟加载）': 'System tools (deferred)',
+  '无法读取明细，显示上次响应的估算值。':
+    'Couldn’t load the breakdown. Showing the estimate from the last response.',
+  上下文: 'Context',
+  '已使用 {percent}': '{percent} used',
+  '执行期间显示最近一次的统计。': 'Showing the last count while Claude works.',
+  '正在读取上下文明细…': 'Loading context breakdown…',
+  // Themes (themes.ts)
+  'Ember 暗色': 'Ember Dark',
+  'Ember 亮色': 'Ember Light',
+  // Attachments (Attach.tsx)
+  '{name} 超过 5 MB': '{name} is larger than 5 MB',
+  粘贴的图片: 'Pasted image',
+  '{name} 不是支持的图片，也没有可引用的文件路径':
+    '{name} isn’t a supported image and has no file path to reference',
+  该内容: 'This item',
+  图片已不存在: 'Image no longer available',
+  移除图片: 'Remove image',
+  // Find bar (Find.tsx)
+  在对话中查找: 'Find in session',
+  上一处: 'Previous match',
+  下一处: 'Next match',
+  关闭查找: 'Close find bar',
+}

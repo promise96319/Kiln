@@ -1,0 +1,167 @@
+export type Question = {
+  header: string
+  question: string
+  multiSelect?: boolean
+  options: { label: string; description: string; preview?: string }[]
+}
+// A stored picture has an id; one that has not been sent yet carries its base64 data.
+export type Picture = { id?: string; name: string; type: string; data?: string }
+export type Item = {
+  images?: Picture[]
+  runs?: BotRun[]
+  parallel?: boolean
+  author?: Pick<BotProfile, 'name' | 'id' | 'avatar'>
+  bot?: Pick<BotProfile, 'name' | 'id' | 'model'>
+  checkpoint?: string
+  tail?: string
+  kind: 'user' | 'assistant' | 'notice' | 'tool' | 'request' | 'thinking'
+  text?: string
+  // When a prompt was sent. Prompts from before this was recorded have none.
+  time?: number
+  id?: string
+  name?: string
+  input?: { questions?: Question[]; plan?: string } & Record<string, unknown>
+  reply?: string
+  always?: string
+  answers?: Record<string, string>
+  state?: string
+  // On a tool call: when it finished, or was cut off ('stopped'). time is when it started.
+  ended?: number
+  file?: string
+  output?: string
+  // Lines a file tool added and removed. Calls from before this was recorded have neither.
+  added?: number
+  removed?: number
+  // On a prompt: the files its turn changed have been put back.
+  reverted?: boolean
+  // On a request to write or edit a file: the change as numbered rows, and whether the file exists.
+  diff?: Row[]
+  exists?: boolean
+  // On a file tool call: copies of the file before and after it were kept ('created' had no before).
+  kept?: 'created' | 'edited'
+  // On a tool call: the user refused it.
+  refused?: boolean
+  // On a message sent while a turn ran: whether Claude has read it yet. It belongs to that turn.
+  steer?: 'pending' | 'seen'
+  // On a prompt: the task list as its turn left it.
+  todos?: Todo[]
+  // On a prompt: its turn was stopped, refused or failed before it ran to its end.
+  halted?: boolean
+}
+export type Row = { gap?: boolean; sign?: string; a?: number; b?: number; text?: string }
+export type Todo = { id: string; text: string; doing?: string; status: string }
+export type Command = {
+  name: string
+  description: string
+  argumentHint?: string
+  builtin?: boolean
+  aliasOf?: string
+  terminal?: boolean
+}
+export type Model = {
+  value: string
+  displayName: string
+  resolvedModel?: string
+  supportsEffort?: boolean
+  supportedEffortLevels?: string[]
+}
+export type Chat = {
+  id: string
+  root: string
+  provider: 'local' | 'custom'
+  session?: string
+  branch?: { session: string; at: string }
+  model: string
+  actualModel?: string
+  models?: Model[]
+  commands?: Command[]
+  terminalCommands?: string[]
+  effort?: string
+  context?: { total_tokens: number; raw_max_tokens?: number; model?: string }
+  mode: string
+  title: string
+  // Added to the system prompt of every later turn.
+  instructions?: string
+  // Skills kept loaded for this conversation (catalog ids); their text goes with the instructions.
+  skills?: string[]
+  status: string
+  updated: number
+  pinned?: boolean
+  unread?: boolean
+  events: Item[]
+  undo?: { index: number; text: string; files: { path: string }[] }
+  // After a rewind was undone: the prompt it went back to, so that it can be done again.
+  redo?: { uuid: string; scope?: string }
+  // Set while the account is near or at its usage limit.
+  limit?: { status: string; resets?: number; used?: number; type?: string }
+  // What Claude Code guesses the user will ask next, after the last turn.
+  suggestion?: string
+  queue?: { id: string; text: string; parallel?: boolean; now?: boolean; images?: Picture[] }[]
+}
+export type BotRun = { id: string; name: string; avatar?: string; model: string; state: string }
+export type BotProfile = {
+  id: string
+  name: string
+  prompt: string
+  model: string
+  effort: string
+  display?: string
+  avatar?: string
+  description?: string
+  provider?: string
+  mode?: string
+  tools?: string[] | null
+  skills?: string[]
+  ownSkills?: { name: string; content: string }[]
+  servers?: string[]
+}
+export type Settings = {
+  cli?: string
+  url: string
+  model: string
+  hasKey: boolean
+  bypass?: boolean
+  quiet?: boolean
+}
+// normal: thinking and tools folded. thinking: thinking unfolded. verbose: tools unfolded as well.
+export type View = 'normal' | 'thinking' | 'verbose'
+export type Entry = { path: string; dir?: boolean; name?: string; status?: string }
+// A diff tab shows the working tree against git, or with `turn` one turn's change to the file, from
+// the copies kept by its first and last file tool calls.
+// turn: a turn's change to the file, from the copies its first and last calls kept, or when not every
+// call kept them, pieced together from the arguments of calls.
+export type Tab = {
+  path: string
+  diff: boolean
+  line?: number
+  turn?: { first: string; last: string; calls?: string[] }
+}
+declare global {
+  interface Window {
+    desktop: {
+      call: (op: string, ...args: unknown[]) => Promise<any>
+      pathFor: (file: File) => string
+      subscribe: (cb: (chat: Chat) => void) => () => void
+      opened: (cb: (id: string) => void) => () => void
+    }
+  }
+}
+export const call = window.desktop.call
+export const basename = (file: string) => file.split(/[\\/]/).pop() || file
+export const running = (c: Chat) => ['waiting', 'busy'].includes(c.status)
+export function saved<T>(key: string, value: T): T {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? 'null') ?? value
+  } catch {
+    return value
+  }
+}
+export const save = (key: string, v: unknown) => localStorage.setItem(key, JSON.stringify(v))
+// Whether a modal or an image preview is on screen; window-wide shortcuts stay quiet while one is.
+// Closed Ant Design modals can stay in the page, hidden, so only visible ones count.
+export const modalOpen = () =>
+  [...document.querySelectorAll<HTMLElement>('.ant-modal-wrap, .ant-image-preview')].some(
+    (e) => getComputedStyle(e).display !== 'none',
+  )
+export const report = (e: unknown) =>
+  window.dispatchEvent(new CustomEvent('fault', { detail: e instanceof Error ? e.message : String(e) }))

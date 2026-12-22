@@ -1,0 +1,1577 @@
+/* Where things sit, following Claude desktop's layout: sidebar, header, conversation column with
+   the composer, side panels. Colours come from the chosen palette (themes.ts) as --e-… variables, or
+   from Ant Design's tokens (tokens.ts) as --ant-… ones; none are written here. */
+html,
+body,
+#root,
+.root {
+  height: 100%;
+}
+body {
+  margin: 0;
+}
+* {
+  box-sizing: border-box;
+}
+/* Every scrolling area gets the preview's thin grey scrollbar, without the system's arrow buttons. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--e-thumb) transparent;
+}
+::highlight(matches) {
+  background: var(--ant-color-warning-bg-hover);
+}
+::highlight(current) {
+  background: var(--ant-color-warning);
+  color: #111;
+}
+.lucide {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.app {
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* Spacing follows a 4px grid (4, 8, 12, 16, 24, 32) and text uses three sizes: 15px in the
+   conversation, 14px for controls, 12–13px for secondary details. Secondary controls (shortcut hints,
+   a group's + and fold arrow, row menus) stay hidden until their row is hovered, as in Claude desktop. */
+
+/* Sidebar: Settings and hide at the top, the entries, then conversations by project. */
+.side {
+  border-right: 1px solid var(--ant-color-border-secondary);
+}
+.side .ant-layout-sider-children {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.side .bar {
+  height: 46px;
+  flex: none;
+  padding: 0 8px;
+}
+.side .ant-menu {
+  border-inline-end: 0 !important;
+}
+.side .nav,
+.side .threads {
+  padding: 4px 8px;
+}
+.side .nav .ant-menu-item-extra {
+  color: var(--ant-color-text-tertiary);
+  font-size: 12px;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.side .nav .ant-menu-item:hover .ant-menu-item-extra {
+  opacity: 1;
+}
+.side .threads {
+  margin-top: 8px;
+}
+.side .ant-menu-submenu-title {
+  margin-top: 12px !important;
+}
+.side .groupRow .ant-btn,
+.side .threads .ant-menu-submenu-arrow {
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.side .ant-menu-submenu-title:hover :is(.groupRow .ant-btn, .ant-menu-submenu-arrow),
+.side .groupRow .ant-btn:focus-visible {
+  opacity: 1;
+}
+.side .ant-menu-inline .ant-menu-item,
+.side .ant-menu-inline .ant-menu-submenu-title {
+  padding-inline-start: 8px !important;
+}
+.side .nav .ant-menu-item,
+/* A group's fold arrow is grey like its name, not blue when the open conversation is inside it. */
+.side .ant-menu-submenu-arrow {
+  color: var(--ant-color-text-tertiary) !important;
+}
+.side .threads {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.threadRow,
+.groupRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+.threadTitle {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.threadMore {
+  opacity: 0;
+}
+.thread:hover .threadMore,
+.thread.ant-menu-item-selected .threadMore,
+.threadMore:focus-visible {
+  opacity: 1;
+}
+.groupRow {
+  color: var(--ant-color-text-tertiary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* Main area: header, then the conversation column and an optional side panel. */
+.center {
+  flex: 1;
+  min-width: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+.head {
+  height: 46px;
+  flex: none;
+  padding: 0 8px 0 16px;
+}
+/* The title's menu shows on hover, like the rows' menus in the sidebar. */
+.head .title + .ant-btn {
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.head:hover .title + .ant-btn,
+.head .title + .ant-btn:focus-visible,
+.head .title + .ant-btn.ant-dropdown-open {
+  opacity: 1;
+}
+.head .title {
+  max-width: 50%;
+  font-weight: 500;
+}
+.body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.column {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+.column .scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 18px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--e-thumb) transparent;
+}
+/* A conversation without messages puts the greeting and the composer in the middle. */
+.column.fresh {
+  justify-content: center;
+  padding-bottom: 8vh;
+}
+.column.fresh .scroll {
+  flex: none;
+  overflow: visible;
+}
+.hello {
+  text-align: center;
+  margin: 0 0 20px !important;
+  font-size: 26px !important;
+  font-weight: 400 !important;
+  letter-spacing: -0.01em;
+}
+.bottomjump {
+  position: absolute;
+  left: 50%;
+  bottom: 150px;
+  transform: translateX(-50%);
+  z-index: 2;
+  background: var(--e-chip) !important;
+  box-shadow: 0 3px 14px var(--e-shadow) !important;
+}
+.findbar {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid var(--ant-color-border);
+  border-radius: 10px;
+  background: var(--e-raised);
+  box-shadow: 0 6px 25px var(--e-shadow);
+}
+.findbar .ant-input-affix-wrapper {
+  width: 240px;
+}
+.findbar [aria-pressed='true'] {
+  background: var(--e-thumb);
+}
+/* The session settings are a panel down the right side (class kept from the old environment panel). */
+.environment {
+  width: 300px;
+  flex: none;
+  align-self: stretch;
+  border: 0 !important;
+  border-left: 1px solid var(--ant-color-border-secondary) !important;
+  border-radius: 0 !important;
+  background: var(--ant-color-bg-layout) !important;
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.environment .ant-card-head {
+  flex: none;
+  border: 0;
+}
+/* The panel never grows past the window; its content scrolls. */
+.environment .ant-card-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.sessionPanel section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 24px;
+}
+.sessionPanel h4 {
+  margin: 0;
+  color: var(--ant-color-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+.sessionPanel .hint {
+  margin: 0;
+  color: var(--ant-color-text-tertiary);
+  font-size: 12px;
+}
+/* Skills in use, and the search results to add from: a name and one line of description. */
+.sessionPanel .skills {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sessionPanel .skill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+}
+.sessionPanel .skill.on {
+  background: var(--ant-color-fill-quaternary);
+}
+.sessionPanel .skill.option {
+  cursor: pointer;
+}
+.sessionPanel .skill.option:is(:hover, :focus-visible) {
+  background: var(--e-row-hover);
+  outline: none;
+}
+.sessionPanel .skill .name {
+  display: block;
+  color: var(--ant-color-text);
+}
+.sessionPanel .skill .detail {
+  display: block;
+  overflow: hidden;
+  color: var(--ant-color-text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+@media (max-width: 1080px) {
+  .environment {
+    position: absolute;
+    inset-block: 0;
+    right: 0;
+    z-index: 3;
+    box-shadow: -8px 0 20px var(--e-shadow);
+  }
+}
+/* The file panel: tabs and actions on top, the file, and the tree beside it. */
+/* The conversation keeps at least 680px; the panel takes the rest up to its own width. */
+.filepane {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: none;
+  max-width: max(310px, calc(100% - 680px));
+}
+.files {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 310px;
+  max-width: 100%;
+  border-left: 1px solid var(--e-edge);
+  background: var(--e-panel);
+}
+.files.wide {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  width: 100% !important;
+  max-width: 100%;
+}
+.files .grip {
+  position: absolute;
+  inset: 0 auto 0 -4px;
+  z-index: 2;
+  width: 7px;
+  cursor: col-resize;
+}
+.files .grip:hover {
+  background: var(--ant-color-border);
+}
+.files > .head {
+  flex: none;
+  padding: 6px 8px 0;
+  border-bottom: 1px solid var(--ant-color-border-secondary);
+}
+.files > .head .ant-tabs-nav {
+  margin: 0;
+}
+.files > .head .ant-tabs-nav::before {
+  border: 0;
+}
+.files .panes {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.files .viewer,
+.files .fileTree {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.files .viewer {
+  flex: 1;
+}
+.files .fileTree {
+  flex: none;
+  gap: 8px;
+  width: 250px;
+  padding: 8px 0 0;
+  border-left: 1px solid var(--ant-color-border-secondary);
+}
+.files .panes > .fileTree:only-child {
+  flex: 1;
+  width: auto !important;
+  border-left: 0;
+}
+/* The edge between the open file and the file list, dragged to resize the list. */
+.files .fileTree {
+  position: relative;
+}
+.files .fileTree > .split {
+  position: absolute;
+  inset: 0 auto 0 -4px;
+  z-index: 2;
+  width: 7px;
+  cursor: col-resize;
+}
+.files .fileTree > .split:hover,
+.files .fileTree > .split:active {
+  background: var(--ant-color-border);
+}
+.files .panes > .fileTree:only-child > .split {
+  display: none;
+}
+.files .fileTree > .ant-segmented,
+.files .fileTree > .ant-input-affix-wrapper {
+  margin: 0 10px;
+  width: auto;
+}
+.files .fileTree > .ant-input-affix-wrapper {
+  border-color: var(--e-edge);
+  border-radius: 7px;
+  background: var(--e-bubble);
+}
+.files .scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.files .tree {
+  padding: 0 6px 10px;
+}
+/* A long name stays on one line and is cut off; the full name shows on hover. */
+.files .tree .ant-tree-treenode {
+  width: 100%;
+}
+.files .tree .ant-tree-node-content-wrapper {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+.files .tree .ant-tree-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.files .tree .entry {
+  min-width: 0;
+}
+.files .tree .entry .name {
+  flex: none;
+  max-width: 70%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.files mark {
+  padding: 0;
+  background: none;
+  color: var(--ant-color-primary);
+  font-weight: 600;
+}
+.files .tree .hit {
+  font-family: var(--ant-font-family-code);
+  font-size: 12px;
+}
+.files .found {
+  padding: 2px 4px 6px;
+}
+.files .found .ant-btn {
+  font-family: var(--ant-font-family-code);
+  font-size: 11px;
+}
+.files .hint {
+  display: block;
+  margin: 16px auto;
+  padding: 0 12px;
+  text-align: center;
+}
+.files .blank {
+  margin: auto;
+  padding: 24px;
+}
+.files .viewer > .bar {
+  flex: none;
+  min-height: 38px;
+  padding: 0 8px 0 12px;
+  border-bottom: 1px solid var(--ant-color-border-secondary);
+}
+.files .viewer > .bar .ant-breadcrumb {
+  overflow: hidden;
+  white-space: nowrap;
+}
+.files .viewer > .bar .ant-breadcrumb ol {
+  flex-wrap: nowrap;
+}
+.files .editor {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.files .doc,
+.files .pictures {
+  padding: 20px;
+}
+.files .pictures .ant-image {
+  display: block;
+  margin: 0 auto 14px;
+}
+.files .pictures img {
+  max-width: 100%;
+}
+.files iframe.page {
+  flex: 1;
+  border: 0;
+  background: #fff;
+}
+@media (max-width: 979px) {
+  .files {
+    position: fixed;
+    inset: 0 0 0 auto;
+    z-index: 4;
+    max-width: 100%;
+    min-width: min(320px, 100%);
+  }
+}
+
+/* Composer: queue and Bot line above the entry box, project, environment, model and mode below. */
+.composer {
+  width: min(768px, calc(100% - 24px));
+  margin: 8px auto 0;
+  flex: none;
+}
+.column.fresh .composer {
+  max-width: 656px;
+}
+.composer .queue,
+.composer .target {
+  max-height: 26vh;
+  overflow: auto;
+  margin-bottom: 5px;
+  padding: 5px 10px;
+  border: 1px solid var(--e-line);
+  border-radius: 12px;
+  background: var(--e-bubble);
+}
+.composer .entry {
+  padding: 7px;
+  border: 1px solid var(--ant-color-border);
+  border-radius: 15px;
+  background: var(--e-raised);
+  transition: border-color var(--ant-motion-duration-mid);
+}
+.composer .entry:focus-within {
+  border-color: var(--e-line-hover);
+}
+/* One line of text is as tall as the buttons beside it (30px), so the three share a centre line. */
+.composer .entry textarea {
+  padding: 4px 7px;
+  outline: none;
+  font-size: 15px;
+  line-height: 22px;
+}
+.composer .entry .post {
+  border-radius: 10px;
+  background: var(--e-send);
+  color: var(--e-on-send);
+}
+.composer .entry .post:not(:disabled):hover {
+  background: var(--e-send-hover);
+  color: var(--e-on-send);
+}
+.composer .underbar {
+  height: 40px;
+  padding: 0 8px;
+  font-size: 13px;
+}
+.composer .underbar .ant-btn {
+  font-size: 13px;
+}
+.composer .projectpick .name {
+  max-width: 120px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* The permission mode when it is not automatic: a menu button like the model's, its name amber
+   when Claude may act without asking, grey for plan mode. */
+.composer .tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  margin: 0;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--e-tag-text);
+  font-size: 13px;
+  cursor: pointer;
+}
+.composer .tag:hover {
+  background: var(--ant-color-fill-tertiary);
+}
+.composer .tag.ant-tag-blue {
+  color: var(--e-muted);
+}
+.composer .tag .lucide {
+  width: 14px;
+  height: 14px;
+}
+.composer .hint {
+  display: block;
+  padding: 4px 8px;
+}
+
+/* The composer's menus. A dropdown is at least as wide as what opens it, here the whole composer,
+   so that minimum is lifted and the menus keep the preview's widths. */
+.ant-dropdown.options {
+  min-width: 0 !important;
+}
+.options .ant-dropdown-menu {
+  width: 242px;
+  max-height: min(380px, 60vh);
+  overflow: auto;
+  padding: 6px !important;
+  border: 1px solid var(--ant-color-border);
+  border-radius: 13px !important;
+  background: var(--e-raised) !important;
+  box-shadow: 0 6px 20px var(--e-shadow) !important;
+}
+.options:is(.mode, .slash, .commands, .rewind, .refs) .ant-dropdown-menu {
+  width: 348px;
+}
+.options.model .ant-dropdown-menu {
+  width: 224px;
+}
+.options .ant-dropdown-menu-item,
+.options .ant-dropdown-menu-submenu-title {
+  padding: 4px 9px !important;
+}
+.options .ant-dropdown-menu-item-selected,
+.options .ant-dropdown-menu-item-active {
+  background: var(--e-current) !important;
+  color: var(--ant-color-text) !important;
+}
+.options:is(.slash, .commands) .ant-dropdown-menu-item-selected {
+  background: var(--e-pick) !important;
+}
+.options .lucide-check {
+  color: var(--e-check);
+}
+.options .value {
+  margin-inline-start: auto;
+  padding-inline-start: 12px;
+  color: var(--ant-color-text-secondary);
+}
+.options .branch {
+  display: flex;
+  align-items: center;
+}
+.options .row {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.4;
+  white-space: normal;
+}
+.options .row .ant-tag {
+  margin-inline-start: 6px;
+}
+.options .row .detail {
+  font-size: 12px;
+}
+
+/* The Bot area and the screen shown before any project is open. */
+.botlist {
+  max-width: 736px;
+  margin: 24px auto;
+  padding: 0 16px;
+}
+.center.bots .body {
+  overflow: auto;
+}
+.center.bots .scroll {
+  flex: 1;
+}
+.welcome,
+.loading {
+  margin: auto;
+}
+
+/* The conversation: prompts on the right, replies on the left, cards and tool calls between them. */
+.stream {
+  width: 100%;
+  max-width: 736px;
+  margin: 0 auto;
+  padding: 24px 0 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.stream article {
+  position: relative;
+  min-width: 0;
+  font-size: 15px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.stream article > .actions {
+  position: absolute;
+  top: 100%;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.stream article:is(:hover, :focus-within) > .actions {
+  opacity: 1;
+}
+.stream .time {
+  padding: 0 6px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.stream .user {
+  align-self: flex-end;
+  max-width: min(80%, 600px);
+  margin: 12px 0;
+  padding: 10px 16px;
+  border-radius: 16px;
+  background: var(--e-bubble);
+  white-space: pre-wrap;
+}
+.stream .user > .actions {
+  right: 0;
+  margin-top: 2px;
+}
+.stream .user > .hurry {
+  position: absolute;
+  top: 100%;
+  right: 0;
+}
+.stream .user:has(> .hurry) > .actions {
+  display: none;
+}
+.stream .assistant {
+  align-self: stretch;
+}
+.stream .assistant > .actions {
+  left: -6px;
+}
+.stream .assistant.final {
+  margin-bottom: 12px;
+}
+
+/* Markdown, inside Ant Design's Typography. */
+/* Spacing and markers follow Claude desktop: paragraphs a line apart, list numbers and bullets
+   inside the text column, headings set apart above more than below, quiet quotes and inline code. */
+.markdown :is(p, ul, ol, blockquote, pre) {
+  margin: 0 0 14px;
+}
+.markdown :is(h1, h2, h3, h4) {
+  margin: 22px 0 8px;
+  color: var(--ant-color-text);
+  font-weight: 600;
+  line-height: 1.4;
+}
+.markdown h1 {
+  font-size: 20px;
+}
+.markdown h2 {
+  font-size: 18px;
+}
+.markdown :is(h3, h4) {
+  font-size: 16px;
+}
+.markdown :is(ul, ol) {
+  padding-inline-start: 24px;
+}
+.markdown ul {
+  list-style-type: disc;
+}
+.markdown ul ul {
+  list-style-type: circle;
+}
+.markdown li {
+  margin: 0 0 6px;
+  padding-inline-start: 2px;
+}
+.markdown li > :is(p, ul, ol) {
+  margin-bottom: 6px;
+}
+.markdown li::marker {
+  color: var(--ant-color-text-secondary);
+}
+.markdown strong {
+  font-weight: 600;
+}
+.markdown blockquote {
+  padding: 0 0 0 14px;
+  border-inline-start: 2px solid var(--ant-color-border);
+  color: var(--ant-color-text-secondary);
+}
+.markdown :not(pre) > code {
+  margin: 0 1px;
+  padding: 1px 5px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--ant-color-fill-tertiary);
+  font-size: 0.88em;
+}
+.markdown hr {
+  margin: 20px 0;
+  border: 0;
+  border-top: 1px solid var(--ant-color-border-secondary);
+}
+.markdown > :first-child {
+  margin-top: 0;
+}
+.markdown > :last-child {
+  margin-bottom: 0;
+}
+.markdown table {
+  border-collapse: collapse;
+  margin: 8px 0;
+  font-size: 14px;
+}
+.markdown :is(td, th) {
+  padding: 4px 10px;
+  border: 1px solid var(--ant-color-border-secondary);
+}
+.markdown th {
+  background: var(--ant-color-fill-quaternary);
+}
+.codeblock {
+  position: relative;
+  margin: 8px 0;
+}
+.codeblock pre,
+.markdown .codeblock pre {
+  margin: 0;
+  max-height: 420px;
+  overflow: auto;
+  padding: 10px 40px 10px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--e-code);
+  font-family: var(--ant-font-family-code);
+  font-size: 13px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.codeblock > .ant-btn {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  opacity: 0;
+}
+.codeblock:is(:hover, :focus-within) > .ant-btn {
+  opacity: 1;
+}
+
+/* Editing a sent prompt where it stands. */
+.stream .rewrite {
+  align-self: flex-end;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(88%, 640px);
+}
+.stream .rewrite .thumbs {
+  justify-content: flex-end;
+}
+
+/* Tool calls: one folded line, the calls inside. The arrow follows the line, as in Claude desktop. */
+.stream .tools .ant-collapse-header {
+  justify-content: flex-start;
+  padding: 2px 0 !important;
+  color: var(--e-muted) !important;
+  font-size: 13px;
+}
+.stream .tools > .ant-collapse-item > .ant-collapse-header > .ant-collapse-title {
+  flex: none;
+  margin-inline-end: 0 !important;
+  max-width: calc(100% - 24px);
+}
+.stream .tools > .ant-collapse-item > .ant-collapse-header > .ant-collapse-expand-icon {
+  order: 1;
+  margin-inline-start: 0 !important;
+  padding-inline: 6px 0 !important;
+}
+.stream .tools .ant-collapse-body {
+  padding: 4px 0 4px 16px !important;
+}
+.stream .tools .call .ant-collapse-content {
+  margin-left: 6px;
+  border-left: 1px solid var(--ant-color-border);
+}
+.stream .tools .call {
+  font-size: 13px;
+}
+.stream .tools .call .file {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 22px;
+  font-size: 12px;
+}
+.stream .lines {
+  margin-left: 6px;
+  font-size: 12px;
+}
+
+/* Cards that ask the user: a question, a plan, a permission. */
+.stream .card .ant-card-head-title {
+  font-weight: 500;
+}
+.stream .card .ant-card-body > * + * {
+  margin-top: 10px;
+}
+.stream .card h5.ant-typography {
+  margin: 0;
+}
+.stream .card .footer {
+  flex-wrap: wrap;
+}
+.stream .card .toggle {
+  padding: 0;
+}
+.stream .card kbd {
+  margin-left: 8px;
+  opacity: 0.7;
+  font: 11px var(--ant-font-family-code);
+}
+/* A question from Claude, as in the preview: whole rows to pick, a letter key on the left (a box
+   when several can be picked), an arrow on the right, another answer typed in the last row. */
+.stream .question {
+  width: min(480px, 100%);
+  padding: 5px;
+  border: 1px solid var(--e-line);
+  border-radius: 14px;
+  background: var(--e-raised);
+}
+.stream .question .ask {
+  margin: 6px 10px 11px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+.stream .question .answer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 15px;
+  width: 100%;
+  height: auto;
+  min-height: 51px;
+  margin-bottom: 2px;
+  padding: 5px 16px;
+  border-radius: 11px;
+  text-align: left;
+  white-space: normal;
+}
+.stream .question .answer.active,
+.stream .question .answer:not(:disabled):hover {
+  background: var(--e-raised-hover) !important;
+}
+.stream .question .answer .label {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.45;
+}
+.stream .question small,
+.stream .question em {
+  display: block;
+  color: var(--e-secondary);
+  font-style: normal;
+}
+.stream .question small {
+  font-size: 13px;
+}
+.stream .question .answer > .lucide {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.stream .question kbd,
+.stream .question .box {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  border: 1px solid var(--e-box-edge);
+  border-radius: 5px;
+  opacity: 1;
+  font: 12px var(--ant-font-family);
+}
+.stream .question .box.checked {
+  background: var(--e-text);
+  color: var(--e-window);
+}
+.stream .question .box .lucide {
+  width: 14px;
+  height: 14px;
+}
+.stream .question .custom {
+  gap: 8px;
+  border: 1px solid var(--e-line-hover);
+  background: var(--e-field);
+}
+.stream .question .custom .ant-input,
+.stream .question .custom .ant-input:focus {
+  flex: 1;
+  padding: 0;
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+}
+.stream .question .preview {
+  margin: 6px 0 0;
+  font: 12px var(--ant-font-family-code);
+  white-space: pre-wrap;
+}
+.stream .question .footer {
+  flex-wrap: wrap;
+  min-height: 32px;
+  margin: 4px 2px 0;
+  color: var(--e-secondary);
+}
+.stream .question .footer .count {
+  margin-left: 14px;
+}
+.stream .question .footer .skip {
+  color: var(--e-strong);
+}
+/* Answered: each question in grey, the answer under it with a check. */
+.stream .answered {
+  color: var(--e-muted);
+  font-size: 14px;
+}
+.stream .answered > div + div {
+  margin-top: 15px;
+}
+.stream .answered strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  color: var(--e-text);
+}
+.stream .answered strong .lucide {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+/* Waiting for the user: an amber pill. */
+.stream .waiting {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--e-warning);
+}
+.stream .waiting .lucide {
+  width: 16px;
+  height: 16px;
+}
+.stream .waiting span {
+  padding: 3px 8px;
+  border-radius: 16px;
+  background: var(--e-waiting-bg);
+  font-size: 12px;
+}
+.stream .card .path {
+  display: inline-block;
+  overflow-wrap: anywhere;
+}
+.stream .diff {
+  max-height: 360px;
+  overflow: auto;
+  border-radius: 8px;
+  background: var(--e-code);
+  font: 13px/1.8 var(--ant-font-family-code);
+}
+.stream .diff > div {
+  display: flex;
+  white-space: pre-wrap;
+}
+.stream .diff .no {
+  flex: none;
+  width: 36px;
+  padding-right: 6px;
+  color: var(--ant-color-text-quaternary);
+  text-align: right;
+  user-select: none;
+}
+.stream .diff .sign {
+  flex: none;
+  width: 16px;
+  user-select: none;
+}
+.stream .diff code {
+  overflow-wrap: anywhere;
+}
+.stream .diff .added {
+  background: var(--e-added-bg);
+  color: var(--e-added-text);
+}
+.stream .diff .removed {
+  background: var(--e-removed-bg);
+  color: var(--e-removed-text);
+}
+.stream .diff .gap {
+  padding-left: 52px;
+  color: var(--ant-color-text-quaternary);
+}
+
+/* What a turn changed, the task list, the running line, Bot lines. */
+/* A turn's changed files, as in the Claude app: count and undo on top, a row per file with its
+   line counts on the right (new files green), the totals at the bottom. */
+.stream .changes {
+  border: 1px solid var(--e-rule);
+  border-radius: 12px;
+  overflow: hidden;
+  font-size: 14px;
+}
+.stream .changes .head {
+  height: auto;
+  min-height: 40px;
+  padding: 0 12px 0 16px;
+  border-bottom: 1px solid var(--e-rule);
+  color: var(--ant-color-text-secondary);
+  font-size: 13px;
+}
+.stream .changes .undo {
+  color: var(--ant-color-text-secondary);
+}
+.stream .changes .row,
+.stream .changes .sum {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 16px;
+  border: 0;
+  background: none;
+  color: var(--ant-color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.stream .changes .row:first-of-type {
+  margin-top: 6px;
+}
+.stream .changes .row:hover,
+.stream .changes .sum:hover {
+  background: var(--e-row-hover);
+}
+.stream .changes .row .lucide {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--ant-color-text-secondary);
+}
+.stream .changes .row .name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.stream .changes .row.created .name {
+  color: var(--ant-color-success);
+}
+.stream .changes .lines {
+  margin: 0;
+  font-size: 13px;
+  font-family: var(--ant-font-family-code);
+}
+.stream .changes .row .lines + .lines {
+  margin-left: -4px;
+}
+.stream .changes .sum {
+  justify-content: flex-start;
+  margin-bottom: 6px;
+}
+.backModal .file {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+/* A running turn keeps its plan and what it is doing in view at the bottom of the conversation. */
+.stream .live {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: -6px;
+  padding: 6px 0 4px;
+  background: var(--e-window);
+}
+.stream .todos {
+  padding: 12px 16px 10px;
+  border: 1px solid var(--e-rule);
+  border-radius: 12px;
+  background: var(--e-panel);
+  font-size: 15px;
+}
+.stream .todos .summary {
+  margin-bottom: 6px;
+  color: var(--e-text);
+}
+.stream .todos .summary span + span {
+  color: var(--e-faint);
+  font-size: 13px;
+}
+.stream .todos .row {
+  padding: 4px 0;
+  color: var(--e-quiet);
+}
+.stream .todos .in_progress {
+  color: var(--e-text);
+}
+.stream .todos .row .lucide {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.stream .todos .completed .lucide {
+  color: var(--e-panel);
+  fill: var(--e-quiet);
+}
+.lucide.spin {
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.stream .working {
+  font-size: 14px;
+}
+.stream .working .now {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--e-quiet);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.stream .working .now:disabled {
+  cursor: default;
+}
+.stream .working .what {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stream .working .took {
+  flex: none;
+  color: var(--e-faint);
+}
+.stream .working .now .lucide {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--e-faint);
+  transition: transform 0.15s;
+}
+.stream .working .now .lucide.open {
+  transform: rotate(90deg);
+}
+.stream .working .dots {
+  display: inline-flex;
+  flex: none;
+  gap: 3px;
+}
+.stream .working .dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--e-send);
+  animation: dot 1.2s ease-in-out infinite;
+}
+.stream .working .dots i:nth-child(2) {
+  animation-delay: 0.2s;
+}
+.stream .working .dots i:nth-child(3) {
+  animation-delay: 0.4s;
+}
+@keyframes dot {
+  0%,
+  80%,
+  100% {
+    opacity: 0.3;
+    transform: scale(0.8);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.stream .resolved,
+.stream .botSummary {
+  font-size: 13px;
+}
+.stream .notice {
+  white-space: pre-wrap;
+}
+.byline .ant-typography {
+  font-size: 12px;
+}
+.botBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+}
+
+/* Pictures in prompts. */
+.thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.thumb {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  overflow: hidden;
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: var(--ant-border-radius);
+  font-size: 12px;
+}
+.thumb img {
+  object-fit: cover;
+}
+.thumb .drop {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+}
+
+/* Going back to a prompt. */
+.backModal .quote {
+  padding-left: 10px;
+  border-left: 3px solid var(--ant-color-border);
+}
+.backModal .filelist {
+  margin: 10px 0;
+}
+.backModal .filelist .ant-card-body {
+  display: flex;
+  flex-direction: column;
+  max-height: 200px;
+  overflow: auto;
+}
+/* The Bot editor: pages as tabs on the left, the actions below. */
+.botlist.wide {
+  max-width: 900px;
+}
+.botEditor .ant-tabs {
+  min-height: min(560px, 68vh);
+}
+.botEditor .ant-tabs-tabpane {
+  max-width: 680px;
+}
+.botEditor .footer {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ant-color-border-secondary);
+}
+.botEditor > .ant-alert {
+  margin-top: 12px;
+}
+.botEditor .toolbar {
+  margin: 8px 0;
+}
+.botEditor .tools {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 6px;
+}
+.botEditor .resources .detail {
+  display: block;
+  margin-left: 24px;
+  font-size: 12px;
+}
+.botEditor pre,
+.botEditor .code {
+  font-family: var(--ant-font-family-code);
+  font-size: 12px;
+}
+.botEditor pre {
+  max-height: 260px;
+  overflow: auto;
+  margin: 0;
+  white-space: pre-wrap;
+}
+.botEditor .persona {
+  min-height: 300px;
+}
+.botEditor .start {
+  align-self: flex-start;
+}
+
+/* Narrow windows: the sidebar lies over the content, with a shade behind it. */
+.shade {
+  display: none;
+}
+@media (max-width: 759px) {
+  .side {
+    position: fixed !important;
+    inset: 0 auto 0 0;
+    z-index: 20;
+  }
+  .shade {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 19;
+    background: var(--ant-color-bg-mask);
+  }
+}
+.options .ant-dropdown-menu-submenu-title .ant-dropdown-menu-title-content,
+.options .branch {
+  flex: 1;
+  width: 100%;
+}
+/* A branch shows its current value and the submenu arrow side by side. */
+.options .ant-dropdown-menu-submenu-title {
+  padding-inline-end: 28px !important;
+}
+.options .ant-dropdown-menu-submenu-expand-icon {
+  inset-inline-end: 8px !important;
+}
+.options .ant-dropdown-menu-item-divider {
+  margin: 4px 0 !important;
+}
+/* An open branch is highlighted like any current row, not coloured blue. */
+.options .ant-dropdown-menu-submenu-open > .ant-dropdown-menu-submenu-title,
+.options .ant-dropdown-menu-submenu-active > .ant-dropdown-menu-submenu-title {
+  background: var(--e-current) !important;
+  color: var(--ant-color-text) !important;
+}
+.options .ant-dropdown-menu-submenu-selected > .ant-dropdown-menu-submenu-title,
+.options .ant-dropdown-menu-submenu-selected > .ant-dropdown-menu-submenu-title .lucide {
+  color: var(--ant-color-text) !important;
+}
+/* Menu captions are small print; the effort menu is wider so its explanation fits in two lines. */
+.options .ant-dropdown-menu-item-group-title {
+  font-size: 12px;
+  line-height: 1.45;
+}
+.options.effort .ant-dropdown-menu {
+  width: 318px;
+}
+/* Pictures waiting to be sent sit above the text in the input box. */
+.composer .entry .thumbs {
+  padding: 3px 3px 0;
+  margin-bottom: 4px;
+}
+
+/* The stop button that takes the send button's place while a turn runs. */
+.composer .entry .stop .lucide {
+  width: 12px;
+  height: 12px;
+  fill: currentColor;
+}
+/* The plan's usage beside the model: a small ring and the fullest window's share. */
+.composer .usage {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 6px;
+  color: var(--ant-color-text-secondary);
+  font-size: 12px;
+  cursor: default;
+}
+.usageDetail {
+  width: 220px;
+}
+.usageDetail .ant-progress {
+  margin: 2px 0 0;
+}
+.usageDetail .resets {
+  font-size: 12px;
+}
+
+/* The model menu as in the Claude app: a warning pill on the highest effort, a pill for the paid
+   fast mode, and a switch for Ultracode. Disabled rows keep these readable but dimmed. */
+.options .row .ant-tag.warn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--e-warning);
+  background: color-mix(in srgb, var(--e-warning) 15%, transparent);
+}
+.options .row .ant-tag.warn .lucide {
+  width: 13px;
+  height: 13px;
+}
+.options .ant-tag.offer {
+  margin: 0;
+  color: var(--e-check);
+  background: color-mix(in srgb, var(--e-pick) 20%, transparent);
+}
+.options .ant-dropdown-menu-item .ant-switch {
+  margin-inline-start: 12px;
+}
+.options.model .ant-dropdown-menu-item-group-list {
+  margin: 0 !important;
+}
+/* The note above a diff that shows only a turn's changed passages. */
+.files .fragments {
+  display: block;
+  padding: 6px 12px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--ant-color-border-secondary);
+}
+
+/* Quick answers under a reply that asked yes or no. */
+.stream .quick {
+  margin-top: -4px;
+}
+.stream .quick kbd {
+  margin-left: 6px;
+  color: var(--e-quiet);
+  font-family: inherit;
+  font-size: 12px;
+}
+.folderMenu .ant-dropdown-menu-item {
+  padding: 6px 12px !important;
+}
+/* The folder's git branch beside the folder picker, and each usage window beside the model. */
+.composer .gitbranch {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 6px;
+  color: var(--ant-color-text-secondary);
+  font-size: 12px;
+  min-width: 0;
+}
+.composer .gitbranch .lucide {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+.composer .gitbranch .name {
+  max-width: 160px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.composer .usage .window {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.composer .usage .window + .window {
+  margin-left: 8px;
+}
+/* The entry's one line: + and the send button sit at the bottom as the box grows. */
+.composer .entry .line .ant-input {
+  min-width: 0;
+}
+.composer .entry .post:disabled {
+  background: var(--e-chip);
+  color: var(--ant-color-text-quaternary);
+}

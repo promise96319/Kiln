@@ -1,0 +1,1003 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtemp, writeFile, mkdir, rm, readFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { gateway } from './gateway.mjs'
+import { resources, prepareBot, parseServers } from '../src/main/bot-resources.mjs'
+import { Store, truncate } from '../src/main/store.mjs'
+import { fileReference, routeBot } from '../src/shared/bots.mjs'
+import {
+  Runner,
+  connection,
+  endpoint,
+  cli,
+  catalog,
+  gatewayModels,
+  commandRows,
+  rewindFiles,
+  forget,
+  backfill,
+  delta,
+  proposal,
+  usageWindows,
+} from '../src/main/agent.mjs'
+import { query } from '@anthropic-ai/claude-agent-sdk'
+import { read, changes, tree, keep, versions } from '../src/main/files.mjs'
+import { setLanguage } from '../src/shared/i18n.mjs'
+
+// The assertions below are written against the Chinese texts; one test checks the English.
+setLanguage('zh')
+
+test('errors and notices from the desktop process follow the interface language', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'ember-language-'))
+  try {
+    setLanguage('en')
+    const store = new Store(path.join(dir, 'client.db'))
+    assert.throws(() => store.find('missing'), { message: 'Couldn’t find this session.' })
+    assert.throws(() => store.create(dir), { message: 'Add the project first.' })
+    store.project(dir)
+    const chat = store.create(dir)
+    assert.equal(chat.title, 'New session')
+    assert.throws(() => parseServers('{'), { message: 'Check the MCP JSON format.' })
+    // The language last chosen is kept, so a store opened before the window says it is used at once.
+    store.set('language', 'zh')
+    setLanguage('en')
+    const again = new Store(path.join(dir, 'client.db'))
+    assert.throws(() => again.find('missing'), { message: '找不到对话' })
+    again.db.close()
+    store.db.close()
+  } finally {
+    setLanguage('zh')
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('line counts come from what an edit changes, not from the context it repeats', () => {
+  assert.deepEqual(delta('Write', { content: 'a\nb\n' }), { added: 2, removed: 0 })
+  assert.deepEqual(delta('Write', { content: '' }), { added: 0, removed: 0 })
+  assert.deepEqual(delta('Edit', { old_string: 'a\nb\nc', new_string: 'a\nx\ny\nc' }), {
+    added: 2,
+    removed: 1,
+  })
+  assert.deepEqual(delta('Edit', { old_string: 'a\na', new_string: 'a' }), { added: 0, removed: 1 })
+  assert.deepEqual(
+    delta('MultiEdit', {
+      edits: [
+        { old_string: 'a', new_string: 'b' },
+        { old_string: 'c\nd', new_string: 'c' },
+      ],
+    }),
+    { added: 1, removed: 2 },
+  )
+  assert.deepEqual(delta('Bash', { command: 'ls' }), {})
+})
+
+async function temp(t) {
+  const dir = await mkdtemp(path.join(tmpdir(), 'ember-test-'))
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 150 }))
+  return dir
+}
+const sample = (id = 'abc') => ({
+  id,
+  provider: 'custom',
+  mode: 'default',
+  root: process.cwd(),
+  events: [],
+})
+const cfg = { url: 'http://127.0.0.1:5888', key: 'test-secret', model: 'test-model', dir: tmpdir() }
+const questions = [
+  {
+    question: '选哪个？',
+    header: '选择',
+    multiSelect: false,
+    options: [
+      { label: '甲', description: '第一项' },
+      { label: '乙', description: '第二项' },
+    ],
+  },
+]
+test('bot settings persist across restarts', async (t) => {
+  const dir = await temp(t)
+  const location = path.join(dir, 'bots.db')
+  let store = new Store(location)
+  try {
+    const [bot] = store.saveBot({ name: 'review', prompt: '检查变更' })
+    assert.throws(() => store.saveBot({ name: 'REVIEW', prompt: '检查异常' }), /已存在/)
+    assert.throws(() => store.saveBot({ name: '@review', prompt: '检查异常' }), /名称/)
+    assert.throws(() => store.saveBot({ name: 'test', prompt: ' ' }), /职责/)
+    store.saveBot({
+      ...bot,
+      name: '审查员',
+      tools: ['Read'],
+      skills: ['project'],
+      ownSkills: [{ name: 'test', content: 'abc' }],
+    })
+    store.db.close()
+    store = new Store(location)
+    assert.equal(store.bot(bot.id).name, '审查员')
+    assert.deepEqual(store.bot(bot.id).tools, ['Read'])
+    assert.deepEqual(store.bot(bot.id).skills, ['project'])
+    assert.deepEqual(store.deleteBot(bot.id), [])
+    assert.throws(() => store.bot(bot.id))
+  } finally {
+    store.db.close()
+  }
+})
+test('新建 goes back to the blank conversation of the project, with the defaults', async (t) => {
+  const dir = await temp(t)
+  const store = new Store(path.join(dir, 'chats.db'))
+  try {
+    const other = path.join(dir, 'other')
+    store.project(dir)
+    store.project(other)
+    const first = store.open(dir)
+    const set = (c) => [c.provider, c.model, c.effort, c.mode]
+    const fresh = ['local', 'claude-opus-5-6', 'high', 'auto']
+    assert.deepEqual(set(first), fresh)
+    // One left over from before, by hand and in the other language, counts as blank and is reset.
+    Object.assign(first, { mode: 'default', model: '', effort: '', title: 'New session' })
+    assert.equal(store.open(dir), first)
+    assert.deepEqual(set(first), fresh)
+    assert.equal(store.chats.length, 1)
+    // Each project has its own.
+    assert.notEqual(store.open(other), first)
+    // The access method follows the setting; a custom API keeps its own model.
+    assert.equal(store.open(dir, 'custom'), first)
+    assert.deepEqual(set(first), ['custom', '', '', 'auto'])
+    // Anything sent or set up is left alone.
+    for (const used of [
+      { events: [{ kind: 'user', text: '问' }] },
+      { title: '改过名' },
+      { pinned: true },
+      { instructions: '先给结论' },
+      { skills: ['a'] },
+    ]) {
+      const chat = store.open(dir)
+      Object.assign(chat, used)
+      const next = store.open(dir)
+      assert.notEqual(next, chat, JSON.stringify(used))
+      assert.deepEqual(next.events, [])
+    }
+  } finally {
+    store.db.close()
+  }
+})
+test('deleting a chat drops its record and only its own SDK history', async (t) => {
+  const dir = await temp(t)
+  const location = path.join(dir, 'chats.db')
+  let store = new Store(location)
+  try {
+    store.project(dir)
+    const kept = store.create(dir)
+    const gone = store.create(dir)
+    assert.equal(store.remove(gone.id), gone)
+    assert.throws(() => store.find(gone.id), /找不到对话/)
+    store.db.close()
+    store = new Store(location)
+    assert.deepEqual(
+      store.chats.map((c) => c.id),
+      [kept.id],
+    )
+  } finally {
+    store.db.close()
+  }
+  const [mine, other] = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222']
+  const project = path.join(dir, 'projects', 'D--work-demo')
+  const files = (id) => [
+    path.join(project, id + '.jsonl'),
+    path.join(project, id, 'subagents', 'a.jsonl'),
+    path.join(dir, 'file-history', id, 'backup'),
+  ]
+  for (const file of [...files(mine), ...files(other)]) {
+    await mkdir(path.dirname(file), { recursive: true })
+    await writeFile(file, '{}')
+  }
+  await forget(dir, mine)
+  await forget(dir, mine)
+  await forget(dir, '../' + other)
+  await forget(path.join(dir, 'missing'), other)
+  for (const file of files(mine)) await assert.rejects(readFile(file))
+  for (const file of files(other)) await readFile(file)
+})
+test('legacy chats recover prompt and turn-end ids from the SDK transcript', () => {
+  const m = (type, uuid, content, extra = {}) => ({
+    type,
+    uuid,
+    message: { content },
+    parent_tool_use_id: null,
+    ...extra,
+  })
+  const transcript = [
+    m('user', 'u1', '第一问'),
+    m('assistant', 'a1', [{ type: 'tool_use', id: 't', name: 'Read', input: {} }]),
+    m('user', 'r1', [{ type: 'tool_result', tool_use_id: 't', content: '第二问' }]),
+    m('assistant', 'sub', [{ type: 'text', text: '子任务' }], { parent_tool_use_id: 't' }),
+    m('user', 'meta', [{ type: 'text', text: '<system-reminder>提示</system-reminder>' }]),
+    m('assistant', 'a2', [{ type: 'text', text: '回答一' }]),
+    m('user', 'u2', [{ type: 'text', text: '背景\n当前任务\n第二问' }]),
+    m('assistant', 'a3', [{ type: 'text', text: '回答二' }]),
+    m('user', 'u3', '第三问'),
+  ]
+  const chat = {
+    events: [
+      { kind: 'user', text: '第一问' },
+      { kind: 'assistant', text: '回答一' },
+      { kind: 'user', text: '第二问' },
+      { kind: 'user', text: '第三问' },
+      { kind: 'user', text: '不在记录里' },
+    ],
+  }
+  assert.equal(backfill(chat, transcript), true)
+  const ids = chat.events.filter((e) => e.kind === 'user').map((e) => [e.checkpoint, e.tail])
+  assert.deepEqual(ids, [
+    ['u1', 'a2'],
+    ['u2', 'a3'],
+    ['u3', undefined],
+    [undefined, undefined],
+  ])
+  assert.equal(backfill(chat, transcript), false)
+  const kept = { events: [{ kind: 'user', text: '第一问', checkpoint: 'u1', tail: 'x' }] }
+  assert.equal(backfill(kept, transcript), false)
+  assert.equal(kept.events[0].tail, 'x')
+})
+test('only explicit mentions select bots and keep file references intact', () => {
+  const bots = [
+    { name: 'review', id: 'r' },
+    { name: '测试', id: 't' },
+  ]
+  const parse = (text) => routeBot(text, bots)
+  const job = parse('@REVIEW 检查 @src/main.tsx')
+  assert.equal(job.bot.id, 'r')
+  assert.equal(job.task, '检查 @src/main.tsx')
+  assert.equal(parse('麻烦，@review 检查').bot.id, 'r')
+  assert.equal(parse('@测试 @review 检查').multiple, true)
+  assert.equal(parse('@review @review 检查').multiple, false)
+  assert.equal(parse('@review').task, '')
+  assert.equal(parse('继续').bot, undefined)
+  assert.deepEqual(
+    parse('@测试 @review @测试 检查').selected.map((b) => b.id),
+    ['t', 'r'],
+  )
+  assert.equal(fileReference('review', bots), '@./review')
+  for (const text of [
+    '@review/main.ts',
+    '@review.ts',
+    '@./review',
+    'x@review',
+    '`@review`',
+    '```\n@review\n```',
+  ]) {
+    assert.equal(parse(text).explicit, false)
+    assert.equal(parse(text).task, text)
+  }
+})
+const team = [
+  { id: 'a', name: 'alpha', prompt: 'alpha role', tools: ['Read'], effort: 'high' },
+  { id: 'b', name: 'beta', prompt: 'beta role' },
+]
+test('serial bot runs resume the primary session and stop at the first failure', async () => {
+  const chat = sample()
+  const seen = []
+  const runner = new Runner(
+    () => {},
+    async function* ({ options }) {
+      seen.push(options)
+      yield { type: 'system', subtype: 'init', session_id: 'chain' }
+      yield {
+        type: 'assistant',
+        uuid: 'answer-' + seen.length,
+        message: { content: [{ type: 'text', text: 'reply' }] },
+      }
+      yield { type: 'result', subtype: 'success' }
+    },
+  )
+  await runner.run(chat, '@alpha @beta 串行', cfg, routeBot('@alpha @beta 串行', team))
+  assert.equal(seen.length, 2)
+  assert.equal(seen[1].resume, 'chain')
+  assert.deepEqual(seen[0].tools, ['Read'])
+  assert.equal(seen[0].effort, 'high')
+  assert.equal(chat.events[0].tail, 'answer-2')
+  assert.deepEqual(
+    chat.events.slice(1).map((e) => e.author.name),
+    ['alpha', 'beta'],
+  )
+  runner.invoke = async function* () {
+    yield { type: 'result', subtype: 'error', result: 'test failed' }
+  }
+  await runner.run(chat, '@alpha @beta 重试', cfg, routeBot('@alpha @beta 重试', team))
+  assert.deepEqual(
+    chat.events.findLast((e) => e.runs).runs.map((r) => r.state),
+    ['error', 'skipped'],
+  )
+})
+test('two concurrent approvals route independently and detached answers reach the main agent once', async () => {
+  const chat = sample()
+  const prompts = []
+  const runner = new Runner(
+    () => {},
+    async function* ({ options, prompt }) {
+      // The prompt is a stream of messages; its first is what was sent.
+      prompts.push((await prompt.next()).value.message.content.at(-1).text)
+      if (options.agent) {
+        const answer = await options.canUseTool(
+          'Read',
+          { file_path: options.agent },
+          { signal: options.abortController.signal },
+        )
+        yield {
+          type: 'assistant',
+          uuid: options.agent,
+          message: { content: [{ type: 'text', text: options.agent + ' ' + answer.behavior }] },
+        }
+      } else
+        yield {
+          type: 'assistant',
+          uuid: 'primary',
+          message: { content: [{ type: 'text', text: 'ok' }] },
+        }
+      yield { type: 'result', subtype: 'success' }
+    },
+  )
+  const job = { ...routeBot('@alpha @beta 检查', team), parallel: true }
+  const pending = runner.run(chat, '@alpha @beta 检查', cfg, job)
+  await new Promise((resolve) => setImmediate(resolve))
+  const approvals = chat.events.filter((e) => e.kind === 'request')
+  assert.equal(approvals.length, 2)
+  runner.answer(chat, approvals[1].id, { action: 'deny', message: 'deny' })
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(chat.status, 'waiting')
+  runner.answer(chat, approvals[0].id, { action: 'allow' })
+  await pending
+  assert.deepEqual(
+    chat.events.filter((e) => e.kind === 'assistant').map((e) => e.text),
+    ['ember-a allow', 'ember-b deny'],
+  )
+  await runner.run(chat, '再检查', cfg)
+  assert.match(prompts[2], /ember-b deny/)
+  await runner.run(chat, '完成', cfg)
+  assert.equal(prompts[3], '完成')
+  const stopped = runner.run(chat, '@alpha @beta 再来', cfg, job)
+  runner.stop(chat.id)
+  await stopped
+  assert.equal(chat.status, 'idle')
+  assert.equal(
+    chat.events.some((e) => e.kind === 'request' && !e.reply),
+    false,
+  )
+  assert.equal(runner.active.size, 0)
+})
+test('Bot resource selection loads only linked skills and MCP servers and detects changed commands', async (t) => {
+  const root = await temp(t),
+    home = path.join(root, 'home')
+  const folder = path.join(root, '.claude', 'skills', 'editor')
+  await mkdir(folder, { recursive: true })
+  await writeFile(path.join(folder, 'SKILL.md'), 'Project skill definition')
+  const config = path.join(root, '.mcp.json')
+  await writeFile(config, JSON.stringify({ mcpServers: { local: { command: 'fixture' } } }))
+  const list = await resources(root, home)
+  const profile = { prompt: 'Main role', skills: [list.skills[0].id], servers: [list.servers[0].id] }
+  const bot = prepareBot(profile, '{"other":{"type":"http","url":"http://localhost:3000"}}', list)
+  assert.match(bot.prompt, /Project skill definition/)
+  assert.equal(bot.mcpServers.local.command, 'fixture')
+  assert.equal(bot.mcpServers.other.type, 'http')
+  assert.deepEqual(prepareBot({ prompt: 'Other role' }, '', list).mcpServers, {})
+  assert.throws(() => parseServers('{"demo":{}}'))
+  await writeFile(config, JSON.stringify({ mcpServers: { local: { command: 'changed' } } }))
+  const changed = await resources(root, home)
+  assert.throws(() => prepareBot(profile, '', changed), /重新选择/)
+})
+test('custom endpoint and isolation', () => {
+  assert.throws(() => endpoint('http://example.com'))
+  const { env, settingSources } = connection(sample(), cfg)
+  assert.deepEqual(settingSources, [])
+  assert.equal(env.ANTHROPIC_BASE_URL, cfg.url)
+  assert.equal(env.ANTHROPIC_AUTH_TOKEN, undefined)
+})
+test('catalog preserves dynamic commands, aliases, init-only and terminal entries', () => {
+  const rows = commandRows(
+    { rewindFiles() {} },
+    [{ name: 'from-plugin', aliases: ['fp'] }, { name: 'terminal' }],
+    ['extra'],
+    ['terminal'],
+  )
+  assert.equal(rows.find((r) => r.name === 'fp').aliasOf, 'from-plugin')
+  assert.ok(rows.find((r) => r.name === 'terminal').terminal)
+  assert.ok(rows.some((r) => r.name === 'extra'))
+  assert.ok(rows.some((r) => r.name === 'rewind'))
+  assert.deepEqual(commandRows({}, []), [])
+})
+test(
+  'bot file writes request permission and SDK checkpoint restores need no extra model prompts',
+  { timeout: 45000 },
+  async (t) => {
+    const root = await temp(t)
+    const target = path.join(root, 'new-file.txt')
+    const { server, url, requests } = await gateway([], [], target)
+    t.after(() => {
+      server.close()
+      server.closeAllConnections()
+    })
+    const config = { ...cfg, url, model: 'claude-sonnet-4-6', dir: path.join(root, 'settings') }
+    const chat = { ...sample(), root }
+    const runner = new Runner((c) => {
+      if (c.status === 'waiting') {
+        const req = c.events.at(-1)
+        runner.answer(c, req.id, {
+          action: req.name === 'Write' && req.input.file_path === target ? 'allow' : 'deny',
+        })
+      }
+    })
+    const bot = { id: 'writer', name: 'writer', prompt: 'Write a fixture for the test.' }
+    const prompt = '@writer create the test file'
+    await runner.run(chat, prompt, config, routeBot(prompt, [bot]))
+    assert.ok(chat.events.some((e) => e.kind === 'request' && e.name === 'Write' && e.reply))
+    assert.ok(requests.some((r) => JSON.stringify(r.system).includes(bot.prompt)))
+    const uuid = chat.events[0].checkpoint
+    assert.ok(uuid, JSON.stringify(chat.events).slice(0, 500))
+    const count = requests.length
+    const preview = await rewindFiles(chat, config, uuid)
+    assert.ok(preview.filesChanged?.length, JSON.stringify(preview))
+    assert.match(await readFile(target, 'utf8'), /checkpoint test/)
+    await assert.rejects(rewindFiles(chat, config, uuid, { ...preview, filesChanged: [] }), /重新预览/)
+    await rewindFiles(chat, config, uuid, preview)
+    await assert.rejects(readFile(target), { code: 'ENOENT' })
+    assert.equal(requests.length, count)
+  },
+)
+test(
+  'editing a prompt truncates the same SDK session and keeps earlier checkpoints',
+  { timeout: 120000 },
+  async (t) => {
+    const root = await temp(t)
+    const target = path.join(root, 'new-file.txt')
+    const { server, url, requests } = await gateway([], [], target)
+    t.after(() => {
+      server.close()
+      server.closeAllConnections()
+    })
+    const config = { ...cfg, url, model: 'claude-sonnet-4-6', dir: path.join(root, 'settings') }
+    const chat = { ...sample(), root }
+    const runner = new Runner((c) => {
+      const req = c.events.findLast((e) => e.kind === 'request' && !e.reply)
+      if (c.status === 'waiting' && req) runner.answer(c, req.id, { action: 'allow' })
+    })
+    const turn = (text) => chat.events.find((e) => e.kind === 'user' && e.text === text)
+    const sent = (text) =>
+      JSON.stringify(requests.findLast((r) => JSON.stringify(r.messages).includes(text))?.messages)
+    await runner.run(chat, 'first prompt', config)
+    await runner.run(chat, 'second prompt', config)
+    assert.match(await readFile(target, 'utf8'), /checkpoint test/)
+    const session = chat.session
+    const second = turn('second prompt')
+    assert.ok(second.checkpoint && turn('first prompt').tail, JSON.stringify(chat.events).slice(0, 600))
+    assert.ok(!(await rewindFiles(chat, config, second.checkpoint)).filesChanged?.length)
+    truncate(chat, chat.events.indexOf(second))
+    assert.equal(chat.at, turn('first prompt').tail)
+    await runner.run(chat, 'second edited', config)
+    assert.equal(chat.status, 'done', JSON.stringify(chat.events.at(-1)))
+    assert.equal(chat.session, session)
+    assert.equal(chat.at, undefined)
+    assert.match(sent('second edited'), /first prompt/)
+    assert.doesNotMatch(sent('second edited'), /second prompt/)
+    await runner.run(chat, 'third prompt', config)
+    assert.match(sent('third prompt'), /second edited/)
+    assert.doesNotMatch(sent('third prompt'), /second prompt/)
+    const first = turn('first prompt')
+    const preview = await rewindFiles(chat, config, first.checkpoint)
+    assert.ok(preview.filesChanged?.length, JSON.stringify(preview))
+    await rewindFiles(chat, config, first.checkpoint, preview)
+    await assert.rejects(readFile(target), { code: 'ENOENT' })
+    truncate(chat, 0)
+    assert.equal(chat.session, undefined)
+    await runner.run(chat, 'first edited', config)
+    assert.equal(chat.status, 'done', JSON.stringify(chat.events.at(-1)))
+    assert.notEqual(chat.session, session)
+    assert.doesNotMatch(sent('first edited'), /first prompt|third prompt/)
+  },
+)
+test(
+  'pictures reach the model, keep approvals working and leave only metadata on the turn',
+  { timeout: 90000 },
+  async (t) => {
+    const root = await temp(t)
+    const target = path.join(root, 'new-file.txt')
+    const { server, url, requests } = await gateway([], [], target)
+    t.after(() => {
+      server.close()
+      server.closeAllConnections()
+    })
+    const config = { ...cfg, url, model: 'claude-sonnet-4-6', dir: path.join(root, 'settings') }
+    const chat = { ...sample(), root }
+    const runner = new Runner((c) => {
+      const req = c.events.findLast((e) => e.kind === 'request' && !e.reply)
+      if (c.status === 'waiting' && req) runner.answer(c, req.id, { action: 'always' })
+    })
+    const data =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+    const images = [{ id: 'pic-1', name: 'shot.png', type: 'image/png', data }]
+    await runner.run(chat, 'describe picture', config, { images })
+    assert.equal(chat.status, 'done', JSON.stringify(chat.events.at(-1)))
+    assert.match(await readFile(target, 'utf8'), /checkpoint test/)
+    const asked = chat.events.find((e) => e.kind === 'request')
+    assert.ok(asked.always, JSON.stringify(asked))
+    assert.equal(asked.reply, '已始终允许')
+    const turn = chat.events[0]
+    assert.deepEqual(turn.images, [{ id: 'pic-1', name: 'shot.png', type: 'image/png' }])
+    assert.ok(turn.checkpoint && turn.tail, JSON.stringify(turn))
+    const sent = requests.find((r) => JSON.stringify(r.messages).includes('describe picture'))
+    const block = sent.messages.flatMap((m) => m.content).find((b) => b.type === 'image')
+    assert.equal(block?.source.data, data)
+    await runner.run(chat, '', config, { images })
+    assert.equal(chat.status, 'done', JSON.stringify(chat.events.at(-1)))
+    assert.ok(chat.events.findLast((e) => e.kind === 'user').checkpoint)
+    await runner.run(chat, 'plain follow-up', config)
+    assert.equal(chat.status, 'done', JSON.stringify(chat.events.at(-1)))
+  },
+)
+test('parallel requests, cancellation, partial deduplication and resume', async () => {
+  const a = sample('a'),
+    b = sample('b')
+  const runner = new Runner(
+    () => {},
+    async function* ({ options }) {
+      assert.equal(options.resume, 'prev')
+      yield {
+        type: 'stream_event',
+        event: { type: 'content_block_delta', delta: { type: 'thinking_delta', thinking: 'hm' } },
+      }
+      yield { type: 'assistant', message: { content: [{ type: 'thinking', thinking: 'hmm' }] } }
+      yield {
+        type: 'stream_event',
+        event: { type: 'content_block_delta', delta: { type: 'text_delta', text: 'hello' } },
+      }
+      yield { type: 'assistant', message: { content: [{ type: 'text', text: 'hello!' }] } }
+      const result = await options.canUseTool(
+        'AskUserQuestion',
+        { questions },
+        { signal: options.abortController.signal },
+      )
+      if (!options.abortController.signal.aborted)
+        assert.equal(result.updatedInput.answers['选哪个？'], '甲')
+      yield { type: 'result', subtype: 'success' }
+    },
+  )
+  a.session = b.session = 'prev'
+  const tasks = [runner.run(a, 'a', cfg), runner.run(b, 'b', cfg)]
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(b.status, 'waiting')
+  const id = a.events.at(-1).id
+  assert.throws(() => runner.answer(b, id, { action: 'allow' }))
+  runner.answer(a, id, { action: 'allow', answers: { '选哪个？': '甲' } })
+  runner.stop(b.id)
+  await Promise.all(tasks)
+  assert.equal(a.events.length, 4)
+  assert.deepEqual(a.events[1], { kind: 'thinking', text: 'hmm' })
+  assert.equal(a.events[2].text, 'hello!')
+  assert.equal(a.status, 'done')
+  assert.equal(b.status, 'idle')
+  assert.equal(runner.approvals.size, 0)
+})
+test('persist interrupted conversations without stale approvals', async (t) => {
+  const db = path.join(await temp(t), 'chat.db')
+  let store = new Store(db)
+  store.project('dir')
+  const c = store.create('dir')
+  c.status = 'waiting'
+  c.events = [{ kind: 'request' }]
+  store.save(c)
+  store.db.close()
+  store = new Store(db)
+  assert.equal(store.find(c.id).events[0].reply, '已取消')
+  store.db.close()
+})
+test('project boundary, nested Git paths, changed, deleted and untracked files', async (t) => {
+  const dir = await temp(t)
+  const git = (...args) => execFileSync('git', args, { cwd: dir })
+  git('init', '-q')
+  await writeFile(path.join(dir, 'outside.txt'), 'secret')
+  const root = path.join(dir, 'sub')
+  await mkdir(root)
+  await writeFile(path.join(root, '中文.md'), 'original')
+  await writeFile(path.join(root, 'removed'), 'old')
+  git('add', '.')
+  git('-c', 'user.name=test', '-c', 'user.email=test@example.com', 'commit', '-qm', 'initial')
+  await rm(path.join(root, 'removed'))
+  await writeFile(path.join(root, '中文.md'), 'edited')
+  await writeFile(path.join(root, 'new.txt'), 'new')
+  assert.equal((await changes(root)).length, 3)
+  assert.equal((await read(root, '中文.md', true)).previous.text, 'original')
+  assert.equal((await read(root, 'removed', true)).current, undefined)
+  assert.equal((await read(root, 'new.txt', true)).current.text, 'new')
+  await assert.rejects(read(root, '../outside.txt'))
+  await assert.rejects(tree(dir, '.git'))
+})
+test('catalog lists SDK commands without sending a message and separates gateway models', async (t) => {
+  const root = await temp(t)
+  const { server, url, requests } = await gateway()
+  t.after(() => {
+    server.close()
+    server.closeAllConnections()
+  })
+  const config = { ...cfg, url, dir: path.join(root, 'settings') }
+  const { models, commands } = await catalog({ ...sample(), root }, config)
+  assert.deepEqual(models, [])
+  assert.ok(commands.some((c) => c.name === 'context'))
+  assert.ok((await gatewayModels(config)).some((m) => m.value === 'claude-opus-4-6'))
+  assert.equal(requests.length, 0)
+})
+test('denial, plan approval and stale responses', async () => {
+  const runner = new Runner(() => {})
+  const c = { ...sample(), mode: 'plan' }
+  const { signal } = new AbortController()
+  const tool = runner.ask(c, 'Write', { file_path: 'a.txt' }, signal)
+  const id = c.events.at(-1).id
+  runner.answer(c, id, { action: 'deny', message: '不要写入' })
+  assert.deepEqual(await tool, { behavior: 'deny', message: '不要写入' })
+  assert.throws(() => runner.answer(c, id, { action: 'allow' }))
+  const plan = runner.ask(c, 'ExitPlanMode', { plan: '检查代码' }, signal)
+  runner.answer(c, c.events.at(-1).id, { action: 'allow' })
+  assert.equal((await plan).behavior, 'allow')
+  assert.equal(c.mode, 'default')
+  // Accepting a plan can name the mode to continue in; refusing with nothing to say stops the turn.
+  c.mode = 'plan'
+  const again = runner.ask(c, 'ExitPlanMode', { plan: '检查代码' }, signal)
+  runner.answer(c, c.events.at(-1).id, { action: 'allow', mode: 'acceptEdits' })
+  assert.deepEqual((await again).updatedPermissions, [
+    { type: 'setMode', mode: 'acceptEdits', destination: 'session' },
+  ])
+  assert.equal(c.mode, 'acceptEdits')
+  const refused = runner.ask(c, 'Write', { file_path: 'a.txt' }, signal)
+  runner.answer(c, c.events.at(-1).id, { action: 'deny' })
+  assert.equal((await refused).stop, true)
+})
+test('a proposed edit is shown in place with the lines around it', async (t) => {
+  const root = await temp(t)
+  await writeFile(path.join(root, 'a.txt'), 'one\ntwo\nthree\nfour\nfive\nsix\n')
+  const { diff, exists } = proposal(root, 'Edit', {
+    file_path: path.join(root, 'a.txt'),
+    old_string: 'four',
+    new_string: 'FOUR\nmore',
+  })
+  assert.equal(exists, true)
+  assert.deepEqual(
+    diff.map((r) => [r.sign, r.a, r.b, r.text]),
+    [
+      [' ', 1, 1, 'one'],
+      [' ', 2, 2, 'two'],
+      [' ', 3, 3, 'three'],
+      ['-', 4, undefined, 'four'],
+      ['+', undefined, 4, 'FOUR'],
+      ['+', undefined, 5, 'more'],
+      [' ', 5, 6, 'five'],
+      [' ', 6, 7, 'six'],
+    ],
+  )
+  const fresh = proposal(root, 'Write', { file_path: path.join(root, 'b.txt'), content: 'x\ny\n' })
+  assert.equal(fresh.exists, false)
+  assert.deepEqual(fresh.diff, [
+    { sign: '+', b: 1, text: 'x' },
+    { sign: '+', b: 2, text: 'y' },
+  ])
+})
+test('a message sent while a turn runs joins that turn', { timeout: 45000 }, async (t) => {
+  const root = await temp(t)
+  const { server, url, requests } = await gateway()
+  t.after(() => {
+    server.close()
+    server.closeAllConnections()
+  })
+  const chat = { ...sample(), root, provider: 'custom' }
+  const config = { ...cfg, url, model: 'claude-sonnet-4-6', dir: path.join(root, 'settings') }
+  let steered = false
+  const runner = new Runner((c) => {
+    const req = c.events.find((e) => e.kind === 'request' && !e.reply)
+    if (c.status !== 'waiting' || !req || steered) return
+    steered = true
+    assert.equal(runner.steer(c, '顺便一提'), true)
+    setTimeout(() => runner.answer(c, req.id, { action: 'allow', answers: { '选哪个？': '甲' } }), 300)
+  })
+  t.signal.addEventListener('abort', () => runner.stop(chat.id))
+  await runner.run(chat, '请让我选择', config)
+  assert.equal(chat.status, 'done', JSON.stringify(chat.events).slice(-1000))
+  const sent = chat.events.find((e) => e.text === '顺便一提')
+  assert.equal(sent.steer, 'seen')
+  assert.equal(chat.events.at(-1).text, '选择已收到')
+  assert.ok(chat.events.indexOf(sent) > chat.events.findIndex((e) => e.kind === 'request'))
+  assert.ok(
+    requests.some(
+      (r) =>
+        /tool_result/.test(JSON.stringify(r.messages.at(-1))) &&
+        /顺便一提/.test(JSON.stringify(r.messages.at(-1))),
+    ),
+  )
+  assert.equal(runner.steer(chat, '太晚了'), false)
+})
+for (const provider of ['local', 'custom'])
+  test(
+    provider + ' roundtrip and resume against disposable local Messages API',
+    { timeout: 45000, skip: provider === 'local' && !cli },
+    async (t) => {
+      const root = await temp(t)
+      const { server, url, requests } = await gateway()
+      t.after(() => {
+        server.close()
+        server.closeAllConnections()
+      })
+      const chat = { ...sample(), root, provider }
+      const config = { ...cfg, url, model: 'claude-sonnet-4-6', dir: path.join(root, 'settings') }
+      const runner = new Runner(
+        (c) => {
+          if (c.status === 'waiting') {
+            const req = c.events.at(-1)
+            runner.answer(c, req.id, { action: 'allow', answers: { '选哪个？': '甲' } })
+          }
+        },
+        ({ prompt, options }) => {
+          // Keep the real native executable for the local branch but isolate all account settings.
+          if (provider === 'local') assert.equal(options.pathToClaudeCodeExecutable, cli)
+          return query({
+            prompt,
+            options: { ...options, ...connection({ ...chat, provider: 'custom' }, config) },
+          })
+        },
+      )
+      t.signal.addEventListener('abort', () => runner.stop(chat.id))
+      await runner.run(chat, '请让我选择', config)
+      assert.equal(chat.status, 'done', JSON.stringify(chat.events).slice(-1000))
+      assert.equal(chat.events.at(-1).text, '选择已收到')
+      assert.ok(chat.session)
+      const session = chat.session
+      const bot = { id: 'review', name: 'review', prompt: 'Check the latest roundtrip.' }
+      const message = '@review discard-this-message'
+      await runner.run(chat, message, config, routeBot(message, [bot]))
+      assert.ok(requests.some((r) => JSON.stringify(r.system).includes(bot.prompt)))
+      assert.equal(chat.status, 'done', JSON.stringify(chat.events).slice(-1000))
+      assert.equal(chat.session, session)
+      if (provider === 'custom') {
+        const store = new Store(':memory:')
+        store.project(root)
+        const index = chat.events.findIndex((e) => e.text === message)
+        assert.ok(chat.events[index].checkpoint)
+        const fork = store.branch(chat, index)
+        await runner.run(fork, 'branch-retry-message', config)
+        assert.equal(fork.status, 'done', JSON.stringify(fork.events).slice(-600))
+        assert.notEqual(fork.session, chat.session)
+        const last = JSON.stringify(
+          requests.findLast((r) => JSON.stringify(r.messages).includes('branch-retry-message'))
+            ?.messages,
+        )
+        assert.match(last, /请让我选择/)
+        assert.doesNotMatch(last, /discard-this-message/)
+        store.db.close()
+      }
+    },
+  )
+
+test('undoing a rewind puts back overwritten, deleted and newly created files', async (t) => {
+  const { snapshot, seal, edited, putBack } = await import('../src/main/undo.mjs')
+  const root = await temp(t)
+  const dir = path.join(await temp(t), 'undo')
+  await writeFile(path.join(root, 'kept.txt'), 'after claude')
+  await writeFile(path.join(root, 'made.txt'), 'made by claude')
+  // A rewind would revert kept.txt, delete made.txt and bring gone.txt back.
+  const records = snapshot(root, ['kept.txt', path.join(root, 'made.txt'), 'gone.txt'], dir)
+  assert.deepEqual(
+    records.map((r) => [r.path, r.saved]),
+    [
+      ['kept.txt', true],
+      ['made.txt', true],
+      ['gone.txt', false],
+    ],
+  )
+  await writeFile(path.join(root, 'kept.txt'), 'before claude')
+  await rm(path.join(root, 'made.txt'))
+  await writeFile(path.join(root, 'gone.txt'), 'restored')
+  seal(root, records)
+  assert.deepEqual(edited(root, records), [])
+  await writeFile(path.join(root, 'kept.txt'), 'edited by hand')
+  assert.deepEqual(edited(root, records), ['kept.txt'])
+  putBack(root, records, dir)
+  assert.equal(await readFile(path.join(root, 'kept.txt'), 'utf8'), 'after claude')
+  assert.equal(await readFile(path.join(root, 'made.txt'), 'utf8'), 'made by claude')
+  await assert.rejects(readFile(path.join(root, 'gone.txt')))
+})
+test(
+  'an undone rewind restores files, resumes the old conversation and keeps checkpoints usable',
+  { timeout: 120000 },
+  async (t) => {
+    const { snapshot, seal, edited, putBack } = await import('../src/main/undo.mjs')
+    const root = await temp(t)
+    const target = path.join(root, 'new-file.txt')
+    const { server, url, requests } = await gateway([], [], target)
+    t.after(() => {
+      server.close()
+      server.closeAllConnections()
+    })
+    const config = { ...cfg, url, model: 'claude-sonnet-4-6', dir: path.join(root, 'settings') }
+    const chat = { ...sample(), root }
+    const runner = new Runner((c) => {
+      const req = c.events.findLast((e) => e.kind === 'request' && !e.reply)
+      if (c.status === 'waiting' && req) runner.answer(c, req.id, { action: 'allow' })
+    })
+    await runner.run(chat, 'first prompt', config)
+    await runner.run(chat, 'second prompt', config)
+    assert.match(await readFile(target, 'utf8'), /checkpoint test/)
+    const first = chat.events.find((e) => e.kind === 'user')
+    const before = { events: chat.events, session: chat.session, context: chat.context }
+    // Rewind to before the first prompt, the way the app does it.
+    const preview = await rewindFiles(chat, config, first.checkpoint)
+    const records = snapshot(root, preview.filesChanged, path.join(root, 'settings', 'undo'))
+    await rewindFiles(chat, config, first.checkpoint, preview)
+    seal(root, records)
+    await assert.rejects(readFile(target), { code: 'ENOENT' })
+    truncate(chat, 0)
+    assert.equal(chat.session, undefined)
+    // Undo it.
+    assert.deepEqual(edited(root, records), [])
+    putBack(root, records, path.join(root, 'settings', 'undo'))
+    Object.assign(chat, before)
+    chat.at = chat.events.findLast((e) => e.kind === 'user' && e.tail).tail
+    assert.match(await readFile(target, 'utf8'), /checkpoint test/)
+    await runner.run(chat, 'third prompt', config)
+    assert.equal(chat.status, 'done', JSON.stringify(chat.events.at(-1)))
+    assert.equal(chat.session, before.session)
+    const sent = JSON.stringify(
+      requests.findLast((r) => JSON.stringify(r.messages).includes('third prompt')).messages,
+    )
+    assert.match(sent, /first prompt/)
+    assert.match(sent, /second prompt/)
+    const again = await rewindFiles(chat, config, first.checkpoint)
+    assert.ok(again.filesChanged?.length, JSON.stringify(again))
+  },
+)
+
+test('plan usage keeps the windows that have a share, and is unavailable without plan limits', () => {
+  assert.deepEqual(usageWindows({ rate_limits_available: false, rate_limits: null }), {
+    available: false,
+  })
+  assert.deepEqual(
+    usageWindows({
+      subscription_type: 'max',
+      rate_limits_available: true,
+      rate_limits: {
+        five_hour: { utilization: 23, utilization_precise: 23.4, resets_at: '2026-12-16T15:00:00Z' },
+        seven_day: { utilization: 41, resets_at: '2026-12-20T02:00:00Z' },
+        seven_day_opus: null,
+        seven_day_sonnet: { utilization: null, resets_at: null },
+        model_scoped: [{ display_name: 'Fable', utilization: 60, resets_at: null }],
+      },
+    }),
+    {
+      available: true,
+      plan: 'max',
+      windows: [
+        { key: 'five_hour', used: 23.4, resets: '2026-12-16T15:00:00Z' },
+        { key: 'seven_day', used: 41, resets: '2026-12-20T02:00:00Z' },
+        { key: 'model:Fable', model: 'Fable', used: 60, resets: null },
+      ],
+    },
+  )
+})
+
+test("a turn's change to a file comes from the copies its file tools kept", async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), 'ember-versions-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const dir = path.join(root, '.kept')
+  await writeFile(path.join(root, 'a.txt'), 'one\n')
+  // A new file has no earlier copy.
+  assert.equal(
+    keep(dir, root, 't1', { type: 'create', filePath: 'a.txt', originalFile: null }),
+    'created',
+  )
+  await writeFile(path.join(root, 'a.txt'), 'one\ntwo\n')
+  assert.equal(keep(dir, root, 't2', { filePath: 'a.txt', originalFile: 'one\n' }), 'edited')
+  // An update whose earlier content the SDK left out cannot be shown.
+  assert.equal(
+    keep(dir, root, 't3', { type: 'update', filePath: 'a.txt', originalFile: null }),
+    undefined,
+  )
+  await writeFile(path.join(root, 'a.txt'), 'changed later\n')
+  assert.deepEqual(await versions(dir, 't1', 't2'), {
+    previous: undefined,
+    current: { text: 'one\ntwo\n' },
+  })
+  assert.deepEqual(await versions(dir, 't2', 't2'), {
+    previous: { text: 'one\n' },
+    current: { text: 'one\ntwo\n' },
+  })
+  await assert.rejects(versions(dir, 't1', 'missing'), /已不存在/)
+})
+test('stopping ends the turn quietly, closes open calls, and marks a prompt Claude never saw', async () => {
+  const chat = sample('quiet')
+  const runner = new Runner(
+    () => {},
+    async function* ({ options }) {
+      const signal = options.abortController.signal
+      yield { type: 'system', subtype: 'init', session_id: 'quiet-session' }
+      if (chat.events.length < 3) {
+        yield { type: 'user', isReplay: true, uuid: 'prompt-1', message: { content: '读文件' } }
+        yield {
+          type: 'assistant',
+          uuid: 'a1',
+          message: {
+            content: [{ type: 'tool_use', id: 'read-1', name: 'Read', input: { file_path: 'x' } }],
+          },
+        }
+      }
+      await new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true }))
+    },
+  )
+  const first = runner.run(chat, '读文件', cfg)
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  const tool = chat.events.find((e) => e.kind === 'tool')
+  assert.equal(typeof tool.time, 'number')
+  runner.stop(chat.id)
+  await first
+  assert.equal(chat.status, 'idle')
+  assert.equal(
+    chat.events.some((e) => e.kind === 'notice'),
+    false,
+  )
+  assert.equal(tool.state, 'stopped')
+  assert.equal(chat.events[0].checkpoint, 'prompt-1')
+  // Stopped before the prompt was echoed: it gets a local mark, and rewinding it touches no files.
+  const second = runner.run(chat, '再来', cfg)
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  runner.stop(chat.id)
+  await second
+  const turn = chat.events.findLast((e) => e.kind === 'user')
+  assert.match(turn.checkpoint, /^unsent:/)
+  assert.equal(turn.halted, true)
+  assert.deepEqual(await rewindFiles(chat, cfg, turn.checkpoint), {
+    canRewind: false,
+    filesChanged: [],
+    untracked: true,
+  })
+})
+test('a finished turn reads as done at once, then picks up the suggested next prompt', async () => {
+  const chat = sample('suggest')
+  let release
+  let hold = true
+  const runner = new Runner(
+    () => {},
+    async function* ({ options, prompt }) {
+      await prompt.next()
+      assert.equal(options.promptSuggestions, true)
+      yield {
+        type: 'assistant',
+        uuid: 'r' + chat.events.length,
+        message: { content: [{ type: 'text', text: 'ok' }] },
+      }
+      yield { type: 'result', subtype: 'success' }
+      const signal = options.abortController.signal
+      // The second turn's suggestion never comes; the next send cuts the wait short.
+      if (!hold)
+        await new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true }))
+      else await new Promise((resolve) => (release = resolve))
+      yield { type: 'prompt_suggestion', suggestion: '接着写测试' }
+    },
+  )
+  const first = runner.run(chat, '开始', cfg)
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  assert.equal(chat.status, 'done')
+  assert.equal(runner.active.has(chat.id), false)
+  release()
+  await first
+  assert.equal(chat.suggestion, '接着写测试')
+  hold = false
+  const second = runner.run(chat, '继续', cfg)
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  assert.equal(chat.suggestion, undefined)
+  assert.equal(runner.tails.has(chat.id), true)
+  hold = true
+  const third = runner.run(chat, '再继续', cfg)
+  await second
+  assert.equal(chat.events.filter((e) => e.kind === 'notice').length, 0)
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  release()
+  await third
+  assert.equal(chat.status, 'done')
+  assert.equal(chat.events.filter((e) => e.kind === 'user').length, 3)
+})

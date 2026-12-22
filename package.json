@@ -1,0 +1,62 @@
+{
+  "name": "kiln",
+  "version": "0.1.0",
+  "description": "A desktop client for Claude Code: several sessions and projects in one window, Bots you call with @, files and diffs beside the conversation.",
+  "keywords": [
+    "claude-code",
+    "claude",
+    "electron",
+    "desktop",
+    "ai",
+    "coding-assistant"
+  ],
+  "homepage": "https://github.com/promise96319/Kiln#readme",
+  "bugs": {
+    "url": "https://github.com/promise96319/Kiln/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/promise96319/Kiln.git"
+  },
+  "license": "MIT",
+  "author": "promise96319",
+  "private": true,
+  "type": "module",
+  "main": "src/main/main.mjs",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "npm run build && npm start",
+    "build": "tsc --noEmit && vite build --base=./",
+    "start": "electron .",
+    "package": "npm run build && node scripts/package.mjs",
+    "typecheck": "tsc --noEmit",
+    "format": "prettier --write src tests scripts",
+    "format:check": "prettier --check src tests scripts",
+    "test": "node --test tests/agent.test.mjs tests/i18n.test.mjs",
+    "test:ui": "node tests/frame.mjs",
+    "i18n:check": "node tests/i18n-check.mjs"
+  },
+  "dependencies": {
+    "@ant-design/cssinjs": "~2.1.2",
+    "@anthropic-ai/claude-agent-sdk": "0.3.346",
+    "antd": "^6.7.4",
+    "lucide-react": "^0.577.0",
+    "monaco-editor": "^0.55.1",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "react-markdown": "^10.1.0",
+    "remark-breaks": "^4.0.0",
+    "remark-gfm": "^4.0.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "electron": "^45.7.0",
+    "playwright-core": "^1.56.0",
+    "prettier": "^3.10.3",
+    "typescript": "5.9",
+    "vite": "^7.3.0"
+  }
+}

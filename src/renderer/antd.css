@@ -1,0 +1,274 @@
+/* Ant Design modals and dropdowns. They render at the end of the body, so they are styled here
+   rather than in layout.css. Colours come from the theme (tokens.ts) as --ant-… variables. */
+
+/* A submenu popup's wrapper also carries ant-dropdown-menu, so only the list itself is framed.
+   As in the preview, menus and dialogs have a faint light edge. */
+ul.ant-dropdown-menu,
+.ant-modal-container {
+  border: 1px solid var(--e-frame);
+}
+ul.ant-dropdown-menu {
+  padding: 7px !important;
+}
+.ant-modal-container {
+  padding: 20px 22px !important;
+}
+.ant-dropdown-menu-item-danger:not(.ant-dropdown-menu-item-disabled) {
+  color: var(--e-danger) !important;
+}
+/* Deleting a conversation: a wider dialog with roomier padding and a red confirm button. */
+.deleteSession .ant-modal-container {
+  padding: 24px !important;
+  border-radius: 16px;
+  box-shadow: 0 16px 48px var(--e-shadow);
+}
+.deleteSession .ant-modal-body {
+  color: var(--e-muted);
+  line-height: 1.6;
+}
+.deleteSession .ant-modal-footer {
+  margin-top: 24px;
+}
+.ant-dropdown-menu-item-danger:not(.ant-dropdown-menu-item-disabled):hover {
+  background: var(--ant-control-item-bg-hover) !important;
+}
+
+/* Sheets (更多, 技能, 项目, 添加指令, 菜单): a list of rows. */
+.sheet .ant-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sheet .ant-modal-body .ant-btn-text {
+  justify-content: flex-start;
+}
+.sheet .ant-modal-body p {
+  margin: 0;
+  color: var(--ant-color-text-secondary);
+}
+.sheet .ant-modal-body textarea {
+  margin-bottom: 10px;
+}
+.sheet .ant-modal-body .ant-btn-primary {
+  align-self: flex-end;
+}
+
+/* The row menu opens where the pointer or the … button is; the anchor is an invisible point there. */
+.menuAnchor {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+.rowMenu .ant-dropdown-menu {
+  min-width: 198px;
+}
+
+/* Search: a field, the results and the archive switch. */
+.searchModal .results {
+  max-height: 52vh;
+  overflow: auto;
+  padding: 10px 0;
+  scrollbar-width: thin;
+}
+.searchModal .results > small {
+  display: block;
+  padding: 8px 10px;
+  color: var(--ant-color-text-secondary);
+}
+.searchModal .hit {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--ant-border-radius);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.searchModal .hit.chosen {
+  background: var(--ant-control-item-bg-hover);
+}
+.searchModal .hit > span {
+  flex: 1;
+  min-width: 0;
+}
+.searchModal .hit span,
+.searchModal .hit small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.searchModal .hit small {
+  color: var(--ant-color-text-secondary);
+}
+.searchModal mark {
+  background: var(--ant-color-warning-bg-hover);
+  color: inherit;
+}
+.searchModal .ant-modal-footer {
+  text-align: left;
+}
+
+/* The Bot list: one card per Bot. */
+.botcard {
+  margin-bottom: 8px;
+  cursor: pointer;
+}
+.botcard .ant-card-body {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.botcard .ant-card-meta {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.botcard .ant-card-meta-description {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.botcard .avatar {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--ant-color-fill-secondary);
+  font-size: 18px;
+}
+
+/* Settings: a page with its sections on the left and grouped rows, each a label, a line of help and
+   its control on the right. */
+.prefsLayout {
+  display: flex;
+  gap: 40px;
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 32px 24px;
+}
+.prefsNav {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  width: 168px;
+}
+.prefsNav button {
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ant-color-text-secondary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.prefsNav button:hover {
+  background: var(--e-row-hover);
+  color: var(--ant-color-text);
+}
+.prefsNav button.on {
+  background: var(--e-chosen);
+  color: var(--ant-color-text);
+}
+.prefsPane {
+  flex: 1;
+  min-width: 0;
+}
+.prefsPane h2 {
+  margin: 4px 0 16px;
+  font-size: 18px;
+  font-weight: 600;
+}
+.prefGroup {
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: 12px;
+}
+.prefRow {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 14px 16px;
+}
+.prefRow + .prefRow {
+  border-top: 1px solid var(--ant-color-border-secondary);
+}
+.prefLabel {
+  display: block;
+}
+.prefHelp {
+  display: block;
+  margin-top: 2px;
+  color: var(--ant-color-text-secondary);
+  font-size: 13px;
+}
+.prefHelp .path {
+  font-family: var(--ant-font-family-code);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.prefNote {
+  margin: 12px 4px 0;
+  color: var(--ant-color-text-tertiary);
+  font-size: 13px;
+}
+.prefRow .dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+}
+.prefRow .dot.ok {
+  background: var(--ant-color-success);
+}
+.prefRow .dot.missing {
+  background: var(--ant-color-error);
+}
+
+/* Rewind: the turns to pick from, then what a rewind restores. */
+.rewindModal .turns {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 50vh;
+  overflow: auto;
+}
+.rewindModal .turns .ant-btn {
+  justify-content: flex-start;
+  gap: 10px;
+}
+.rewindModal .turns .ant-btn > span {
+  display: flex;
+  gap: 10px;
+  min-width: 0;
+}
+.rewindModal p {
+  color: var(--ant-color-text-secondary);
+}
+.rewindModal .changedFiles {
+  max-height: 160px;
+  overflow: auto;
+  padding: 8px 10px;
+  border-radius: var(--ant-border-radius);
+  background: var(--ant-color-fill-quaternary);
+  font-size: 12px;
+}
+.rewindModal .ant-radio-group {
+  margin: 8px 0;
+}
+.rewindModal .ant-alert {
+  margin: 8px 0;
+}
+.rewindModal .ant-modal-footer {
+  display: flex;
+  gap: 8px;
+}

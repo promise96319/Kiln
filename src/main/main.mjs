@@ -1,0 +1,880 @@
+import { app, BrowserWindow, dialog, ipcMain, Notification, safeStorage, shell } from 'electron'
+import { fileURLToPath } from 'node:url'
+import path from 'node:path'
+import fs from 'node:fs/promises'
+import { readFileSync, writeFileSync, readdirSync, rmSync, mkdirSync, existsSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { execFile, spawn } from 'node:child_process'
+import { Store, truncate } from './store.mjs'
+import { snapshot, seal, edited, putBack } from './undo.mjs'
+import { resources, prepareBot, parseServers, selectedServers, skillText } from './bot-resources.mjs'
+import { routeBot } from '../shared/bots.mjs'
+import { setLanguage, t } from '../shared/i18n.mjs'
+// An error that other code recognises by its code rather than by its text, which is translated.
+const coded = (code, message) => Object.assign(Error(message), { code })
+import {
+  Runner,
+  testServers,
+  cli,
+  endpoint,
+  catalog,
+  contextUsage,
+  planUsage,
+  gatewayModels,
+  efforts,
+  checkpoint,
+  rewindFiles,
+  forget,
+  home,
+  recover,
+  toolInputs,
+} from './agent.mjs'
+import { changes, branch, read, tree, search, grep, resolveFile, versions, fragments } from './files.mjs'
+
+const usageCache = { at: 0, value: undefined, pending: undefined }
+app.setName('Kiln')
+// Kiln was called Ember: its data stays where Ember kept it, so conversations, settings and Bots carry
+// over, and one lock still keeps a single copy running. A --user-data-dir given at launch (the tests)
+// still wins.
+if (!app.commandLine.hasSwitch('user-data-dir'))
+  app.setPath('userData', path.join(app.getPath('appData'), 'Ember'))
+if (!app.requestSingleInstanceLock()) app.quit()
+const base = path.dirname(fileURLToPath(import.meta.url))
+const data = path.join(app.getPath('userData'), 'workspace')
+app
+  .whenReady()
+  .then(async () => {
+    await fs.mkdir(data, { recursive: true })
+    const store = new Store(path.join(data, 'client.db'))
+    const timers = new Map()
+    let win
+    app.on('second-instance', () => {
+      if (win?.isMinimized()) win.restore()
+      win?.focus()
+    })
+    function broadcast(chat, partial = false) {
+      if (!store.chats.includes(chat)) return
+      if (partial && timers.has(chat.id)) return
+      if (partial) {
+        timers.set(
+          chat.id,
+          setTimeout(() => {
+            timers.delete(chat.id)
+            if (!win?.isDestroyed()) win.webContents.send('changed', chat)
+          }, 55),
+        )
+        return
+      }
+      clearTimeout(timers.get(chat.id))
+      timers.delete(chat.id)
+      store.save(chat)
+      if (win && !win.isDestroyed()) win.webContents.send('changed', chat)
+      announce(chat)
+      void drain(chat)
+    }
+    // Tells the user a chat needs them or has finished, but only while they are looking elsewhere.
+    const last = new Map()
+    function announce(chat) {
+      const was = last.get(chat.id)
+      last.set(chat.id, chat.status)
+      const body = { done: t('已完成'), waiting: t('等待你的回答'), error: t('执行失败') }[chat.status]
+      if (!was || was === chat.status || !body || chat.queue?.length) return
+      if (!win || win.isDestroyed() || win.isFocused() || !Notification.isSupported()) return
+      if (store.get('prefs')?.quiet) return
+      const note = new Notification({ title: chat.title, body })
+      note.on('click', () => {
+        if (win.isDestroyed()) return
+        if (win.isMinimized()) win.restore()
+        win.show()
+        win.focus()
+        win.webContents.send('opened', chat.id)
+      })
+      note.show()
+    }
+    // Pictures are stored once, by id, and shared by every chat whose history shows them.
+    const pictures = path.join(data, 'attachments')
+    mkdirSync(pictures, { recursive: true })
+    const kinds = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' }
+    const pictureFile = ({ id, type }) => {
+      if (!/^[0-9a-f-]{36}$/.test(id ?? '') || !kinds[type]) throw Error(t('图片无效'))
+      return path.join(pictures, id + '.' + kinds[type])
+    }
+    const owned = (c) =>
+      [...c.events, ...(c.queue ?? []), ...(c.undo?.events ?? [])].flatMap((e) => e.images ?? [])
+    const shown = () => store.chats.flatMap(owned)
+    function sweep() {
+      const keep = new Set(shown().map((p) => p.id))
+      for (const name of readdirSync(pictures))
+        if (!keep.has(name.split('.')[0])) rmSync(path.join(pictures, name), { force: true })
+    }
+    sweep()
+    const runner = new Runner(broadcast)
+    runner.versions = path.join(data, 'versions')
+    const versionDir = (c) => path.join(data, 'versions', c.id)
+    for (const chat of store.chats)
+      recover(chat)
+        .then((changed) => changed && !runner.active.has(chat.id) && broadcast(chat))
+        .catch(() => {})
+    const restoring = new Set()
+    // Kiln runs the local Claude Code. Only the automated tests set KILN_TEST_GATEWAY, which sends
+    // new conversations to a mock Anthropic API instead, so they never reach the real service.
+    const gateway = process.env.KILN_TEST_GATEWAY ? endpoint(process.env.KILN_TEST_GATEWAY) : ''
+    function settings() {
+      return {
+        cli,
+        url: gateway,
+        model: gateway ? 'claude-sonnet-4-6' : '',
+        hasKey: !!gateway,
+        bypass: !!store.get('prefs')?.bypass,
+        quiet: !!store.get('prefs')?.quiet,
+      }
+    }
+    const modes = () => [
+      'default',
+      'acceptEdits',
+      'plan',
+      'auto',
+      ...(settings().bypass ? ['bypassPermissions'] : []),
+    ]
+    const sessionHome = (c) => (c.provider === 'custom' ? path.join(data, 'custom') : home())
+    // Restores the files changed since a prompt, then drops that prompt and everything after it.
+    const undoDir = (c) => path.join(data, 'undo', c.id)
+    const unused = (c, session) =>
+      session &&
+      c.session !== session &&
+      !store.chats.some((o) => o.session === session || o.branch?.session === session)
+    // Gives up the chance to undo the last rewind, and with it the history that rewind cut off.
+    function dropUndo(c) {
+      const undo = c.undo
+      if (!undo) return
+      delete c.undo
+      rmSync(undoDir(c), { recursive: true, force: true })
+      sweep()
+      if (unused(c, undo.session)) void forget(sessionHome(c), undo.session).catch(() => {})
+    }
+    async function restoreFiles(c, uuid, before) {
+      const config = await configFor(c)
+      const preview = await rewindFiles(c, config, uuid)
+      if (!preview.filesChanged?.length) return
+      if (store.chats.some((other) => other.root === c.root && runner.active.has(other.id)))
+        throw coded('busy-project', t('同项目还有运行中的任务，请稍后再试'))
+      before?.(preview.filesChanged)
+      await rewindFiles(c, config, uuid, preview)
+    }
+    // Restores the files changed since a prompt, then drops that prompt and everything after it.
+    // What it overwrites and cuts is kept in chat.undo until the next ordinary send.
+    async function cut(c, uuid, code = true) {
+      const { index, turn } = checkpoint(c, uuid)
+      await runner.tails.get(c.id)?.cut()
+      let files = []
+      let warning
+      // Holding the project blocks other sends and restores until the cut is complete.
+      restoring.add(c.root)
+      try {
+        dropUndo(c)
+        delete c.redo
+        if (code) await restoreFiles(c, uuid, (list) => (files = snapshot(c.root, list, undoDir(c))))
+        seal(c.root, files)
+      } catch (e) {
+        // Files that were already restored stay restorable; anything else leaves them untouched.
+        if (!files.length || e.code === 'busy-project') {
+          rmSync(undoDir(c), { recursive: true, force: true })
+          if (e.code === 'busy-project') throw e
+          warning = t('未能检查或恢复文件改动，只回退了对话：{error}', { error: e.message })
+        } else {
+          seal(c.root, files)
+          warning = t('文件恢复未完成，可以撤销回退：{error}', { error: e.message })
+        }
+      } finally {
+        restoring.delete(c.root)
+      }
+      c.undo = {
+        index,
+        code,
+        text: turn.text || '',
+        events: c.events.slice(index),
+        files,
+        ...Object.fromEntries(['session', 'at', 'branch', 'context'].map((k) => [k, c[k]])),
+      }
+      truncate(c, index)
+      if (warning) c.events.push({ kind: 'notice', text: warning })
+    }
+    // Messages sent during a run wait here. They go out one by one after each successful turn;
+    // after a stop, an error or a restart they are held until the user sends one.
+    const draining = new Set()
+    async function drain(c) {
+      if (draining.has(c.id) || runner.active.has(c.id) || !c.queue?.length) return
+      const item = c.queue.find((q) => q.now) ?? (c.status === 'done' ? c.queue[0] : undefined)
+      if (!item) return
+      draining.add(c.id)
+      try {
+        const start = await prepare(c, item.text, item.parallel, item.images ?? [])
+        c.queue = c.queue.filter((q) => q !== item)
+        start()
+      } catch (e) {
+        delete item.now
+        c.status = 'error'
+        c.events.push({ kind: 'notice', text: t('排队的消息未能发送：{error}', { error: e.message }) })
+        draining.delete(c.id)
+        broadcast(c)
+      } finally {
+        draining.delete(c.id)
+      }
+    }
+    async function configFor(chat) {
+      if (chat.provider !== 'custom') return
+      if (!gateway) throw Error(t('Kiln 只支持本机 Claude Code，请新建会话继续。'))
+      return {
+        url: gateway,
+        model: settings().model,
+        key: 'test-local-only',
+        dir: path.join(data, 'custom'),
+      }
+    }
+    const profiles = () => store.bots.map(({ mcpSecret, ...profile }) => profile)
+    const readMcp = async (bot) =>
+      bot?.mcpSecret
+        ? (await safeStorage.decryptStringAsync(Buffer.from(bot.mcpSecret, 'base64'))).result
+        : ''
+    const actions = {
+      async rewind(id, uuid, mode, expected) {
+        const c = store.find(id)
+        await runner.tails.get(id)?.cut()
+        const { index, turn } = checkpoint(c, uuid)
+        if (!['preview', 'files', 'chat', 'both'].includes(mode)) throw Error(t('请选择回退方式'))
+        if (restoring.has(c.root) || runner.active.has(id)) throw Error(t('请等待当前操作结束'))
+        if (
+          mode !== 'preview' &&
+          mode !== 'files' &&
+          index &&
+          !c.events.slice(0, index).findLast((e) => e.kind === 'user')?.tail
+        )
+          throw Error(t('上一轮缺少 SDK 消息 ID，无法定位分支起点'))
+        if (mode === 'preview') return rewindFiles(c, await configFor(c), uuid)
+        if (mode !== 'chat') {
+          if (!expected) throw Error(t('请先预览文件变更'))
+          if (store.chats.some((other) => other.root === c.root && runner.active.has(other.id)))
+            throw coded('busy-project', t('同项目还有运行中的任务，请稍后恢复文件'))
+          restoring.add(c.root)
+          try {
+            await rewindFiles(c, await configFor(c), uuid, expected)
+            c.events.push({
+              kind: 'assistant',
+              text: t('已通过 SDK 恢复检查点文件。请刷新文件栏查看。'),
+            })
+            broadcast(c)
+          } finally {
+            restoring.delete(c.root)
+          }
+        }
+        if (mode !== 'files') return { chat: store.branch(c, index), draft: turn.text }
+      },
+      // A copy of the conversation that continues from its last turn, or from the end of an
+      // earlier one when `end` says where that turn stops.
+      async fork(id, end) {
+        const c = store.find(id)
+        await runner.tails.get(id)?.cut()
+        if (restoring.has(c.root) || runner.active.has(id)) throw Error(t('请等待当前操作结束'))
+        if (!c.events.some((e) => e.kind === 'user')) throw Error(t('这个对话还没有内容'))
+        const at = Number.isInteger(end) && end > 0 && end < c.events.length ? end : c.events.length
+        if (at < c.events.length && (c.events[at].kind !== 'user' || c.events[at].steer))
+          throw Error(t('只能从一轮的结尾分叉'))
+        return store.branch(c, at)
+      },
+      // Puts back the files the last turn changed. The conversation stays as it is.
+      async revert(id, uuid) {
+        const c = store.find(id)
+        await runner.tails.get(id)?.cut()
+        const { turn } = checkpoint(c, uuid)
+        if (restoring.has(c.root) || runner.active.has(id)) throw Error(t('请等待当前操作结束'))
+        // The checkpoint restores everything since the prompt, so only the last turn is its own.
+        if (c.events.findLast((e) => e.kind === 'user' && !e.steer) !== turn)
+          throw Error(t('只能撤销最近一轮的文件改动'))
+        let restored = false
+        restoring.add(c.root)
+        try {
+          await restoreFiles(c, uuid, () => (restored = true))
+        } finally {
+          restoring.delete(c.root)
+        }
+        if (!restored) throw Error(t('没有可以恢复的文件改动'))
+        turn.reverted = true
+        broadcast(c)
+      },
+      async contextUsage(id) {
+        const c = store.find(id)
+        if (runner.active.has(id)) throw Error(t('执行期间显示上一次的统计'))
+        return contextUsage(c, await configFor(c))
+      },
+      // The plan's usage is the account's, not the conversation's: one answer serves every conversation
+      // for a minute, and asking again while a check runs waits for that check.
+      async usage(id, fresh) {
+        const c = store.find(id)
+        if (c.provider !== 'local' || !cli) return { available: false }
+        if (!fresh && usageCache.value && Date.now() - usageCache.at < 60000) return usageCache.value
+        usageCache.pending ??= planUsage(c, await configFor(c))
+          .then((value) => Object.assign(usageCache, { value, at: Date.now() }).value)
+          .finally(() => (usageCache.pending = undefined))
+        return usageCache.pending
+      },
+      // One file's change in a turn, from the copies kept when its file tools ran.
+      versions(id, first, last) {
+        const c = store.find(id)
+        if (![first, last].every((v) => typeof v === 'string' && /^[\w-]+$/.test(v)))
+          throw Error(t('无效的记录'))
+        // A branch carries its parent's events, so its copies may sit in the parent's folder.
+        const owner = [c, ...store.chats].find((o) =>
+          existsSync(path.join(versionDir(o), last + '.after')),
+        )
+        return versions(versionDir(owner ?? c), first, last)
+      },
+      // One file's change in a turn whose copies were not kept, from its tool calls' arguments.
+      async fragments(id, calls) {
+        const c = store.find(id)
+        if (!Array.isArray(calls) || !calls.every((v) => typeof v === 'string'))
+          throw Error(t('无效的记录'))
+        const tools = calls.map((v) => c.events.find((e) => e.kind === 'tool' && e.id === v))
+        const parse = (t) => {
+          try {
+            return JSON.parse(t.text)
+          } catch {}
+        }
+        const inputs = tools.map((t) => t && parse(t))
+        const lost = calls.filter((v, i) => tools[i] && !inputs[i])
+        if (lost.length) {
+          const full = await toolInputs(c, lost)
+          const key = (await configFor(c))?.key
+          for (const [i, v] of calls.entries())
+            if (!inputs[i] && full.has(v))
+              // i18n: zh, the mark that stands for a key in the record
+              inputs[i] = key
+                ? JSON.parse(JSON.stringify(full.get(v)).replaceAll(key, '[密钥]'))
+                : full.get(v)
+        }
+        return fragments(tools.map((t, i) => ({ name: t?.name, input: inputs[i] })))
+      },
+      async catalog(id) {
+        const chat = store.find(id)
+        return catalog(chat, await configFor(chat))
+      },
+      async models(id) {
+        const chat = store.find(id)
+        if (chat.provider !== 'custom') throw Error(t('请选择自定义 API'))
+        return gatewayModels(await configFor(chat))
+      },
+      init: () => ({
+        projects: store.projects,
+        chats: store.chats,
+        bots: profiles(),
+        settings: settings(),
+      }),
+      async botModels(id, provider) {
+        const c = store.find(id)
+        const target = { ...c, provider: provider || c.provider }
+        const rows =
+          target.provider === 'custom'
+            ? await gatewayModels(await configFor(target))
+            : (await catalog(target)).models
+        return rows.map((m) => m.value).filter((name) => name && name !== 'default')
+      },
+      async botResources(chatId, botId) {
+        const catalog = await resources(chatId ? store.find(chatId).root : null)
+        return {
+          ...catalog,
+          servers: catalog.servers.map(({ config, ...info }) => info),
+          custom: botId ? await readMcp(store.bot(botId)) : '',
+        }
+      },
+      async checkServers(chatId, provider, ids, custom) {
+        const c = store.find(chatId)
+        const target = { ...c, provider: provider || c.provider }
+        const selected = selectedServers(ids, custom, await resources(c.root))
+        if (!Object.keys(selected).length) throw Error(t('请先选择或添加 MCP 服务'))
+        return testServers(target, await configFor(target), selected)
+      },
+      async saveBot(input) {
+        const custom = input.custom?.trim() || ''
+        parseServers(custom)
+        const mcpSecret = custom ? (await safeStorage.encryptStringAsync(custom)).toString('base64') : ''
+        store.saveBot({ ...input, mcpSecret })
+        return profiles()
+      },
+      deleteBot(id) {
+        store.deleteBot(id)
+        return profiles()
+      },
+      async folder() {
+        const result = await dialog.showOpenDialog(win, {
+          title: t('选择信任的项目文件夹'),
+          properties: ['openDirectory'],
+        })
+        if (result.canceled) return
+        const root = await fs.realpath(result.filePaths[0])
+        store.project(root)
+        return root
+      },
+      create: (root) => store.open(root, gateway ? 'custom' : 'local'),
+      // Stops the run, drops the record, then clears the SDK history unless a branch still forks from it.
+      async remove(id) {
+        const c = store.find(id)
+        if (restoring.has(c.root)) throw Error(t('请等待文件恢复结束'))
+        runner.stop(id)
+        for (let i = 0; runner.active.has(id); i++) {
+          if (i > 100) throw Error(t('任务未能停止，请稍后再删除'))
+          await new Promise((done) => setTimeout(done, 100))
+        }
+        clearTimeout(timers.get(id))
+        timers.delete(id)
+        delete c.undo
+        rmSync(undoDir(c), { recursive: true, force: true })
+        rmSync(versionDir(c), { recursive: true, force: true })
+        store.remove(id)
+        sweep()
+        const s = c.session
+        if (!s || store.chats.some((o) => o.session === s || o.branch?.session === s)) return
+        try {
+          await forget(sessionHome(c), s)
+        } catch (e) {
+          return t('对话已删除，但本机会话历史未能清除：{error}', { error: e.message })
+        }
+      },
+      update(id, patch) {
+        const c = store.find(id)
+        if (typeof patch.title === 'string' && patch.title.trim())
+          c.title = patch.title.trim().slice(0, 100)
+        for (const k of ['pinned']) if (typeof patch[k] === 'boolean') c[k] = patch[k]
+        // Takes effect from the next turn, so it may change while one runs.
+        if (typeof patch.instructions === 'string') {
+          const text = patch.instructions.trim().slice(0, 8000)
+          if (text) c.instructions = text
+          else delete c.instructions
+        }
+        // Skills kept loaded for this conversation, by catalog id. Also from the next turn.
+        if (Array.isArray(patch.skills)) {
+          const ids = [
+            ...new Set(patch.skills.filter((s) => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s))),
+          ]
+          if (ids.length) c.skills = ids.slice(0, 30)
+          else delete c.skills
+        }
+        if (!runner.active.has(id)) {
+          // Set by hand from the sidebar; a finished run counts as unread through its status instead.
+          if (patch.unread === true) c.unread = true
+          if (patch.read) delete c.unread
+          if (modes().includes(patch.mode)) c.mode = patch.mode
+          if (typeof patch.model === 'string' && c.model !== patch.model.trim()) {
+            c.model = patch.model.trim()
+            c.effort = ''
+            c.actualModel = undefined
+          }
+          if (patch.effort === '' || efforts.includes(patch.effort)) c.effort = patch.effort
+          if (
+            !c.session &&
+            !c.branch &&
+            c.provider !== patch.provider &&
+            ['custom', 'local'].includes(patch.provider)
+          ) {
+            c.provider = patch.provider
+            c.model = ''
+            c.effort = ''
+            c.actualModel = c.commands = c.models = c.endpoint = undefined
+          }
+          if (patch.read && c.status === 'done') c.status = 'idle'
+        }
+        broadcast(c)
+      },
+      // While a turn runs, a message joins it unless `later` asks for the queue. Commands, Bot
+      // tasks and runs that cannot take a message mid-turn are queued either way.
+      async send(id, text, parallel, images, later) {
+        const c = store.find(id)
+        if (!runner.active.has(id)) return (await prepare(c, text, parallel, images))()
+        if (typeof text !== 'string' || (!text.trim() && !images?.length)) throw Error(t('当前无法发送'))
+        if ((c.queue?.length ?? 0) >= 20) throw Error(t('排队的消息太多，请先处理一些'))
+        const attached = attach(c, images)
+        if (
+          !later &&
+          !text.trim().startsWith('/') &&
+          !routeBot(text.trim(), store.bots).selected.length &&
+          runner.steer(
+            c,
+            text.trim(),
+            attached.map((p) => ({ ...keep(p), data: p.data })),
+          )
+        )
+          return
+        const kept = attached.map(keep)
+        c.queue = [
+          ...(c.queue ?? []),
+          { id: randomUUID(), text: text.trim(), parallel: parallel === true, images: kept },
+        ]
+        broadcast(c)
+      },
+      // Stops the run so that the messages it has not read yet go out at once, as a turn of their own.
+      hurry(id) {
+        const c = store.find(id)
+        for (const e of c.events) if (e.steer === 'pending') e.now = true
+        runner.stop(id)
+      },
+      // op: remove, up, now (send as soon as possible, interrupting the run), edit (hand back to the composer).
+      async queued(id, item, op) {
+        const c = store.find(id)
+        const index = (c.queue ?? []).findIndex((q) => q.id === item)
+        if (index < 0) throw Error(t('这条消息已经发送或移除'))
+        const entry = c.queue[index]
+        let draft
+        if (op === 'up' && index) c.queue.splice(index - 1, 2, entry, c.queue[index - 1])
+        else if (op === 'now') {
+          for (const q of c.queue) delete q.now
+          entry.now = true
+          runner.stop(id)
+        } else if (op === 'remove' || op === 'edit') {
+          if (op === 'edit')
+            draft = {
+              text: entry.text,
+              images: (entry.images ?? []).map((p) => ({
+                name: p.name,
+                type: p.type,
+                data: readFileSync(pictureFile(p), 'base64'),
+              })),
+            }
+          c.queue.splice(index, 1)
+        }
+        broadcast(c)
+        sweep()
+        return draft
+      },
+      prefs(patch) {
+        const now = { ...store.get('prefs') }
+        for (const key of ['bypass', 'quiet'])
+          if (typeof patch?.[key] === 'boolean') now[key] = patch[key]
+        store.set('prefs', now)
+        return settings()
+      },
+      // Drops a prompt and everything after it, and hands the prompt back for the composer.
+      // scope 'chat' leaves the files as they are.
+      async rewindTo(id, uuid, scope) {
+        const c = store.find(id)
+        const { turn } = checkpoint(c, uuid)
+        if (restoring.has(c.root) || runner.active.has(id)) throw Error(t('请等待当前操作结束'))
+        const draft = {
+          text: turn.text || '',
+          images: (turn.images ?? []).map((p) => ({
+            name: p.name,
+            type: p.type,
+            data: readFileSync(pictureFile(p), 'base64'),
+          })),
+        }
+        await cut(c, uuid, scope !== 'chat')
+        c.status = 'idle'
+        broadcast(c)
+        return draft
+      },
+      // Puts back what the last rewind or edit removed: the conversation and the files it overwrote.
+      // Returns the files edited since, unless force is set, so the caller can ask first.
+      async undo(id, force) {
+        const c = store.find(id)
+        const undo = c.undo
+        if (!undo) throw Error(t('没有可以撤销的回退'))
+        if (restoring.has(c.root) || runner.active.has(id)) throw Error(t('请等待当前操作结束'))
+        const resent = c.events.slice(undo.index).find((e) => e.kind === 'user')
+        restoring.add(c.root)
+        try {
+          const changed = force ? [] : edited(c.root, undo.files)
+          if (changed.length) return { changed }
+          // A resent prompt may have changed files of its own; those go first.
+          if (resent?.checkpoint) await restoreFiles(c, resent.checkpoint)
+          putBack(c.root, undo.files, undoDir(c))
+        } finally {
+          restoring.delete(c.root)
+        }
+        const dropped = c.session
+        c.events = [...c.events.slice(0, undo.index), ...undo.events]
+        for (const key of ['session', 'branch', 'context'])
+          if (undo[key] === undefined) delete c[key]
+          else c[key] = undo[key]
+        // The session may have grown a newer branch since, so the old end is named explicitly.
+        const at = undo.at ?? c.events.findLast((e) => e.kind === 'user' && e.tail)?.tail
+        if (at && !c.branch) c.at = at
+        else delete c.at
+        c.status = 'idle'
+        // A plain rewind can be done again from where it was undone; an edit that was already
+        // sent again cannot, since its reply is gone.
+        const back = undo.events[0]?.checkpoint
+        if (!resent && back) c.redo = { uuid: back, scope: undo.code === false ? 'chat' : undefined }
+        delete c.undo
+        rmSync(undoDir(c), { recursive: true, force: true })
+        broadcast(c)
+        sweep()
+        if (unused(c, dropped)) void forget(sessionHome(c), dropped).catch(() => {})
+        return { text: resent ? undefined : undo.text }
+      },
+      image(id) {
+        const picture = shown().find((p) => p.id === id)
+        if (!picture) throw Error(t('图片已不存在'))
+        return 'data:' + picture.type + ';base64,' + readFileSync(pictureFile(picture), 'base64')
+      },
+      // Replaces a sent prompt in place: later turns are dropped and their tracked file edits reverted.
+      async edit(id, uuid, text, parallel, expected, images) {
+        const c = store.find(id)
+        const start = await prepare(c, text, parallel, images)
+        await cut(c, uuid)
+        start(true)
+      },
+    }
+    // Validates and resolves everything a send needs, so callers can still back out before it starts.
+    // Stored pictures are read now, while whatever owns them still exists; new ones are checked.
+    function attach(c, images = []) {
+      if (!Array.isArray(images) || images.length > 20) throw Error(t('一次最多发送 20 张图片'))
+      return images.map((p) => {
+        if (p?.id) {
+          const known = owned(c).find((k) => k.id === p.id)
+          if (!known) throw Error(t('图片已不存在'))
+          return {
+            id: known.id,
+            name: known.name,
+            type: known.type,
+            data: readFileSync(pictureFile(known), 'base64'),
+          }
+        }
+        if (!kinds[p?.type] || typeof p.data !== 'string' || !/^[A-Za-z0-9+/]+=*$/.test(p.data))
+          throw Error(t('仅支持 PNG、JPEG、GIF 和 WebP 图片'))
+        if (p.data.length > 7e6) throw Error(t('单张图片不能超过 5 MB'))
+        return { name: String(p.name || t('图片')).slice(0, 120), type: p.type, data: p.data }
+      })
+    }
+    // Synchronous on purpose: nothing may run between writing a picture and recording its owner.
+    function keep({ data, ...p }) {
+      if (p.id) return p
+      const picture = { ...p, id: randomUUID() }
+      writeFileSync(pictureFile(picture), Buffer.from(data, 'base64'))
+      return picture
+    }
+    async function prepare(c, text, parallel = false, images = []) {
+      const id = c.id
+      {
+        const attached = attach(c, images)
+        if (
+          typeof text !== 'string' ||
+          (!text.trim() && !attached.length) ||
+          runner.active.has(id) ||
+          restoring.has(c.root)
+        )
+          throw Error(t('当前无法发送'))
+        const job = routeBot(text.trim(), store.bots)
+        job.parallel = parallel === true
+        if (!job.task && (job.selected.length || !attached.length))
+          throw Error(t('请在 Bot 名称后输入任务'))
+        const config = await configFor(c)
+        if (job.selected.length) {
+          const catalog = await resources(c.root)
+          const other = job.selected.some((bot) => bot.provider && bot.provider !== c.provider)
+          if (other) {
+            const { response } = await dialog.showMessageBox(win, {
+              type: 'question',
+              buttons: [t('取消'), t('继续发送')],
+              defaultId: 0,
+              cancelId: 0,
+              message: t('本轮 Bot 配置了不同的模型服务'),
+              detail: t(
+                '部分对话历史、任务和相关文件内容会发给另一服务，回复也会带回原服务。自定义 API 地址为 {url}。确认继续？',
+                { url: settings().url },
+              ),
+            })
+            if (response !== 1) throw Error(t('已取消发送'))
+          }
+          for (const [index, b] of job.selected.entries()) {
+            const bot = prepareBot(b, await readMcp(b), catalog)
+            const provider = b.provider || c.provider
+            if (provider === 'local' && !cli) throw Error(t('未找到本机 Claude Code'))
+            if (provider !== c.provider && provider === 'custom')
+              bot.providerConfig = await configFor({ ...c, provider })
+            job.selected[index] = bot
+          }
+        }
+        // The conversation's own skills go with its instructions. One no longer on disk is left out.
+        if (c.skills?.length && !job.selected.length) {
+          const catalog = await resources(c.root)
+          job.resident = skillText(catalog.skills.filter((s) => c.skills.includes(s.id)))
+        }
+        if (runner.active.has(id) || restoring.has(c.root)) throw Error(t('当前对话或文件恢复正在运行'))
+        // An ordinary send builds on the rewound state, so the rewind can no longer be undone.
+        return (resend = false) => {
+          delete c.redo
+          if (!resend) dropUndo(c)
+          if (config) c.endpoint = config.url
+          job.images = attached.map((p) => ({ ...keep(p), data: p.data }))
+          void runner.run(c, text.trim(), config, job)
+        }
+      }
+    }
+    const openers = [
+      { id: 'cursor', name: 'Cursor', command: 'cursor' },
+      { id: 'code', name: 'VS Code', command: 'code' },
+      { id: 'explorer' },
+      { id: 'wt', name: 'Windows Terminal', command: 'wt', terminal: true },
+    ]
+    let found
+    Object.assign(actions, {
+      answer: (id, request, decision) => runner.answer(store.find(id), request, decision),
+      stop: (id) => runner.stop(id),
+      tree: (id, dir) => tree(store.find(id).root, dir),
+      search: (id, term) => search(store.find(id).root, term),
+      grep: (id, text, options) => grep(store.find(id).root, text, options),
+      changes: (id) => changes(store.find(id).root),
+      branch: (id) => branch(store.find(id).root),
+      // The interface language, for the errors, dialogs and notifications sent from here.
+      language: (value) => store.set('language', setLanguage(value)),
+      // The window navigates nowhere on its own (will-navigate is refused), so a reload, after the
+      // language changes, is done from here.
+      reload: () => void setTimeout(() => win?.webContents.reload(), 0),
+      read: (id, file, diff) => read(store.find(id).root, file, diff),
+      // The programs a project folder can be opened in: those of these found on this machine.
+      apps: () =>
+        (found ??= Promise.all(
+          openers.map(
+            (o) =>
+              new Promise((resolve) =>
+                o.command
+                  ? execFile('where', [o.command], { windowsHide: true }, (e) => resolve(e ? null : o))
+                  : resolve(o),
+              ),
+          ),
+        ).then((list) => list.filter(Boolean))).then((list) =>
+          list.map(({ id, name }) => ({ id, name: name ?? t('文件资源管理器') })),
+        ),
+      async openWith(id, app) {
+        const root = store.find(id).root
+        const opener = openers.find((o) => o.id === app)
+        if (!opener) throw Error(t('未知的打开方式'))
+        if (!opener.command) {
+          const failed = await shell.openPath(root)
+          if (failed) throw Error(failed)
+          return
+        }
+        // Editors install a .cmd launcher, which only a shell can start.
+        const child = opener.terminal
+          ? spawn(opener.command, ['-d', root], { detached: true, stdio: 'ignore' })
+          : spawn(opener.command + ' "' + root + '"', {
+              shell: true,
+              detached: true,
+              stdio: 'ignore',
+              windowsHide: true,
+            })
+        child.on('error', () => {})
+        child.unref()
+      },
+      // A terminal in the project folder: on macOS the system Terminal; on Windows, Windows
+      // Terminal when installed, else PowerShell.
+      async terminal(id) {
+        const root = store.find(id).root
+        if (process.platform === 'darwin') {
+          const child = spawn('open', ['-a', 'Terminal', root], { detached: true, stdio: 'ignore' })
+          child.on('error', () => {})
+          child.unref()
+          return
+        }
+        const wt = await new Promise((resolve) =>
+          execFile('where', ['wt'], { windowsHide: true }, (e) => resolve(!e)),
+        )
+        const child = wt
+          ? spawn('wt', ['-d', root], { detached: true, stdio: 'ignore' })
+          : spawn('cmd.exe', ['/c', 'start', '""', 'powershell.exe', '-NoExit'], {
+              cwd: root,
+              detached: true,
+              stdio: 'ignore',
+              windowsHide: true,
+            })
+        child.on('error', () => {})
+        child.unref()
+      },
+      // Moves the conversation to another folder. Claude Code keeps sessions per folder, so one that
+      // already has turns starts a new session there: earlier turns stay to read, but Claude no longer
+      // has them, and they lose their checkpoints, which belonged to the old session.
+      async changeFolder(id) {
+        const c = store.find(id)
+        if (runner.active.has(id) || restoring.has(c.root)) throw Error(t('请等待当前操作结束'))
+        await runner.tails.get(id)?.cut()
+        const result = await dialog.showOpenDialog(win, {
+          title: t('选择这个会话使用的文件夹'),
+          defaultPath: c.root,
+          properties: ['openDirectory'],
+        })
+        if (result.canceled || !result.filePaths[0]) return c
+        const root = await fs.realpath(result.filePaths[0])
+        if (root === c.root) return c
+        // A pending undo belongs to the old folder and session; it is cleared while they still apply.
+        dropUndo(c)
+        store.project(root)
+        c.root = root
+        if (c.events.length) {
+          for (const k of ['session', 'at', 'branch', 'context', 'suggestion', 'redo']) delete c[k]
+          for (const e of c.events) {
+            delete e.checkpoint
+            delete e.tail
+          }
+          c.events.push({
+            kind: 'notice',
+            text: t('已改用文件夹 {folder}。之后的消息从新的上下文开始，Claude 不再记得上面的对话。', {
+              folder: root,
+            }),
+          })
+        }
+        broadcast(c)
+        return c
+      },
+      async reveal(id, file) {
+        shell.showItemInFolder(await resolveFile(store.find(id).root, file))
+      },
+    })
+    ipcMain.handle('workspace', async (event, op, ...args) => {
+      if (event.senderFrame !== win.webContents.mainFrame || !Object.hasOwn(actions, op))
+        throw Error(t('未知请求'))
+      try {
+        return { value: await actions[op](...args) }
+      } catch (e) {
+        return { error: e.message }
+      }
+    })
+    function open() {
+      // Windows only shows notifications for apps that name themselves.
+      app.setAppUserModelId('Kiln')
+      win = new BrowserWindow({
+        width: 1360,
+        height: 890,
+        minWidth: 760,
+        minHeight: 550,
+        autoHideMenuBar: true,
+        webPreferences: {
+          preload: path.join(base, 'preload.cjs'),
+          sandbox: true,
+          contextIsolation: true,
+          nodeIntegration: false,
+        },
+      })
+      win.removeMenu()
+      win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+      win.webContents.on('will-navigate', (e) => e.preventDefault())
+      win.webContents.session.setPermissionRequestHandler((_wc, _permission, done) => done(false))
+      win.on('close', (e) => {
+        if (
+          runner.active.size &&
+          dialog.showMessageBoxSync(win, {
+            message: t('关闭窗口会停止所有正在运行的对话'),
+            buttons: [t('继续运行'), t('停止并关闭')],
+            cancelId: 0,
+          }) === 0
+        )
+          e.preventDefault()
+      })
+      win.loadFile(path.join(base, '../../dist/index.html'))
+    }
+    app.on('window-all-closed', () => app.quit())
+    app.on('will-quit', () => {
+      for (const id of [...runner.active.keys(), ...runner.tails.keys()]) runner.stop(id)
+    })
+    open()
+  })
+  .catch((err) => {
+    console.error(err)
+    app.exit(1)
+  })

@@ -1,0 +1,1249 @@
+import React, { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import { t, either } from './i18n'
+import {
+  PanelLeft,
+  Bot,
+  Sparkles,
+  Search,
+  SquarePen,
+  ChevronRight,
+  Plus,
+  Ellipsis,
+  Pin,
+  CodeXml,
+  Folder,
+  FolderOpen,
+  FolderPlus,
+  ArrowLeft,
+  Check,
+  Pencil,
+  Mail,
+  Trash2,
+  X,
+  CornerDownLeft,
+  GitFork,
+  Settings as Gear,
+  Monitor,
+  Server,
+  Library,
+  Puzzle,
+  SlidersHorizontal,
+} from 'lucide-react'
+import {
+  Message,
+  Changes,
+  changed,
+  Todos,
+  Working,
+  Rewound,
+  Restored,
+  QuickReplies,
+  asksYesNo,
+  type Change,
+} from './Cards'
+import { SessionPanel } from './SessionPanel'
+import { Composer } from './Composer'
+import { Find } from './Find'
+import { Rewind, SettingsPage } from './Dialogs'
+import { fileReference } from '../shared/bots.mjs'
+import { BotBadge, BotEditor, Byline, RunHeader, states as botStates } from './Bots'
+import {
+  App as AntApp,
+  Badge,
+  Button,
+  Card,
+  Checkbox,
+  Descriptions,
+  Dropdown,
+  Empty,
+  Flex,
+  Input,
+  Layout,
+  Menu as AntMenu,
+  Modal,
+  Result,
+  Spin,
+  Typography,
+  type InputRef,
+  type MenuProps,
+} from 'antd'
+import { Theme } from './theme'
+import {
+  basename,
+  call,
+  running,
+  save,
+  saved,
+  report,
+  modalOpen,
+  type Chat,
+  type Settings,
+  type Item,
+  type Todo,
+  type Tab,
+  type BotProfile,
+  type Command,
+} from './types'
+import './layout.css'
+import './antd.css'
+const Files = lazy(() => import('./Files'))
+
+const states: Record<string, string> = {
+  busy: t('执行中'),
+  waiting: t('等待回答'),
+  done: t('已完成'),
+  error: t('执行失败'),
+  idle: t('空闲'),
+}
+// A conversation's title; the default one follows the interface language. i18n: zh (the stored default)
+const titleOf = (c: Chat) => (either(c.title, '新对话') ? t('新对话') : c.title)
+// A shortcut as the system writes it: ⌘N on macOS, Ctrl N elsewhere.
+const shortcut = (key: string) => (navigator.platform.startsWith('Mac') ? '⌘' + key : 'Ctrl ' + key)
+// The sheets opened from the sidebar, by id.
+const sheets: Record<string, string> = {
+  more: t('更多'),
+  projects: t('项目'),
+  library: t('您的资料库'),
+  plugins: t('插件'),
+  skills: t('技能'),
+}
+function Match({ value, term }: { value: string; term: string }) {
+  const i = value.toLowerCase().indexOf(term)
+  return !term || i < 0 ? (
+    <>{value}</>
+  ) : (
+    <>
+      {value.slice(0, i)}
+      <mark>{value.slice(i, i + term.length)}</mark>
+      {value.slice(i + term.length)}
+    </>
+  )
+}
+const unread = (c: Chat) => c.status === 'done' || !!c.unread
+// Text a search can match inside a conversation: prompts, replies and tool output.
+const said = (c: Chat) => c.events.flatMap((e) => [e.text, e.output].filter((t): t is string => !!t))
+
+type Pane = { panel: '' | 'files' | 'settings'; tabs: Tab[]; index: number }
+type Shared = {
+  bots: BotProfile[]
+  settings: Settings
+  side: boolean
+  showSide: () => void
+  page: (name: string) => void
+  menu: (e: React.MouseEvent<HTMLElement>, id: string) => void
+  add: (root?: string) => void
+  activate: (c: Chat) => void
+  prefs: () => void
+}
+// One conversation: its header, messages, composer and side panels. Keyed by chat id.
+function Conversation({ chat, shared }: { chat: Chat; shared: Shared }) {
+  const { bots, settings, side, page } = shared
+  const id = chat.id
+  const patch = (v: object) => call('update', id, v).catch(report)
+  const [draft, write] = useState<string>(saved('draft:' + id, ''))
+  const setDraft = (s: string) => {
+    write(s)
+    save('draft:' + id, s)
+  }
+  const [pane, set] = useState<Pane>(() => ({
+    panel: '',
+    tabs: [],
+    index: 0,
+    ...saved('pane2:' + id, {}),
+  }))
+  function change(p: Partial<Pane>) {
+    const next = { ...pane, ...p }
+    set(next)
+    save('pane2:' + id, next)
+  }
+  const [listRequest, requestList] = useState<{ diff: boolean }>()
+  // Set each time tabs are opened from outside the panel, so that the opened file is shown at once.
+  const [showRequest, requestShow] = useState<object>()
+  function open(path: string, diff = false, line?: number, replace = false, turn?: Tab['turn']) {
+    openTabs([{ path, diff, line, turn }], replace)
+  }
+  // Opens tabs, reusing one already open for the same file and view; the first one given is shown.
+  function openTabs(list: Tab[], replace = false) {
+    const tabs = pane.tabs.slice()
+    let shown = -1
+    for (const tab of list) {
+      const found = tabs.findIndex(
+        (t) =>
+          t.path === tab.path && t.diff === tab.diff && (!tab.turn || t.turn?.last === tab.turn.last),
+      )
+      const index =
+        found >= 0 ? found : replace && list.length === 1 && tabs[pane.index] ? pane.index : tabs.length
+      tabs[index] = { ...tab, turn: tab.turn ?? (found >= 0 ? tabs[found].turn : undefined) }
+      if (shown < 0) shown = index
+    }
+    change({ panel: 'files', tabs, index: shown })
+    requestShow({})
+  }
+  const [finding, find] = useState(false),
+    [away, off] = useState(false)
+  const [rewinding, rewind] = useState<{ start?: Item }>()
+  const input = useRef<HTMLTextAreaElement>(null),
+    scroll = useRef<HTMLDivElement>(null)
+  const near = useRef(true)
+  const empty = !chat.events.length
+  useLayoutEffect(() => {
+    const el = scroll.current
+    if (!el) return
+    el.scrollTop = saved('scroll:' + id, el.scrollHeight)
+    near.current = el.scrollHeight - el.clientHeight - el.scrollTop < 80
+    if (chat.status === 'waiting') el.scrollTop = el.scrollHeight
+  }, [empty])
+  useLayoutEffect(() => {
+    const el = scroll.current
+    if (el && !finding && (near.current || chat.events.at(-1)?.kind === 'user'))
+      el.scrollTop = el.scrollHeight
+  }, [chat])
+  useEffect(() => {
+    if (chat.status === 'done') patch({ read: true })
+  }, [chat.status])
+  useEffect(() => {
+    if (chat.unread) patch({ read: true })
+  }, [])
+  // Sheets and the sidebar put text into this draft: a skill, a Bot or a file.
+  useEffect(() => {
+    const shortcut = (event: Event) => {
+      const value = (event as CustomEvent<string>).detail
+      setDraft(value + ' ' + draft)
+      requestAnimationFrame(() => input.current?.focus())
+    }
+    window.addEventListener('shortcut', shortcut)
+    return () => window.removeEventListener('shortcut', shortcut)
+  }, [draft])
+  useEffect(() => {
+    function keys(e: KeyboardEvent) {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || modalOpen()) return
+      const k = e.key.toLowerCase()
+      if (k === 'f' && !(e.target as HTMLElement).closest?.('.files')) {
+        find(true)
+        requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.findbar input')?.select())
+      } else if (k === 'p') change({ panel: 'files' })
+      else return
+      e.preventDefault()
+    }
+    window.addEventListener('keydown', keys)
+    return () => window.removeEventListener('keydown', keys)
+  })
+  const groups: Item[][] = []
+  for (const event of chat.events) {
+    if (
+      event.kind === 'tool' &&
+      groups.at(-1)?.[0].kind === 'tool' &&
+      groups.at(-1)?.[0].author?.id === event.author?.id
+    )
+      groups.at(-1)!.push(event)
+    else groups.push([event])
+  }
+  // Where each group starts among the events, and where its turn stops: at the next prompt.
+  const starts: number[] = []
+  for (let i = 0, at = 0; i < groups.length; at += groups[i++].length) starts.push(at)
+  const ends: number[] = []
+  for (let i = groups.length - 1, end = chat.events.length; i >= 0; i--) {
+    ends[i] = end
+    if (groups[i][0].kind === 'user' && !groups[i][0].steer) end = starts[i]
+  }
+  // The reply that ends a finished turn: no other reply comes after it before the next prompt.
+  const last = (i: number) =>
+    groups[i][0].kind === 'assistant' &&
+    !(running(chat) && ends[i] === chat.events.length) &&
+    !chat.events.slice(starts[i] + groups[i].length, ends[i]).some((e) => e.kind === 'assistant')
+  const cut = chat.undo && (
+    <Rewound chat={id} files={chat.undo.files.length} locked={running(chat)} key="cut" />
+  )
+  const cards = new Map<number, { turn: Item; files: Change[]; latest: boolean }>()
+  for (let i = 0, start = -1; i < groups.length; i++) {
+    const begins = (g?: Item[]) => g?.[0].kind === 'user' && !g[0].steer
+    if (begins(groups[i])) start = i
+    const next = groups[i + 1]
+    if (start < 0 || i === start || (next ? !begins(next) : running(chat))) continue
+    const files = changed(groups.slice(start + 1, i + 1).flat())
+    if (files.length) cards.set(i, { turn: groups[start][0], files, latest: !next })
+  }
+  // A turn that stopped short keeps its unfinished plan at its end, where it stopped.
+  const halts = new Map<number, Todo[]>()
+  for (let i = 0, start = -1; i < groups.length; i++) {
+    const begins = (g?: Item[]) => g?.[0].kind === 'user' && !g[0].steer
+    if (begins(groups[i])) start = i
+    const next = groups[i + 1]
+    if (start < 0 || (next ? !begins(next) : running(chat))) continue
+    const todos = groups[start][0].halted ? groups[start][0].todos : undefined
+    if (todos?.some((t) => t.status !== 'completed')) halts.set(i, todos)
+  }
+  const turn = [...chat.events].reverse().find((e) => e.kind === 'user' && !e.steer)
+  // A finished turn whose reply asks yes or no gets quick answers under it.
+  const ending = chat.events.at(-1)
+  const quick =
+    !running(chat) && !chat.queue?.length && ending?.kind === 'assistant' && asksYesNo(ending.text)
+  // The plan stays in view while the turn runs and goes once every step is done.
+  const plan =
+    running(chat) && turn?.todos?.some((t) => t.status !== 'completed') ? turn.todos : undefined
+  // A plan waiting for approval stands in for the composer.
+  const planning = chat.events.some((e) => e.kind === 'request' && !e.reply && e.name === 'ExitPlanMode')
+  const local = chat.provider === 'local'
+  return (
+    <>
+      {rewinding && (
+        <Rewind
+          chat={chat}
+          start={rewinding.start}
+          close={() => rewind(undefined)}
+          activate={shared.activate}
+        />
+      )}
+      <div className="center">
+        <Flex component="header" className="head" align="center" gap={4}>
+          {!side && (
+            <Button type="text" title={t('显示侧栏')} icon={<PanelLeft />} onClick={shared.showSide} />
+          )}
+          <Typography.Text strong ellipsis className="title">
+            {titleOf(chat)}
+          </Typography.Text>
+          <Button
+            type="text"
+            size="small"
+            title={t('会话菜单')}
+            icon={<Ellipsis />}
+            onClick={(e) => shared.menu(e, id)}
+          />
+          <span className="grow" />
+          <Button
+            type={pane.panel === 'files' ? 'default' : 'text'}
+            title={t('文件')}
+            icon={<Folder />}
+            onClick={() => change({ panel: pane.panel === 'files' ? '' : 'files' })}
+          />
+          <Button
+            type={pane.panel === 'settings' ? 'default' : 'text'}
+            title={t('会话设置')}
+            icon={<SlidersHorizontal />}
+            onClick={() => change({ panel: pane.panel === 'settings' ? '' : 'settings' })}
+          />
+        </Flex>
+        <div className="body">
+          <div className={'column ' + (empty ? 'fresh' : '')}>
+            {finding && (
+              <Find
+                scroll={scroll}
+                stamp={chat.updated}
+                close={() => {
+                  find(false)
+                  input.current?.focus()
+                }}
+              />
+            )}
+            <div
+              className="scroll"
+              ref={scroll}
+              onScroll={(e) => {
+                const el = e.currentTarget
+                near.current = el.scrollHeight - el.clientHeight - el.scrollTop < 80
+                off(!near.current)
+                save('scroll:' + id, el.scrollTop)
+              }}
+            >
+              {empty ? (
+                <Typography.Title level={3} className="hello">
+                  {t('今天想做点什么？')}
+                </Typography.Title>
+              ) : (
+                <div className="stream">
+                  {groups.map((items, i) => (
+                    <React.Fragment key={i}>
+                      {chat.undo && starts[i] === chat.undo.index && cut}
+                      {chat.redo && items[0].checkpoint === chat.redo.uuid && (
+                        <Restored chat={id} redo={chat.redo} locked={running(chat)} />
+                      )}
+                      {items[0].author && items[0].author.id !== groups[i - 1]?.[0].author?.id && (
+                        <RunHeader bot={items[0].author} groups={groups} index={i} />
+                      )}
+                      <Message
+                        chat={id}
+                        root={chat.root}
+                        items={items}
+                        locked={running(chat)}
+                        final={last(i)}
+                        end={running(chat) ? undefined : ends[i]}
+                        view="normal"
+                        open={(file, line) => open(file, false, line)}
+                      />
+                      {cards.has(i) && (
+                        <Changes
+                          chat={id}
+                          {...cards.get(i)!}
+                          open={(list) =>
+                            openTabs(
+                              list.map((f) => ({
+                                path: f.file,
+                                diff: true,
+                                turn: { first: f.first, last: f.last, calls: f.calls },
+                              })),
+                            )
+                          }
+                        />
+                      )}
+                      {halts.has(i) && <Todos list={halts.get(i)!} still />}
+                      {items[0].runs &&
+                        (items[0].runs.length > 1 ||
+                          ['busy', 'waiting'].includes(items[0].runs[0]?.state)) && (
+                          <Typography.Text type="secondary" className="botSummary">
+                            {items[0].runs.length > 1
+                              ? (items[0].parallel ? t('并行') : t('串行')) + ' · '
+                              : ''}
+                            {items[0].runs
+                              .map(
+                                (r) =>
+                                  '@' + r.name + (r.state === 'done' ? '' : ' ' + botStates[r.state]),
+                              )
+                              .join(items[0].parallel ? '  +  ' : ' → ')}
+                          </Typography.Text>
+                        )}
+                      {items[0].kind === 'user' && items[0].bot && (
+                        <Byline>
+                          <BotBadge name={items[0].bot.name} />
+                          <Typography.Text type="secondary">{items[0].bot.model}</Typography.Text>
+                        </Byline>
+                      )}
+                    </React.Fragment>
+                  ))}
+                  {chat.undo && chat.undo.index >= chat.events.length && cut}
+                  {quick && (
+                    <QuickReplies
+                      key={id + (ending.time ?? 0)}
+                      chat={id}
+                      stamp={ending.time ?? chat.events.length}
+                    />
+                  )}
+                  {running(chat) && (
+                    <div className="live">
+                      {plan && <Todos list={plan} />}
+                      <Working
+                        events={turn ? chat.events.slice(chat.events.indexOf(turn)) : []}
+                        waiting={chat.status === 'waiting'}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+            {away && (
+              <Button
+                shape="round"
+                className="bottomjump"
+                onClick={() =>
+                  scroll.current?.scrollTo({ top: scroll.current.scrollHeight, behavior: 'smooth' })
+                }
+              >
+                {t('回到底部')} ↓
+              </Button>
+            )}
+            {!planning && (
+              <Composer
+                chat={chat}
+                bots={bots}
+                settings={settings}
+                draft={draft}
+                setDraft={setDraft}
+                input={input}
+                patch={patch}
+                add={() => shared.add(chat.root)}
+                page={page}
+                prefs={shared.prefs}
+                files={(diff = false) => {
+                  requestList({ diff })
+                  change({ panel: 'files' })
+                }}
+                rewind={(start) => rewind({ start })}
+              />
+            )}
+          </div>
+          {pane.panel === 'files' && (
+            <div className="filepane">
+              <Suspense fallback={<Spin className="hint" />}>
+                <Files
+                  id={id}
+                  listRequest={listRequest}
+                  showRequest={showRequest}
+                  open={open}
+                  tabs={pane.tabs}
+                  tab={pane.tabs[pane.index]}
+                  close={() => change({ panel: '' })}
+                  quote={(text) => {
+                    if (text.startsWith('@')) text = fileReference(text.slice(1), bots)
+                    setDraft(draft + (draft ? '\n' : '') + text + ' ')
+                    if (innerWidth < 1080) change({ panel: '' })
+                    input.current?.focus()
+                  }}
+                  remove={(i) =>
+                    change({
+                      tabs: pane.tabs.filter((_, j) => i !== j),
+                      index: Math.max(0, pane.index - Number(i <= pane.index)),
+                    })
+                  }
+                />
+              </Suspense>
+            </div>
+          )}
+          {pane.panel === 'settings' && <SessionPanel chat={chat} close={() => change({ panel: '' })} />}
+        </div>
+      </div>
+    </>
+  )
+}
+
+// The right side while 「Bot」 is chosen in the sidebar: every Bot, and one at a time to add or edit.
+function BotArea({
+  bots,
+  chat,
+  settings,
+  side,
+  showSide,
+  editing,
+  edit,
+  saved,
+}: {
+  bots: BotProfile[]
+  chat?: Chat
+  settings: Settings
+  side: boolean
+  showSide: () => void
+  editing: BotProfile | null | undefined
+  edit: (bot: BotProfile | null | undefined) => void
+  saved: (list: BotProfile[]) => void
+}) {
+  return (
+    <div className="center bots">
+      <Flex component="header" className="head" align="center" gap={4}>
+        {!side && <Button type="text" title={t('显示侧栏')} icon={<PanelLeft />} onClick={showSide} />}
+        {editing !== undefined && (
+          <Button
+            type="text"
+            title={t('返回 Bot 列表')}
+            icon={<ArrowLeft />}
+            onClick={() => edit(undefined)}
+          />
+        )}
+        <Typography.Text strong className="title">
+          {editing === undefined
+            ? 'Bot'
+            : editing
+              ? t('编辑 @{name}', { name: editing.name })
+              : t('新建 Bot')}
+        </Typography.Text>
+        <span className="grow" />
+        {editing === undefined && (
+          <Button type="primary" icon={<Plus />} onClick={() => edit(null)}>
+            {t('新建 Bot')}
+          </Button>
+        )}
+      </Flex>
+      <div className="body">
+        {editing === undefined ? (
+          <div className="scroll">
+            <div className="botlist">
+              <Typography.Paragraph type="secondary">
+                {t('在会话里输入 @ 加 Bot 的标识，这一轮就交给它处理。')}
+              </Typography.Paragraph>
+              {bots.map((b) => (
+                <Card key={b.id} size="small" hoverable className="botcard" onClick={() => edit(b)}>
+                  <Card.Meta
+                    avatar={<span className="avatar">{b.avatar || <Bot />}</span>}
+                    title={b.display || b.name}
+                    description={
+                      <>
+                        @{b.name} · {b.model || t('跟随会话的模型')}
+                        {b.description && <div>{b.description}</div>}
+                      </>
+                    }
+                  />
+                  <Button
+                    type="text"
+                    icon={<Pencil />}
+                    title={t('编辑 @{name}', { name: b.name })}
+                    aria-label={t('编辑 @{name}', { name: b.name })}
+                  />
+                </Card>
+              ))}
+              {!bots.length && (
+                <Empty
+                  description={t(
+                    '还没有 Bot。点右上角「新建 Bot」，可以从代码审查、测试或文档模板开始。',
+                  )}
+                />
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="scroll">
+            <div className="botlist wide">
+              <BotEditor
+                key={editing?.id ?? 'new'}
+                chat={chat}
+                bot={editing}
+                done={saved}
+                close={() => edit(undefined)}
+                models={[
+                  ...new Set(
+                    [
+                      settings.model || '',
+                      ...(chat?.models ?? []).map((m) => m.value),
+                      chat?.actualModel || '',
+                    ].filter(Boolean),
+                  ),
+                ]}
+              />
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function App() {
+  const [chats, setChats] = useState<Chat[]>([])
+  const [bots, setBots] = useState<BotProfile[]>([])
+  // The right side shows a conversation, or the Bot area: its list, or one Bot being edited.
+  const [area, show] = useState<'chat' | 'bots' | 'settings'>('chat')
+  const [botEditor, editBot] = useState<BotProfile | null>()
+  const [projects, setProjects] = useState<string[]>([])
+  const [settings, configure] = useState<Settings>()
+  const [id, select] = useState<string>(saved('active', ''))
+  const [side, toggle] = useState(innerWidth >= 760)
+  const [sheetView, navigate] = useState('')
+  const [skills, setSkills] = useState<Command[]>()
+  const [fold, collapse] = useState<Record<string, boolean>>(saved('fold2', {}))
+  const [menu, pop] = useState<{ id: string; x: number; y: number }>(),
+    [rename, edit] = useState<string>(),
+    [dialog, modal] = useState<'search' | Chat>()
+  const { message } = AntApp.useApp()
+  const finder = useRef<InputRef>(null)
+  const [query, filter] = useState(''),
+    [cursor, point] = useState(0)
+  const live = chats
+  const chat = chats.find((c) => c.id === id) ?? live[0]
+  const target = chats.find((c) => c.id === menu?.id)
+  const term = query.trim().toLowerCase()
+  const hits = chats
+    .filter((c) => [c.title, basename(c.root), ...said(c)].some((v) => v.toLowerCase().includes(term)))
+    .slice(0, 50)
+  function update(c: Chat) {
+    setChats((list) => [c, ...list.filter((x) => x.id !== c.id)].sort((a, b) => b.updated - a.updated))
+  }
+  const patch = (key: string, v: object) => call('update', key, v).catch(report)
+  useEffect(() => {
+    const fail = (e: Event) => message.error({ content: String((e as CustomEvent).detail), duration: 6 })
+    window.addEventListener('fault', fail)
+    const opened = (e: Event) => {
+      const c = (e as CustomEvent<Chat>).detail
+      update(c)
+      go(c.id)
+    }
+    window.addEventListener('openChat', opened)
+    const offOpened = window.desktop.opened((key) => go(key))
+    const off = window.desktop.subscribe(update)
+    call('init')
+      .then((d) => {
+        configure(d.settings)
+        setBots(d.bots)
+        setProjects(d.projects)
+        setChats(d.chats.sort((a: Chat, b: Chat) => b.updated - a.updated))
+      })
+      .catch(report)
+    const narrow = matchMedia('(max-width:759px)')
+    const changed = (e: MediaQueryListEvent) => {
+      if (e.matches) toggle(false)
+    }
+    narrow.addEventListener('change', changed)
+    return () => {
+      off()
+      offOpened()
+      narrow.removeEventListener('change', changed)
+      window.removeEventListener('openChat', opened)
+      window.removeEventListener('fault', fail)
+    }
+  }, [])
+  function folds(next: Record<string, boolean>) {
+    collapse(next)
+    save('fold2', next)
+  }
+  function go(key?: string) {
+    if (!key) return
+    show('chat')
+    select(key)
+    save('active', key)
+    modal(undefined)
+    pop(undefined)
+    edit(undefined)
+    if (innerWidth < 760) toggle(false)
+  }
+  async function add(root?: string) {
+    try {
+      const dir = root || (await call('folder'))
+      if (!dir) return
+      setProjects((list) => (list.includes(dir) ? list : [dir, ...list]))
+      const c = await call('create', dir)
+      update(c)
+      folds({ ...fold, [dir]: false })
+      go(c.id)
+    } catch (e) {
+      report(e)
+    }
+  }
+  function fork(c: Chat) {
+    call('fork', c.id)
+      .then((copy) => window.dispatchEvent(new CustomEvent('openChat', { detail: copy })))
+      .catch(report)
+  }
+  function page(name: string) {
+    navigate(name)
+    if (name === 'skills' && chat && !chat.commands && settings?.cli && chat.provider === 'local')
+      call('catalog', chat.id)
+        .then((d) => setSkills(d.commands))
+        .catch(report)
+  }
+  function leave() {
+    navigate('')
+  }
+  function insert(value: string) {
+    if (!chat) return
+    leave()
+    if (innerWidth < 760) toggle(false)
+    window.dispatchEvent(new CustomEvent('shortcut', { detail: value }))
+  }
+  function search() {
+    filter('')
+    point(0)
+    modal('search')
+    pop(undefined)
+  }
+  function openMenu(e: React.MouseEvent<HTMLElement>, key: string) {
+    e.preventDefault()
+    const r = e.currentTarget.getBoundingClientRect()
+    pop({
+      id: key,
+      x: Math.max(4, Math.min(innerWidth - 205, e.type === 'contextmenu' ? e.clientX : r.left)),
+      y: Math.max(4, Math.min(innerHeight - 295, e.type === 'contextmenu' ? e.clientY : r.bottom)),
+    })
+  }
+  async function removeChat(c: Chat) {
+    try {
+      const warning = await call('remove', c.id)
+      setChats((list) => list.filter((x) => x.id !== c.id))
+      for (const key of ['draft:', 'pane2:', 'scroll:']) localStorage.removeItem(key + c.id)
+      if (warning) report(warning)
+      if (c.id === chat?.id) go(live.find((x) => x.id !== c.id)?.id)
+    } catch (e) {
+      report(e)
+    }
+  }
+  type Action = [typeof Pin, string, string, () => void, boolean?]
+  const actions: Action[] = target
+    ? [
+        [
+          Pin,
+          target.pinned ? t('取消置顶') : t('置顶'),
+          'P',
+          () => patch(target.id, { pinned: !target.pinned }),
+        ],
+        [
+          Mail,
+          unread(target) ? t('标记为已读') : t('标记为未读'),
+          'U',
+          () => patch(target.id, unread(target) ? { read: true } : { unread: true }),
+          running(target),
+        ],
+        [
+          Pencil,
+          t('重命名'),
+          'R',
+          () => {
+            edit(target.id)
+            toggle(true)
+            folds({})
+          },
+        ],
+        [GitFork, t('分叉'), 'F', () => fork(target), running(target) || !target.events.length],
+        [Trash2, t('删除'), 'Backspace', () => modal(target)],
+      ]
+    : []
+  function run(action: () => void) {
+    pop(undefined)
+    action()
+  }
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      // The search dialog's keys stay here; any other dialog keeps its own.
+      if (sheetView || (dialog && dialog !== 'search') || (dialog !== 'search' && modalOpen())) return
+      if (e.isComposing) return
+      if (e.key === 'Escape' && (menu || dialog || rename)) {
+        pop(undefined)
+        modal(undefined)
+        edit(undefined)
+        return
+      }
+      if (menu) {
+        const a = actions.find((x) => x[2].toLowerCase() === e.key.toLowerCase() && !x[4])
+        if (a) {
+          e.preventDefault()
+          run(a[3])
+        }
+        return
+      }
+      if (!e.ctrlKey && !e.metaKey) return
+      const cmd = { k: () => search(), n: () => add(chat?.root), b: () => toggle(!side) }[
+        e.key.toLowerCase()
+      ]
+      if (cmd && !dialog && !rename) {
+        e.preventDefault()
+        cmd()
+      }
+    }
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  })
+  // Conversations in the sidebar: each group is a submenu that folds, each conversation an item.
+  type Entry = NonNullable<MenuProps['items']>[number]
+  function thread(c: Chat, pinned: boolean): Entry {
+    return {
+      key: c.id,
+      className: 'thread',
+      icon: pinned ? <CodeXml /> : undefined,
+      label:
+        rename === c.id ? (
+          <Input
+            size="small"
+            autoFocus
+            defaultValue={titleOf(c)}
+            aria-label={t('会话名称')}
+            maxLength={100}
+            onClick={(e) => e.stopPropagation()}
+            onFocus={(e) => e.target.select()}
+            onBlur={() => edit(undefined)}
+            onKeyDown={(e) => {
+              e.stopPropagation()
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                if (e.currentTarget.value.trim()) patch(c.id, { title: e.currentTarget.value.trim() })
+                edit(undefined)
+              }
+              if (e.key === 'Escape') edit(undefined)
+            }}
+          />
+        ) : (
+          <span
+            className="threadRow"
+            title={titleOf(c) + ' · ' + (c.unread ? t('未读') : states[c.status] || '')}
+            onContextMenu={(e) => openMenu(e, c.id)}
+          >
+            {unread(c) && <Badge status="processing" />}
+            <span className="threadTitle">{titleOf(c)}</span>
+            <Button
+              type="text"
+              size="small"
+              className="threadMore"
+              title={t('管理 {title}', { title: titleOf(c) })}
+              icon={<Ellipsis />}
+              onClick={(e) => {
+                e.stopPropagation()
+                openMenu(e, c.id)
+              }}
+            />
+          </span>
+        ),
+    }
+  }
+  function group(key: string, label: string, rows: Chat[], pinned = false): Entry {
+    return {
+      key: 'group:' + key,
+      label: (
+        <span className="groupRow" title={pinned ? undefined : key}>
+          <span className="threadTitle">{label}</span>
+          {!pinned && (
+            <Button
+              type="text"
+              size="small"
+              title={t('在 {name} 中新建', { name: label })}
+              icon={<Plus />}
+              onClick={(e) => {
+                e.stopPropagation()
+                add(key)
+              }}
+            />
+          )}
+        </span>
+      ),
+      children: rows.map((c) => thread(c, pinned)),
+    }
+  }
+  function openThread(key: string) {
+    const c = chats.find((x) => x.id === key)
+    if (!c) return
+    if (c.unread) patch(c.id, { read: true })
+    go(c.id)
+  }
+  const pinned = live.filter((c) => c.pinned)
+  const roots = [...new Set([...projects, ...live.map((c) => c.root)])]
+  const groups: Entry[] = [
+    ...(pinned.length ? [group('pinned', t('已置顶'), pinned, true)] : []),
+    ...roots.map((root) =>
+      group(
+        root,
+        basename(root),
+        live.filter((c) => !c.pinned && c.root === root),
+      ),
+    ),
+  ]
+  const sharedProps = {
+    bots,
+    settings: settings!,
+    side,
+    showSide: () => toggle(true),
+    page,
+    menu: openMenu,
+    add,
+    activate: (c: Chat) => {
+      update(c)
+      go(c.id)
+    },
+    prefs: () => show('settings'),
+  }
+  const skillList = (chat?.commands ?? skills ?? []).filter((c) => !c.builtin)
+  return (
+    <Layout className="app">
+      <Modal
+        open={!!sheetView}
+        title={sheets[sheetView]}
+        footer={null}
+        width={400}
+        rootClassName="sheet"
+        closable={{ closeIcon: <X />, 'aria-label': t('关闭窗口') }}
+        onCancel={leave}
+        destroyOnHidden
+      >
+        {sheetView === 'more' ? (
+          <>
+            <Button type="text" block icon={<Sparkles />} onClick={() => page('skills')}>
+              {t('技能')}
+            </Button>
+            <Button type="text" block icon={<Folder />} onClick={() => navigate('projects')}>
+              {t('项目')}
+            </Button>
+            <Button type="text" block icon={<Library />} onClick={() => navigate('library')}>
+              {t('您的资料库')}
+            </Button>
+            <Button type="text" block icon={<Puzzle />} onClick={() => navigate('plugins')}>
+              {t('插件')}
+            </Button>
+          </>
+        ) : sheetView === 'plugins' ? (
+          <p>{t('Kiln 暂不支持插件。')}</p>
+        ) : sheetView === 'library' ? (
+          <p>{t('Kiln 暂不支持资料库。')}</p>
+        ) : sheetView === 'skills' ? (
+          <>
+            {skillList.length ? (
+              skillList.map((c) => (
+                <Button
+                  type="text"
+                  block
+                  key={c.name}
+                  icon={<Sparkles />}
+                  disabled={!chat}
+                  title={c.description}
+                  onClick={() => insert('/' + c.name)}
+                >
+                  /{c.name}
+                </Button>
+              ))
+            ) : (
+              <p>{t('当前项目还没有技能。技能放在项目或用户目录的 .claude/skills 中。')}</p>
+            )}
+          </>
+        ) : sheetView === 'projects' ? (
+          <>
+            <Button
+              type="text"
+              block
+              icon={<FolderOpen />}
+              onClick={() => {
+                leave()
+                void add()
+              }}
+            >
+              {t('打开项目文件夹')}
+            </Button>
+            {roots.map((root) => (
+              <div key={root}>
+                <Button
+                  type="text"
+                  block
+                  title={root}
+                  icon={<Plus />}
+                  onClick={() => {
+                    leave()
+                    void add(root)
+                  }}
+                >
+                  {t('在 {name} 中新建', { name: basename(root) })}
+                </Button>
+                {live
+                  .filter((c) => c.root === root)
+                  .map((c) => (
+                    <Button
+                      type="text"
+                      block
+                      key={c.id}
+                      onClick={() => {
+                        leave()
+                        go(c.id)
+                      }}
+                    >
+                      {titleOf(c)}
+                    </Button>
+                  ))}
+              </div>
+            ))}
+          </>
+        ) : null}
+      </Modal>
+      {side && (
+        <Layout.Sider width={252} theme="light" className="side">
+          <Flex className="bar" align="center" gap={2}>
+            <Button
+              className="prefs"
+              title={t('设置')}
+              icon={<Gear />}
+              type={area === 'settings' ? 'default' : 'text'}
+              onClick={() => show('settings')}
+            />
+            <Button
+              type="text"
+              title={t('收起侧栏')}
+              aria-label={t('隐藏侧边栏')}
+              icon={<PanelLeft />}
+              onClick={() => toggle(false)}
+            />
+          </Flex>
+          <AntMenu
+            className="nav"
+            mode="inline"
+            selectedKeys={area === 'bots' ? ['bots'] : []}
+            items={[
+              { key: 'new', icon: <SquarePen />, label: t('新建会话'), extra: shortcut('N') },
+              { key: 'project', icon: <FolderPlus />, label: t('新建项目') },
+              { key: 'search', icon: <Search />, label: t('搜索'), extra: shortcut('K') },
+              { key: 'bots', icon: <Bot />, label: 'Bot' },
+              { key: 'more', icon: <Ellipsis />, label: t('更多') },
+            ]}
+            onClick={({ key }) =>
+              (
+                ({
+                  new: () => add(chat?.root),
+                  project: () => add(),
+                  search: () => search(),
+                  bots: () => show('bots'),
+                  more: () => page('more'),
+                }) as Record<string, () => void>
+              )[key]?.()
+            }
+          />
+          <div className="threads">
+            {groups.length ? (
+              <AntMenu
+                mode="inline"
+                inlineIndent={12}
+                selectedKeys={area === 'chat' && chat ? [chat.id] : []}
+                openKeys={groups.map((g) => String(g!.key)).filter((k) => !fold[k.slice(6)])}
+                onOpenChange={(keys) =>
+                  folds(
+                    Object.fromEntries(
+                      groups.map((g) => [String(g!.key).slice(6), !keys.includes(String(g!.key))]),
+                    ),
+                  )
+                }
+                items={groups}
+                onClick={({ key }) => openThread(key)}
+              />
+            ) : null}
+          </div>
+        </Layout.Sider>
+      )}
+      {side && <div className="shade" onClick={() => toggle(false)} />}
+      {!settings ? (
+        <div className="center">
+          <Spin className="loading" description={t('正在载入…')} />
+        </div>
+      ) : area === 'settings' ? (
+        <SettingsPage settings={settings} update={configure} side={side} showSide={() => toggle(true)} />
+      ) : area === 'bots' ? (
+        <BotArea
+          bots={bots}
+          chat={chat}
+          settings={settings}
+          side={side}
+          showSide={() => toggle(true)}
+          editing={botEditor}
+          edit={editBot}
+          saved={(list) => {
+            setBots(list)
+            editBot(undefined)
+          }}
+        />
+      ) : chat ? (
+        <Conversation key={chat.id} chat={chat} shared={sharedProps} />
+      ) : (
+        <div className="center">
+          <Flex component="header" className="head" align="center" gap={4}>
+            {!side && (
+              <Button
+                type="text"
+                title={t('显示侧栏')}
+                icon={<PanelLeft />}
+                onClick={() => toggle(true)}
+              />
+            )}
+            <Typography.Text strong className="title">
+              {t('新会话')}
+            </Typography.Text>
+          </Flex>
+          <Result
+            className="welcome"
+            icon={<FolderOpen size={48} />}
+            title={t('从一个项目开始')}
+            subTitle={
+              <>
+                {t('打开本地文件夹，与 Claude 一起阅读、修改和审查代码。')}
+                <br />
+                {settings.cli ? t('已检测到本机 Claude Code') : t('请先安装 Claude Code')}
+              </>
+            }
+            extra={[
+              <Button key="open" type="primary" icon={<FolderOpen />} onClick={() => add()}>
+                {t('打开项目')}
+              </Button>,
+            ]}
+          />
+        </div>
+      )}
+      {menu && target && (
+        <Dropdown
+          key={menu.id + menu.x + ',' + menu.y}
+          open
+          rootClassName="rowMenu"
+          onOpenChange={(open) => !open && pop(undefined)}
+          menu={{
+            items: actions.map(([Icon, label, k, , disabled]) => ({
+              key: k,
+              label,
+              icon: <Icon />,
+              extra: k,
+              disabled,
+              danger: k === 'Backspace',
+            })),
+            onClick: ({ key }) => run(actions.find((a) => a[2] === key)![3]),
+          }}
+        >
+          <span className="menuAnchor" style={{ left: menu.x, top: menu.y }} />
+        </Dropdown>
+      )}
+      <Modal
+        open={dialog === 'search'}
+        title={null}
+        footer={null}
+        closable={false}
+        width={580}
+        rootClassName="searchModal"
+        onCancel={() => modal(undefined)}
+        afterOpenChange={(open) => open && finder.current?.focus()}
+        destroyOnHidden
+      >
+        <Input
+          ref={finder}
+          autoFocus
+          variant="borderless"
+          prefix={<Search />}
+          placeholder={t('搜索会话')}
+          value={query}
+          onChange={(e) => {
+            filter(e.target.value)
+            point(0)
+          }}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return
+            if (e.key === 'Enter' && hits[cursor]) {
+              go(hits[cursor].id)
+            }
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+              e.preventDefault()
+              const n = Math.max(0, Math.min(hits.length - 1, cursor + (e.key === 'ArrowUp' ? -1 : 1)))
+              point(n)
+              document.querySelectorAll('.hit')[n]?.scrollIntoView({ block: 'nearest' })
+            }
+          }}
+        />
+        <div className="results">
+          {hits.map((c, i) => (
+            <button
+              key={c.id}
+              className={'hit ' + (i === cursor ? 'chosen' : '')}
+              onMouseMove={() => point(i)}
+              onClick={() => {
+                go(c.id)
+              }}
+            >
+              <CodeXml />
+              <span>
+                <Match value={titleOf(c)} term={term} />
+                <small>
+                  {basename(c.root)}{' '}
+                  {term && (
+                    <Match
+                      value={(said(c).find((v) => v.toLowerCase().includes(term)) || '').slice(0, 160)}
+                      term={term}
+                    />
+                  )}
+                </small>
+              </span>
+              {i === cursor && <CornerDownLeft />}
+            </button>
+          ))}
+          {!hits.length && <small>{t('没有匹配的会话')}</small>}
+        </div>
+      </Modal>
+      <Modal
+        open={!!dialog && dialog !== 'search'}
+        title={t('删除会话？')}
+        width={440}
+        rootClassName="deleteSession"
+        okText={t('删除')}
+        cancelText={t('取消')}
+        okButtonProps={{ danger: true }}
+        onCancel={() => modal(undefined)}
+        onOk={() => {
+          const c = dialog as Chat
+          modal(undefined)
+          void removeChat(c)
+        }}
+      >
+        {dialog && dialog !== 'search' && (
+          <>
+            {t('将永久删除“{title}”的消息记录和本机保存的 Claude Code 会话历史，项目文件不受影响。', {
+              title: titleOf(dialog),
+            })}
+            {running(dialog) && t('正在执行的任务会先停止。')}
+            {t('此操作无法撤销。')}
+          </>
+        )}
+      </Modal>
+    </Layout>
+  )
+}
+createRoot(document.getElementById('root')!).render(
+  <Theme>
+    <App />
+  </Theme>,
+)

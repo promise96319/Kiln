@@ -1,0 +1,69 @@
+# Architecture
+
+Kiln is an Electron app with two halves that talk only through a small IPC bridge. The interface does
+not start a web server, and the renderer has no Node.js access.
+
+```
+src/
+├── main/        Electron main process: windows, IPC, Claude runs, storage, files and Git
+├── renderer/    The interface: React, Ant Design and Monaco, bundled by Vite
+└── shared/      Code both halves import: interface language and Bot mention parsing
+scripts/         Packaging for macOS and Windows
+assets/icon/     The app icon (SVG source and the generated .icns)
+tests/           Node test runner suites and the end-to-end UI test
+docs/            Documentation and README images
+```
+
+## Main process (`src/main`)
+
+| File | Responsibility |
+| --- | --- |
+| `main.mjs` | App start-up, the window, the IPC actions the interface calls, notifications and settings. |
+| `preload.cjs` | Exposes the `window.desktop` bridge: `call(action, …args)` plus event subscriptions. |
+| `agent.mjs` | Runs Claude through the Claude Agent SDK and turns SDK events into conversation items. It also handles permission requests, questions, queued messages and Bot turns. |
+| `store.mjs` | Persists sessions, projects, Bots and preferences in SQLite (`node:sqlite`). |
+| `files.mjs` | Project tree, file reading, name and content search, Git branch and changes. Every path is kept inside the open project. |
+| `undo.mjs` | File snapshots used by rewind. |
+| `bot-resources.mjs` | Finds skills and MCP servers for Bots and prepares what a Bot turn loads. |
+
+Every session runs the local Claude Code CLI through the SDK. The SDK picks up the user's login,
+settings, permission rules and hooks exactly as the terminal does.
+
+## Renderer (`src/renderer`)
+
+| File | Responsibility |
+| --- | --- |
+| `main.tsx` | The app shell: sidebar, header, conversation column, the Bot area and Settings. |
+| `Composer.tsx` | The input with its menus: model, effort, permission mode, slash commands, `@` mentions and attachments. |
+| `Cards.tsx` | Conversation items: Markdown replies, tool calls, question and permission cards, and the changed-files summary. |
+| `Files.tsx` | The file panel and the Monaco viewer and diff editor. |
+| `Bots.tsx` | The Bot list and editor. |
+| `SessionPanel.tsx` | Per-session instructions and always-loaded skills. |
+| `Dialogs.tsx` | The Settings page and the rewind dialog. |
+| `Usage.tsx` | Plan usage next to the model picker. |
+| `themes.ts`, `tokens.ts`, `theme.tsx` | The light and dark palettes, given to Ant Design as its theme and to CSS as `--e-…` variables. |
+| `layout.css`, `antd.css` | Layout and the few styles Ant Design tokens cannot express. |
+| `types.ts` | Shared types and the typed `call()` wrapper around the bridge. |
+
+## Interface language
+
+Interface text is written in Chinese in the source and wrapped in `t()`. `src/shared/i18n.mjs`
+looks up the English for the chosen language in `src/shared/locales/`. `npm run i18n:check` makes sure
+every `t()` has an English entry with matching placeholders, and that no Chinese text is left outside
+`t()`, except where a comment marks it as meant for Claude. Replies from Claude are not translated.
+
+## Tests
+
+- `tests/agent.test.mjs` and `tests/i18n.test.mjs` run with `node --test`. They cover the store,
+  files and Git, Bot routing, rewind and SDK resumption against temporary projects and a loopback
+  mock API. Cases that need a local Claude Code are skipped when it is missing.
+- `tests/frame.mjs` (`npm run test:ui`) launches the app with Playwright and a temporary profile, sets
+  `KILN_TEST_GATEWAY` so sessions talk to `tests/gateway.mjs` instead of the real API, and walks the
+  main flows. Screenshots land in `test-results/`.
+
+## Packaging
+
+`scripts/package.mjs` copies the Electron runtime, renames it to Kiln, places `src/main`,
+`src/shared`, the built `dist/` and the production dependencies in the app, swaps in the icon and
+signs the macOS bundle ad hoc. The new bundle is built next to the old one and swapped in, so a
+running copy keeps working until it restarts.

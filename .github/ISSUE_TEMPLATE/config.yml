@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security issue
+    url: https://github.com/promise96319/Kiln/security/advisories/new
+    about: Please report vulnerabilities privately.
