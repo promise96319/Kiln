@@ -33,26 +33,6 @@ ul.ant-dropdown-menu {
   background: var(--ant-control-item-bg-hover) !important;
 }
 
-/* Sheets (更多, 技能, 项目, 添加指令, 菜单): a list of rows. */
-.sheet .ant-modal-body {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.sheet .ant-modal-body .ant-btn-text {
-  justify-content: flex-start;
-}
-.sheet .ant-modal-body p {
-  margin: 0;
-  color: var(--ant-color-text-secondary);
-}
-.sheet .ant-modal-body textarea {
-  margin-bottom: 10px;
-}
-.sheet .ant-modal-body .ant-btn-primary {
-  align-self: flex-end;
-}
-
 /* The row menu opens where the pointer or the … button is; the anchor is an invisible point there. */
 .menuAnchor {
   position: fixed;
@@ -271,4 +251,13 @@ ul.ant-dropdown-menu {
 .rewindModal .ant-modal-footer {
   display: flex;
   gap: 8px;
+}
+
+/* The name of a message's action. */
+.actHint .ant-tooltip-container {
+  min-height: 0;
+  padding: 4px 8px;
+  color: var(--ant-color-text);
+  font-size: 12px;
+  line-height: 18px;
 }

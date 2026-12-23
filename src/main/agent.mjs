@@ -1,6 +1,6 @@
 import { query, getSessionMessages } from '@anthropic-ai/claude-agent-sdk'
 import { randomUUID } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { readdir, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import path from 'node:path'
@@ -73,7 +73,7 @@ export function backfill(chat, messages) {
 export async function toolInputs(chat, ids) {
   const found = new Map()
   if (!chat.session) return found
-  const messages = await getSessionMessages(chat.session, { dir: chat.root }).catch(() => [])
+  const messages = await getSessionMessages(chat.session).catch(() => [])
   for (const m of messages)
     if (m.type === 'assistant' && Array.isArray(m.message?.content))
       for (const b of m.message.content)
@@ -83,7 +83,7 @@ export async function toolInputs(chat, ids) {
 export async function recover(chat) {
   if (chat.provider !== 'local' || !chat.session || chat.branch) return false
   if (!chat.events.some((e) => e.kind === 'user' && !e.checkpoint)) return false
-  return backfill(chat, await getSessionMessages(chat.session, { dir: chat.root }))
+  return backfill(chat, await getSessionMessages(chat.session))
 }
 
 export function endpoint(value) {
@@ -271,9 +271,45 @@ export function checkpoint(chat, uuid) {
 // The mark of a prompt that was stopped before Claude saw it. Nothing ran for it, so it has no files
 // to restore and no place in the SDK transcript.
 export const unsent = (uuid) => typeof uuid === 'string' && uuid.startsWith('unsent:')
+// After a move, Claude Code still tracks the files it changed in the old folder, by paths that now name
+// files in the new one. Those it has not edited since the move are not its own, so they are left out.
+function strays(chat, files) {
+  if (!chat.events.some((e) => e.away)) return []
+  const real = (file) => {
+    const full = path.resolve(chat.root, file)
+    try {
+      return path.join(realpathSync(path.dirname(full)), path.basename(full))
+    } catch {
+      return full
+    }
+  }
+  const own = new Set(
+    chat.events
+      .filter(
+        (e) => e.kind === 'tool' && !e.away && e.file && ['Write', 'Edit', 'MultiEdit'].includes(e.name),
+      )
+      .map((e) => real(e.file)),
+  )
+  return files.filter((file) => !own.has(real(file)))
+}
+// Keeps files as they are while something else runs.
+async function sparing(files, run) {
+  const held = files.map((file) =>
+    existsSync(file) ? { file, data: readFileSync(file), mode: statSync(file).mode } : { file },
+  )
+  try {
+    return await run()
+  } finally {
+    for (const { file, data, mode } of held)
+      if (data) writeFileSync(file, data, { mode })
+      else rmSync(file, { force: true })
+  }
+}
 export function rewindFiles(chat, config, uuid, expected) {
-  checkpoint(chat, uuid)
-  if (unsent(uuid)) return Promise.resolve({ canRewind: false, filesChanged: [], untracked: true })
+  const { turn } = checkpoint(chat, uuid)
+  // A turn from before a move worked in another folder; see rebase in store.mjs.
+  if (unsent(uuid) || turn.away)
+    return Promise.resolve({ canRewind: false, filesChanged: [], untracked: true })
   return control(
     chat,
     config,
@@ -284,10 +320,15 @@ export function rewindFiles(chat, config, uuid, expected) {
       if (!preview.canRewind && !expected && /no file checkpoint/i.test(preview.error ?? ''))
         return { canRewind: false, filesChanged: [], untracked: true }
       if (!preview.canRewind) throw Error(preview.error || t('SDK 无法恢复此文件检查点'))
+      const spared = strays(chat, preview.filesChanged ?? []).map((f) => path.resolve(chat.root, f))
+      if (spared.length)
+        preview.filesChanged = preview.filesChanged.filter(
+          (f) => !spared.includes(path.resolve(chat.root, f)),
+        )
       if (!expected) return preview
       if (!preview.filesChanged?.length || JSON.stringify(preview) !== JSON.stringify(expected))
         throw Error(t('变更范围已更新，请重新预览'))
-      const result = await probe.rewindFiles(uuid, { dryRun: false })
+      const result = await sparing(spared, () => probe.rewindFiles(uuid, { dryRun: false }))
       if (!result.canRewind) throw Error(result.error || t('文件恢复失败'))
       if (result.skippedLinks)
         throw Error(
@@ -606,8 +647,8 @@ export class Runner {
         prompt,
         config,
         prompt.startsWith('/')
-          ? { background: reports, images: job.images, resident: job.resident }
-          : { task: withReports(prompt, reports), images: job.images, resident: job.resident },
+          ? { background: reports, images: job.images }
+          : { task: withReports(prompt, reports), images: job.images },
       )
     }
     const parallel = job.parallel && selected.length > 1
@@ -755,7 +796,7 @@ export class Runner {
     chat,
     prompt,
     config,
-    { bot, task = prompt, separate = false, background = '', images = [], resident = '' } = {},
+    { bot, task = prompt, separate = false, background = '', images = [] } = {},
   ) {
     if (this.active.has(chat.id)) throw Error(t('对话正在运行'))
     const controller = new AbortController()
@@ -875,12 +916,7 @@ export class Runner {
           // Re-render on resume so a mention changes the role for just this turn.
           snapshot: false,
           // i18n: zh, for Claude
-          append: withReports(
-            [chat.instructions, resident, '需要用户选择方案时请使用 AskUserQuestion 工具。']
-              .filter(Boolean)
-              .join('\n\n'),
-            background,
-          ),
+          append: withReports('需要用户选择方案时请使用 AskUserQuestion 工具。', background),
         },
         canUseTool: async (name, input, opts) => {
           const { stop, ...answer } = await this.ask(

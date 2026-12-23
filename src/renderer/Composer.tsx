@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, type RefObject, type KeyboardEvent } from 'react'
-import { Button, Dropdown, Flex, Input, Segmented, Switch, Tag, Typography, type MenuProps } from 'antd'
+import { Button, Dropdown, Flex, Input, Segmented, Tag, Typography, type MenuProps } from 'antd'
 import {
   Plus,
   ArrowUp,
@@ -10,12 +10,10 @@ import {
   ShieldCheck,
   SquareSlash,
   Paperclip,
-  CircleDot,
   Square,
   Pencil,
   Bot as BotIcon,
   FileText,
-  Puzzle,
   RotateCcw,
   TriangleAlert,
   GitBranch,
@@ -23,7 +21,7 @@ import {
 } from 'lucide-react'
 import { routeBot, fileReference } from '../shared/bots.mjs'
 import { intake, limits, Pictures } from './Attach'
-import { Usage, usePlanUsage, resetsAt, windowName } from './Usage'
+import { resetsAt, windowName, type Window } from './Usage'
 import { t } from './i18n'
 import {
   basename,
@@ -39,6 +37,7 @@ import {
   type Command,
   type Picture,
 } from './types'
+import { place, placeItems, placeName, placeOf } from './Places'
 
 // Layout and interaction follow Claude desktop's composer; the parts are Ant Design's. The menus are
 // driven from the text box (typing / or @, arrow and digit keys), so the box keeps the focus and
@@ -82,13 +81,8 @@ type Row = {
   // A badge that warns, such as the extra usage of the highest effort.
   warn?: boolean
   detail?: string
-  // A line above the row that starts a new part of the menu, with an optional small caption.
+  // A line above the row that starts a new part of the menu.
   cut?: boolean
-  caption?: string
-  // A switch on the right instead of a value, for an option that is on or off.
-  toggle?: boolean
-  // A pill on the right that points to a paid extra.
-  offer?: string
   desc?: string
   checked?: boolean
   child?: Screen
@@ -112,6 +106,9 @@ export function pretty(id?: string) {
 const mention = /(?:^|[\s，。；：？！、])@([^\s@]*)$/u
 type Props = {
   chat: Chat
+  projects: string[]
+  // Moves the conversation to a project, out of any for '', or to a folder still to be picked.
+  relocate: (root?: string) => void
   bots: BotProfile[]
   settings: Settings
   draft: string
@@ -119,13 +116,16 @@ type Props = {
   input: RefObject<HTMLTextAreaElement | null>
   patch: (v: object) => void
   add: () => void
-  page: (name: string) => void
   prefs: () => void
+  // Over 95% of the 5-hour or weekly limit the composer takes no more messages until it resets.
+  blocked?: Window
   files: (diff?: boolean) => void
   rewind: (turn: Item) => void
 }
 export function Composer({
   chat,
+  projects,
+  relocate,
   bots,
   settings,
   draft,
@@ -133,8 +133,8 @@ export function Composer({
   input,
   patch,
   add,
-  page,
   prefs,
+  blocked,
   files,
   rewind,
 }: Props) {
@@ -144,6 +144,8 @@ export function Composer({
     [child, expand] = useState<Screen | ''>(''),
     [index, point] = useState(0)
   const [hint, note] = useState('')
+  // A conversation outside any project gets its folder with its first message.
+  const unplaced = !!chat.loose && !chat.events.length
   const root = useRef<HTMLDivElement>(null),
     file = useRef<HTMLInputElement>(null),
     folder = useRef<HTMLInputElement>(null)
@@ -160,6 +162,8 @@ export function Composer({
     models: Model[]
     commands: Command[]
   }>()
+  // Commands include the project's own skills, so another folder has others.
+  useEffect(() => setCatalog(undefined), [chat.root])
   const [remoteModels, setRemoteModels] = useState<Model[]>()
   const [loading, load] = useState(false)
   const job = routeBot(draft, bots)
@@ -207,16 +211,13 @@ export function Composer({
     )
   const prompts = chat.events.filter((e) => e.kind === 'user' && !e.steer)
   const escaped = useRef(0)
-  const usage = usePlanUsage(chat)
-  // Over 95% of the 5-hour or weekly limit the composer takes no more messages until it resets.
-  const blocked = usage.blocked
   const [gitBranch, setBranch] = useState<string | null>(null)
+  // Read on opening, also while a turn runs, and again when one starts or ends.
   useEffect(() => {
     let live = true
-    if (!busy)
-      call('branch', chat.id)
-        .then((b: string | null) => live && setBranch(b))
-        .catch(() => live && setBranch(null))
+    call('branch', chat.id)
+      .then((b: string | null) => live && setBranch(b))
+      .catch(() => live && setBranch(null))
     return () => {
       live = false
     }
@@ -570,9 +571,7 @@ export function Composer({
         Icon: Folder,
         action: () => folder.current?.click(),
       },
-      { label: t('导入 GitHub 议题'), Icon: CircleDot, disabled: true },
       { label: t('斜杠命令'), Icon: SquareSlash, action: slash },
-      { label: t('插件'), Icon: Puzzle, action: () => page('plugins') },
       branch('mode', modeName, ShieldCheck),
     ],
     model: [
@@ -584,15 +583,6 @@ export function Composer({
       })),
       { ...branch('effort', efforts[chat.effort || '']), cut: true },
       { ...branch('more'), cut: true },
-      {
-        label: t('启用快速模式'),
-        detail: t('需要用量额度'),
-        offer: t('购买额度'),
-        desc: t('Kiln 暂不支持快速模式'),
-        disabled: true,
-        cut: true,
-        caption: t('快速模式'),
-      },
     ],
     more: extra.map((m) => ({
       ...select(m.displayName, () => chooseModel(isDefault(m) ? '' : m.value), m === picked),
@@ -611,14 +601,6 @@ export function Composer({
         warn: v === 'max',
         disabled: !supported.includes(v),
       })),
-      {
-        label: 'Ultracode',
-        detail: t('大型编程任务。Claude 规划并执行工作流。'),
-        desc: t('Kiln 暂不支持 Ultracode'),
-        disabled: true,
-        toggle: true,
-        cut: true,
-      },
     ],
     rewind: prompts
       .filter((e) => e.checkpoint)
@@ -710,8 +692,16 @@ export function Composer({
     else if ((mod && e.shiftKey && k.toLowerCase() === 'e') || (e.altKey && k.toLowerCase() === 'e'))
       toggle('effort')
     else if (e.altKey && k.toLowerCase() === 'p') toggle('model')
-    // Tab in an empty box takes the suggested next prompt shown as the placeholder.
-    else if (k === 'Tab' && !e.shiftKey && !mod && !busy && !menu && !draft && chat.suggestion)
+    // Tab or the right arrow in an empty box takes the suggested next prompt shown as the placeholder.
+    else if (
+      (k === 'Tab' || (k === 'ArrowRight' && !e.altKey && e.target === input.current)) &&
+      !e.shiftKey &&
+      !mod &&
+      !busy &&
+      !menu &&
+      !draft &&
+      chat.suggestion
+    )
       edit(chat.suggestion)
     else if (k === 'Tab' && e.shiftKey) {
       const ring = offered.map(([value]) => value).slice(0, 4)
@@ -789,26 +779,13 @@ export function Composer({
         popupClassName: 'options ' + r.child,
         children: items(r.child, true),
       }
-    const extra = r.toggle ? (
-      <Switch size="small" checked={!!r.checked} disabled={r.disabled} />
-    ) : r.checked ? (
-      <Check />
-    ) : r.offer ? (
-      <Tag bordered={false} className="offer">
-        {r.offer}
-      </Tag>
-    ) : (
-      r.value
-    )
-    return { ...base, extra }
+    return { ...base, extra: r.checked ? <Check /> : r.value }
   }
   function items(kind: Screen, nested = false): MenuItem[] {
-    // Rows that start a new part of the menu get a line above them and, if any, their caption.
+    // Rows that start a new part of the menu get a line above them.
     const rows = screens[kind].flatMap((r, i): MenuItem[] => {
       const row = entry(kind, r, i, nested)
       const line: MenuItem[] = r.cut && i > 0 ? [{ type: 'divider', key: kind + ':cut' + i }] : []
-      if (r.caption)
-        return [...line, { type: 'group', key: kind + ':group' + i, label: r.caption, children: [row] }]
       return [...line, row]
     })
     if (!rows.length)
@@ -846,6 +823,73 @@ export function Composer({
   }
   const branchKey = child ? menu + ':' + screens[menu as Screen].findIndex((r) => r.child === child) : ''
   const fresh = !chat.events.length
+  // The project and its branch, always below the box so they stay put once the conversation starts. A new
+  // conversation's menu lists the projects at once; later it is the folder menu of Claude desktop.
+  const where = (
+    <>
+      <Dropdown
+        trigger={['click']}
+        placement={fresh ? 'bottomLeft' : 'topLeft'}
+        rootClassName={'folderMenu' + (fresh ? ' placeMenu' : '')}
+        menu={{
+          items: [
+            ...(fresh
+              ? placeItems(projects, place(chat))
+              : [
+                  {
+                    key: 'change',
+                    label: t('更改项目'),
+                    disabled: busy,
+                    popupClassName: 'placeMenu',
+                    children: placeItems(projects, place(chat)),
+                  },
+                ]),
+            // Without a project there is no folder to act on until the first message.
+            ...(unplaced
+              ? []
+              : [
+                  { type: 'divider' as const },
+                  { key: 'reveal', label: mac ? t('在访达中显示') : t('在资源管理器中显示') },
+                  { key: 'copy', label: t('复制路径') },
+                  { key: 'terminal', label: t('在终端中打开') },
+                ]),
+            ...(fresh ? [] : [{ type: 'divider' as const }, { key: 'add', label: t('添加文件夹…') }]),
+          ],
+          onClick: ({ key }) => {
+            if (key === 'reveal') call('openWith', chat.id, 'explorer').catch(report)
+            else if (key === 'copy')
+              navigator.clipboard
+                .writeText(chat.root)
+                .then(() => note(t('已复制路径')))
+                .catch(report)
+            else if (key === 'add') folder.current?.click()
+            else if (key === 'terminal') call('terminal', chat.id).catch(report)
+            else {
+              const root = placeOf(key)
+              if (root !== null) relocate(root)
+            }
+          },
+        }}
+      >
+        <Button
+          size="small"
+          type="text"
+          className={'projectpick' + (unplaced ? ' unset' : '')}
+          title={unplaced ? undefined : chat.root}
+          icon={<Folder />}
+        >
+          <span className="name">{unplaced ? t('选择项目') : placeName(place(chat))}</span>
+          <ChevronDown />
+        </Button>
+      </Dropdown>
+      {gitBranch && (
+        <span className="gitbranch" title={t('分支：{branch}', { branch: gitBranch })}>
+          <GitBranch />
+          <span className="name">{gitBranch}</span>
+        </span>
+      )}
+    </>
+  )
   const right = ['model', 'mode', 'effort', 'more'].includes(menu)
   return (
     <Dropdown
@@ -1024,7 +1068,7 @@ export function Composer({
                       : menu === 'slash' && draft === '/'
                         ? t('输入以筛选')
                         : chat.suggestion
-                          ? t('{suggestion}（Tab 采纳）', { suggestion: chat.suggestion })
+                          ? t('{suggestion}（Tab 或 → 采纳）', { suggestion: chat.suggestion })
                           : t('输入 / 以使用命令')
               }
               onPaste={(e) => {
@@ -1061,45 +1105,7 @@ export function Composer({
           </Flex>
         </div>
         <Flex className="underbar" align="center" gap={2}>
-          {/* The folder menu follows Claude desktop. Add folder… puts a folder reference in the box. */}
-          <Dropdown
-            trigger={['click']}
-            placement={fresh ? 'bottomLeft' : 'topLeft'}
-            rootClassName="folderMenu"
-            menu={{
-              items: [
-                { key: 'reveal', label: mac ? t('在访达中显示') : t('在资源管理器中显示') },
-                { type: 'divider' },
-                { key: 'copy', label: t('复制路径') },
-                { key: 'change', label: t('更改文件夹…'), disabled: busy },
-                { key: 'add', label: t('添加文件夹…') },
-                { type: 'divider' },
-                { key: 'terminal', label: t('在终端中打开') },
-              ],
-              onClick: ({ key }) => {
-                if (key === 'reveal') call('openWith', chat.id, 'explorer').catch(report)
-                else if (key === 'copy')
-                  navigator.clipboard
-                    .writeText(chat.root)
-                    .then(() => note(t('已复制路径')))
-                    .catch(report)
-                else if (key === 'change') call('changeFolder', chat.id).catch(report)
-                else if (key === 'add') folder.current?.click()
-                else if (key === 'terminal') call('terminal', chat.id).catch(report)
-              },
-            }}
-          >
-            <Button size="small" type="text" className="projectpick" title={chat.root} icon={<Folder />}>
-              <span className="name">{basename(chat.root)}</span>
-              <ChevronDown />
-            </Button>
-          </Dropdown>
-          {gitBranch && (
-            <span className="gitbranch" title={t('分支：{branch}', { branch: gitBranch })}>
-              <GitBranch />
-              <span className="name">{gitBranch}</span>
-            </span>
-          )}
+          {where}
           <span className="grow" />
           <Button
             size="small"
@@ -1112,7 +1118,6 @@ export function Composer({
             <Typography.Text type="secondary">{efforts[chat.effort || ''] || ''}</Typography.Text>
             <ChevronDown />
           </Button>
-          <Usage usage={usage} />
           {mode !== 'auto' && (
             <Tag className="tag" color={mode === 'plan' ? 'blue' : 'orange'}>
               <span role="button" tabIndex={0} onClick={() => toggle('mode')}>

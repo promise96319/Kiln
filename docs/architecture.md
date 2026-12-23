@@ -8,7 +8,7 @@ src/
 ├── main/        Electron main process: windows, IPC, Claude runs, storage, files and Git
 ├── renderer/    The interface: React, Ant Design and Monaco, bundled by Vite
 └── shared/      Code both halves import: interface language and Bot mention parsing
-scripts/         Packaging for macOS and Windows
+scripts/         Packaging for macOS and Windows, and the README's screenshots
 assets/icon/     The app icon (SVG source and the generated .icns)
 tests/           Node test runner suites and the end-to-end UI test
 docs/            Documentation and README images
@@ -16,34 +16,35 @@ docs/            Documentation and README images
 
 ## Main process (`src/main`)
 
-| File | Responsibility |
-| --- | --- |
-| `main.mjs` | App start-up, the window, the IPC actions the interface calls, notifications and settings. |
-| `preload.cjs` | Exposes the `window.desktop` bridge: `call(action, …args)` plus event subscriptions. |
-| `agent.mjs` | Runs Claude through the Claude Agent SDK and turns SDK events into conversation items. It also handles permission requests, questions, queued messages and Bot turns. |
-| `store.mjs` | Persists sessions, projects, Bots and preferences in SQLite (`node:sqlite`). |
-| `files.mjs` | Project tree, file reading, name and content search, Git branch and changes. Every path is kept inside the open project. |
-| `undo.mjs` | File snapshots used by rewind. |
-| `bot-resources.mjs` | Finds skills and MCP servers for Bots and prepares what a Bot turn loads. |
+| File                | Responsibility                                                                                                                                                        |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `main.mjs`          | App start-up, the window, the IPC actions the interface calls, notifications and settings.                                                                            |
+| `preload.cjs`       | Exposes the `window.desktop` bridge: `call(action, …args)` plus event subscriptions.                                                                                  |
+| `agent.mjs`         | Runs Claude through the Claude Agent SDK and turns SDK events into conversation items. It also handles permission requests, questions, queued messages and Bot turns. |
+| `store.mjs`         | Persists sessions, projects, Bots and preferences in SQLite (`node:sqlite`).                                                                                          |
+| `files.mjs`         | Project tree, file reading, name and content search, Git branch and changes. Every path is kept inside the open project.                                              |
+| `undo.mjs`          | File snapshots used by rewind.                                                                                                                                        |
+| `bot-resources.mjs` | Finds skills and MCP servers for Bots and prepares what a Bot turn loads.                                                                                             |
 
 Every session runs the local Claude Code CLI through the SDK. The SDK picks up the user's login,
 settings, permission rules and hooks exactly as the terminal does.
 
 ## Renderer (`src/renderer`)
 
-| File | Responsibility |
-| --- | --- |
-| `main.tsx` | The app shell: sidebar, header, conversation column, the Bot area and Settings. |
-| `Composer.tsx` | The input with its menus: model, effort, permission mode, slash commands, `@` mentions and attachments. |
-| `Cards.tsx` | Conversation items: Markdown replies, tool calls, question and permission cards, and the changed-files summary. |
-| `Files.tsx` | The file panel and the Monaco viewer and diff editor. |
-| `Bots.tsx` | The Bot list and editor. |
-| `SessionPanel.tsx` | Per-session instructions and always-loaded skills. |
-| `Dialogs.tsx` | The Settings page and the rewind dialog. |
-| `Usage.tsx` | Plan usage next to the model picker. |
-| `themes.ts`, `tokens.ts`, `theme.tsx` | The light and dark palettes, given to Ant Design as its theme and to CSS as `--e-…` variables. |
-| `layout.css`, `antd.css` | Layout and the few styles Ant Design tokens cannot express. |
-| `types.ts` | Shared types and the typed `call()` wrapper around the bridge. |
+| File                                  | Responsibility                                                                                                              |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `main.tsx`                            | The app shell: sidebar, header, conversation column, the Bot area and Settings.                                             |
+| `Composer.tsx`                        | The input with its menus: model, effort, permission mode, slash commands, `@` mentions and attachments.                     |
+| `Places.tsx`                          | Where a session belongs: its project or none, and the menu for moving it.                                                   |
+| `Cards.tsx`                           | Conversation items: Markdown replies, tool calls, question and permission cards, and the changed-files summary.             |
+| `Files.tsx`                           | The file panel and the Monaco viewer and diff editor.                                                                       |
+| `FileIcon.tsx`, `icons/`              | A file's icon by its name or extension; the set is third-party (`icons/LICENSE.md`), rebuilt with `scripts/file-icons.mjs`. |
+| `Bots.tsx`                            | The Bot list and editor.                                                                                                    |
+| `Dialogs.tsx`                         | The Settings page and the rewind dialog.                                                                                    |
+| `Usage.tsx`                           | Plan usage: the ring at the foot of the sidebar.                                                                            |
+| `themes.ts`, `tokens.ts`, `theme.tsx` | The light and dark palettes, given to Ant Design as its theme and to CSS as `--e-…` variables.                              |
+| `layout.css`, `antd.css`              | Layout and the few styles Ant Design tokens cannot express.                                                                 |
+| `types.ts`                            | Shared types and the typed `call()` wrapper around the bridge.                                                              |
 
 ## Interface language
 

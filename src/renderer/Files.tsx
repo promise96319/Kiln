@@ -11,9 +11,13 @@ import {
   ListTree,
   Search,
   AtSign,
+  FileDiff,
+  ChevronUp,
+  ChevronDown,
+  Rows2,
+  Columns2,
 } from 'lucide-react'
 import {
-  Breadcrumb,
   Button,
   Dropdown,
   Empty,
@@ -23,7 +27,6 @@ import {
   Segmented,
   Spin,
   Tabs,
-  Tag,
   Tooltip,
   Tree,
   Typography,
@@ -32,8 +35,9 @@ import {
 import Worker from 'monaco-editor/esm/vs/editor/editor.worker.js?worker'
 import { editor, paint } from './colorize'
 import { useLook } from './theme'
-import { Mark } from './Cards'
-import { call, basename, report, saved, save, type Entry, type Tab } from './types'
+import { Lines, Mark } from './Cards'
+import { FileIcon } from './FileIcon'
+import { call, basename, report, saved, save, tabId, type Entry, type Tab } from './types'
 import { t } from './i18n'
 const mac = navigator.platform.startsWith('Mac')
 
@@ -44,7 +48,7 @@ type Content = { image?: string; text?: string }
 // fragments: only the replaced passages and what replaced them, without the rest of the file;
 // missing: how many of the turn's calls on the file could not be shown.
 type Data = { previous?: Content; current?: Content; fragments?: boolean; missing?: number }
-type Open = (path: string, diff?: boolean, line?: number, replace?: boolean) => void
+type Open = (path: string, diff?: boolean, line?: number, passing?: boolean) => void
 type Hit = { line: number; text: string; at: number; length: number }
 type Found = {
   files: { path: string; name: string; hits: Hit[]; more: boolean }[]
@@ -83,59 +87,80 @@ const rightClick = (menu: (spot: Spot) => void) => ({
   },
 })
 
-// The project folders, read one folder at a time as they open. Open folders are remembered.
+// The project folders, read one folder at a time as they open. Open folders are remembered, and what
+// has been read is read again, in place, whenever fresh changes.
 function FolderTree({
   id,
+  fresh,
   current,
   open,
   menu,
 }: {
   id: string
+  fresh: string
   current?: string
   open: Open
   menu: (spot: Spot) => void
 }) {
-  const [nodes, set] = useState<Node[]>()
+  // What each folder read so far holds, by its path; '' is the project itself.
+  const [folders, set] = useState<Record<string, Entry[]>>({})
   const [error, fail] = useState('')
   const [expanded, expand] = useState<string[]>(() => saved('expanded:' + id, []))
-  const node = (e: Entry): Node => ({ key: e.path, title: e.name ?? basename(e.path), isLeaf: !e.dir })
-  const place = (list: Node[], key: string, children: Node[]): Node[] =>
-    list.map((n) =>
-      n.key === key
-        ? { ...n, children }
-        : n.children
-          ? { ...n, children: place(n.children, key, children) }
-          : n,
-    )
+  const load = (dir: string) =>
+    call('tree', id, dir).then((list: Entry[]) => set((all) => ({ ...all, [dir]: list })))
   useEffect(() => {
-    call('tree', id, '')
-      .then((list: Entry[]) => set(list.map(node)))
-      .catch((e) => fail(e.message))
-  }, [id])
-  if (error || !nodes?.length) return hint(error || (!nodes ? t('正在读取…') : t('空目录')))
+    load('').then(
+      () => fail(''),
+      (e) => fail(e.message),
+    )
+    for (const dir of Object.keys(folders))
+      // A folder that is gone is no longer listed by its parent either.
+      if (dir) load(dir).catch(() => set(({ [dir]: _, ...rest }) => rest))
+  }, [id, fresh])
+  const nodes = (dir: string): Node[] | undefined =>
+    folders[dir]?.map((e) => ({
+      key: e.path,
+      title: e.name ?? basename(e.path),
+      isLeaf: !e.dir,
+      children: e.dir ? nodes(e.path) : undefined,
+    }))
+  const top = nodes('')
+  if (error || !top?.length) return hint(error || (!top ? t('正在读取…') : t('空目录')))
   return (
     <Tree.DirectoryTree
-      treeData={nodes}
+      treeData={top}
+      switcherIcon={<ChevronDown />}
+      icon={({ eventKey, isLeaf }: { eventKey?: string; isLeaf?: boolean }) => (
+        <FileIcon path={eventKey ?? ''} dir={!isLeaf} />
+      )}
       expandedKeys={expanded}
       selectedKeys={current ? [current] : []}
-      loadData={async ({ key }) => {
-        const list: Entry[] = await call('tree', id, key).catch(() => [])
-        set((all) => place(all ?? [], String(key), list.map(node)))
-      }}
+      loadData={({ key }) =>
+        load(String(key)).catch(() => set((all) => ({ ...all, [String(key)]: [] })))
+      }
       onExpand={(keys) => {
         const next = keys.map(String)
         expand(next)
         save('expanded:' + id, next)
       }}
       onSelect={(_, { node }) => node.isLeaf && open(String(node.key), false, undefined, true)}
+      onDoubleClick={(_, node) => node.isLeaf && open(String(node.key))}
       {...rightClick(menu)}
     />
   )
 }
 
+// How a changed file differs from the last commit; an ordinary edit needs no word beside its counts.
+const kinds: Record<string, [string, 'success' | 'danger' | 'warning' | 'secondary']> = {
+  added: [t('新增##change'), 'success'],
+  deleted: [t('删除##change'), 'danger'],
+  renamed: [t('改名##change'), 'secondary'],
+  conflict: [t('冲突##change'), 'warning'],
+}
 // Files whose names match the filter, or the files Git sees as changed: one level, no folders.
 function FileList({
   id,
+  fresh,
   term,
   diff,
   current,
@@ -144,6 +169,8 @@ function FileList({
   first,
 }: {
   id: string
+  // Changes when files may have changed: the list is then read again without being cleared.
+  fresh: string
   term: string
   diff: boolean
   current?: string
@@ -154,17 +181,23 @@ function FileList({
 }) {
   const [items, set] = useState<Entry[]>()
   const [error, fail] = useState('')
+  const shown = useRef('')
   useEffect(() => {
     let live = true
-    set(undefined)
-    fail('')
-    first()
+    const wanted = JSON.stringify([id, term, diff])
+    if (shown.current !== wanted) {
+      shown.current = wanted
+      set(undefined)
+      fail('')
+      first()
+    }
     const timer = setTimeout(
       () =>
         call(diff ? 'changes' : 'search', id, term)
           .then((v: Entry[]) => {
             if (!live) return
             set(v)
+            fail('')
             if (term) first(v[0]?.path)
           })
           .catch((e) => {
@@ -176,37 +209,57 @@ function FileList({
       live = false
       clearTimeout(timer)
     }
-  }, [id, term, diff])
+  }, [id, term, diff, fresh])
+  // The open one stays in view, also when opening it left the list less room.
+  const list = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const frame = requestAnimationFrame(() =>
+      list.current?.querySelector('.ant-tree-treenode-selected')?.scrollIntoView({ block: 'nearest' }),
+    )
+    return () => cancelAnimationFrame(frame)
+  }, [current, items])
   if (error || !items?.length)
     return hint(error || (!items ? t('正在读取…') : diff ? t('工作区没有变更') : t('找不到匹配文件')))
   return (
-    <Tree
-      blockNode
-      treeData={items.map((f) => ({ key: f.path, isLeaf: true, title: f.path }))}
-      selectedKeys={current ? [current] : []}
-      titleRender={(n) => {
-        const f = items.find((e) => e.path === n.key)!
-        return (
-          <Flex gap={6} align="center" className="entry" title={f.path}>
-            {diff ? (
-              <Typography.Text ellipsis>{f.path}</Typography.Text>
-            ) : (
-              <>
-                <span className="name">
-                  <Marked text={basename(f.path)} term={term} />
-                </span>
-                <Typography.Text type="secondary" ellipsis>
-                  {folder(f.path)}
+    <div ref={list}>
+      <Tree
+        blockNode
+        className="flat"
+        treeData={items.map((f) => ({ key: f.path, isLeaf: true, title: f.path, entry: f }))}
+        selectedKeys={current ? [current] : []}
+        titleRender={(n) => {
+          // A row that left the list (a file committed or reverted) is still drawn while it folds
+          // away, so it carries its own entry instead of being looked up in the new list.
+          const f = n.entry
+          const [word, tone] = kinds[f.kind ?? ''] ?? []
+          return (
+            <Flex
+              gap={6}
+              align="center"
+              className="entry"
+              title={(f.from ? f.from + ' → ' : '') + f.path}
+            >
+              <FileIcon path={f.path} />
+              <span className="name">
+                <Marked text={basename(f.path)} term={term} />
+              </span>
+              <Typography.Text type="secondary" ellipsis className="folder">
+                {folder(f.path)}
+              </Typography.Text>
+              {word && (
+                <Typography.Text type={tone} className="kind">
+                  {word}
                 </Typography.Text>
-              </>
-            )}
-            {f.status && <Tag>{f.status}</Tag>}
-          </Flex>
-        )
-      }}
-      onSelect={(_, { node }) => open(String(node.key), diff, undefined, true)}
-      {...rightClick(menu)}
-    />
+              )}
+              <Lines {...f} />
+            </Flex>
+          )
+        }}
+        onSelect={(_, { node }) => open(String(node.key), diff, undefined, true)}
+        onDoubleClick={(_, node) => open(String(node.key), diff)}
+        {...rightClick(menu)}
+      />
+    </div>
   )
 }
 
@@ -244,9 +297,10 @@ function Matches({ id, text, open }: { id: string; text: string; open: Open }) {
     found?.files.map((f) => ({
       key: f.path,
       title: (
-        <Flex gap={6} className="entry" title={f.path}>
+        <Flex gap={6} align="center" className="entry" title={f.path}>
+          <FileIcon path={f.path} />
           <span className="name">{f.name}</span>
-          <Typography.Text type="secondary" ellipsis>
+          <Typography.Text type="secondary" ellipsis className="folder">
             {folder(f.path)}
           </Typography.Text>
         </Flex>
@@ -335,6 +389,28 @@ const languages: Record<string, string> = {
   sh: 'shell',
   json: 'javascript',
 }
+// One place where a file differs: where it is drawn, in pixels from the top of the text, and its line.
+type Place = { kind: 'insert' | 'delete' | 'modify'; line: number; top: number; bottom: number }
+type Code = ReturnType<typeof editor.create>
+function placesOf(
+  code: Code,
+  changes: ReturnType<ReturnType<typeof editor.createDiffEditor>['getLineChanges']>,
+) {
+  const last = code.getModel()?.getLineCount() ?? 0
+  // Removed lines take room between the lines of the new file, which the line's top does not count in.
+  const under = (line: number) =>
+    line < last ? code.getTopForLineNumber(line + 1) : code.getContentHeight()
+  return (changes ?? []).map((c): Place => {
+    const gone = !c.modifiedEndLineNumber
+    const line = c.modifiedStartLineNumber
+    return {
+      kind: gone ? 'delete' : c.originalEndLineNumber ? 'modify' : 'insert',
+      line: Math.max(1, line),
+      top: gone ? (line ? code.getBottomForLineNumber(line) : 0) : code.getTopForLineNumber(line, true),
+      bottom: gone ? under(line) : code.getBottomForLineNumber(c.modifiedEndLineNumber),
+    }
+  })
+}
 function Preview({
   tab,
   data,
@@ -348,7 +424,7 @@ function Preview({
 }) {
   const container = useRef<HTMLDivElement>(null)
   const { palette } = useLook()
-  const [inline, setInline] = useState(false)
+  const [inline, setInline] = useState(saved('diffInline', true))
   // Markdown opens as the document it describes; a page opens as its source.
   const [source, setSource] = useState(!/\.md$/i.test(tab.path))
   const [selection, select] = useState('')
@@ -357,9 +433,36 @@ function Preview({
   const html = /^html?$/.test(ext) && !tab.diff
   const image = data.current?.image || data.previous?.image
   const value = data.current?.text || ''
+  const before = data.previous?.text || ''
+  // A file that is all new or all gone has no other side: it is shown whole, in the colour of its lines.
+  const whole = !tab.diff ? '' : !before ? 'insert' : !value ? 'delete' : ''
+  // Where the reader was, for when the same file is drawn again after a change.
+  const place = useRef<number>(undefined)
+  // Every place the file differs, how tall the text is, and which of the places the reader is at.
+  const [places, locate] = useState<{ list: Place[]; height: number }>({ list: [], height: 1 })
+  const [at, reach] = useState(0)
+  const shown = useRef<Code>(undefined)
+  // Until when scrolling comes from a jump, which has already said where it goes.
+  const jumping = useRef(0)
+  // The place to go back to when the same change is drawn in one column instead of two, or the reverse:
+  // lines wrap differently there, so how far it was scrolled says nothing.
+  const stay = useRef<number>(undefined)
+  function bring(code: Code, list: Place[], index: number) {
+    const { top, bottom } = list[index]
+    // A short change goes to the middle, a long one starts near the top.
+    const room = code.getLayoutInfo().height - (bottom - top)
+    jumping.current = Date.now() + 500
+    reach(index)
+    code.setScrollTop(Math.max(0, top - Math.max(40, room / 2)))
+  }
+  function jump(to: number) {
+    const count = places.list.length
+    if (shown.current && count) bring(shown.current, places.list, (to + count) % count)
+  }
   useEffect(() => {
     if (!container.current) return
     const lang = languages[ext] || ext
+    const count = (text: string) => text.split('\n').length
     const options = {
       automaticLayout: true,
       readOnly: true,
@@ -367,27 +470,102 @@ function Preview({
       minimap: { enabled: false },
       fontSize: 13,
       scrollBeyondLastLine: false,
-      lineNumbersMinChars: 3,
+      // The two columns of a change need a gap between their numbers.
+      lineNumbersMinChars: Math.max(3, String(Math.max(...[before, value].map(count))).length + 1),
       theme: paint(palette),
-      padding: { top: 10 },
+      padding: { top: 12, bottom: 12 },
+      // Room between the line numbers with their signs and the text.
+      lineDecorationsWidth: 18,
+      renderLineHighlight: 'none' as const,
+      overviewRulerLanes: 0,
+      overviewRulerBorder: false,
+      hideCursorInOverviewRuler: true,
+      scrollbar: {
+        vertical: 'visible' as const,
+        verticalScrollbarSize: 12,
+        verticalSliderSize: 8,
+        horizontalScrollbarSize: 12,
+        horizontalSliderSize: 8,
+        useShadows: false,
+      },
       links: false,
       contextmenu: false,
       stickyScroll: { enabled: false },
       lineNumbers: data.fragments ? ('off' as const) : ('on' as const),
     }
-    const original = editor.createModel(data.previous?.text || '', lang)
+    const original = editor.createModel(before, lang)
     const modified = editor.createModel(value, lang)
-    const diff = tab.diff
+    const side = tab.diff && !whole
+    const diff = side
       ? editor.createDiffEditor(container.current, {
           ...options,
           renderSideBySide: !inline,
           useInlineViewWhenSpaceIsLimited: false,
+          renderOverviewRuler: false,
+          renderGutterMenu: false,
+          renderMarginRevertIcon: false,
+          wordWrap: 'on',
+          diffWordWrap: 'on',
         })
       : null
     diff?.setModel({ original, modified })
     const code =
-      diff?.getModifiedEditor() ?? editor.create(container.current, { ...options, model: modified })
-    if (tab.line) {
+      diff?.getModifiedEditor() ??
+      editor.create(container.current, {
+        ...options,
+        wordWrap: whole ? 'on' : 'off',
+        model: whole === 'delete' ? original : modified,
+      })
+    if (whole) {
+      const text = whole === 'delete' ? before : value
+      code.createDecorationsCollection([
+        {
+          range: {
+            startLineNumber: 1,
+            startColumn: 1,
+            endLineNumber: Math.max(1, text.replace(/\n$/, '').split('\n').length),
+            endColumn: 1,
+          },
+          options: { isWholeLine: true, className: 'line-' + whole, marginClassName: 'gutter-' + whole },
+        },
+      ])
+    }
+    shown.current = code
+    let list: Place[] = []
+    // Where things are drawn moves as lines wrap and removed lines are put in.
+    const measure = () => {
+      if (!diff) return
+      list = placesOf(code, diff.getLineChanges())
+      locate({ list, height: Math.max(code.getContentHeight(), code.getLayoutInfo().height) })
+    }
+    locate({ list, height: 1 })
+    const follow = [
+      code.onDidContentSizeChange(measure),
+      code.onDidLayoutChange(measure),
+      code.onDidScrollChange((e) => {
+        if (!e.scrollTopChanged || Date.now() < jumping.current) return
+        // The line that counts as read goes down the view as the text is scrolled, so that the first and
+        // the last place are both reached.
+        const { height } = code.getLayoutInfo()
+        const line = e.scrollTop + height * (e.scrollTop / Math.max(1, e.scrollHeight - height))
+        reach(Math.max(0, list.filter((p) => p.top < line).length - 1))
+      }),
+      ...(diff ? [diff.onDidUpdateDiff(measure)] : []),
+    ]
+    // The differences are worked out a moment later; the first one is then brought into view.
+    let working = !!diff
+    const settle = diff?.onDidUpdateDiff(() => {
+      settle?.dispose()
+      working = false
+      measure()
+      if (stay.current !== undefined && list[stay.current]) bring(code, list, stay.current)
+      // Not Monaco's own way there: it moves the cursor, which fails when the file is left right after.
+      else if (place.current === undefined) list.length && bring(code, list, 0)
+      else code.setScrollTop(place.current)
+      stay.current = undefined
+    })
+    if (place.current !== undefined) code.setScrollTop(place.current)
+    else if (tab.line) {
       code.setPosition({ lineNumber: tab.line, column: 1 })
       code.revealLineInCenter(tab.line)
     }
@@ -402,32 +580,68 @@ function Preview({
                 ? ''
                 : '#L' + e.selection.startLineNumber + '-L' + e.selection.endLineNumber) +
               '\n' +
-              modified.getValueInRange(e.selection),
+              code.getModel()!.getValueInRange(e.selection),
       ),
     )
     return () => {
+      place.current = code.getScrollTop()
       listen.dispose()
+      settle?.dispose()
+      follow.forEach((f) => f.dispose())
+      shown.current = undefined
       ;(diff ?? code).dispose()
-      original.dispose()
-      modified.dispose()
+      // Monaco fails when the texts go while it still compares them, which it does for 5 seconds at most.
+      setTimeout(
+        () => {
+          original.dispose()
+          modified.dispose()
+        },
+        working ? 6000 : 0,
+      )
     }
   }, [tab, data, inline, source, palette])
   return (
     <>
       <Flex align="center" gap={2} className="bar">
-        <Breadcrumb
-          className="grow"
-          separator="\"
-          items={tab.path.split('/').map((title) => ({ title }))}
-        />
-        {tab.diff && !image && (
+        <Flex gap={8} align="baseline" className="where grow" title={tab.path}>
+          <span className="name">{basename(tab.path)}</span>
+          <Typography.Text type="secondary" ellipsis className="folder">
+            {folder(tab.path)}
+          </Typography.Text>
+        </Flex>
+        {!!places.list.length && (
+          <Flex align="center" className="steps">
+            <Button
+              type="text"
+              size="small"
+              title={t('上一处改动')}
+              icon={<ChevronUp />}
+              onClick={() => jump(at - 1)}
+            />
+            <Typography.Text type="secondary">
+              {Math.min(at, places.list.length - 1) + 1}/{places.list.length}
+            </Typography.Text>
+            <Button
+              type="text"
+              size="small"
+              title={t('下一处改动')}
+              icon={<ChevronDown />}
+              onClick={() => jump(at + 1)}
+            />
+          </Flex>
+        )}
+        {tab.diff && !image && !whole && (
           <Segmented
             size="small"
             value={inline ? 'inline' : 'side'}
-            onChange={(v) => setInline(v === 'inline')}
+            onChange={(v) => {
+              stay.current = at
+              setInline(v === 'inline')
+              save('diffInline', v === 'inline')
+            }}
             options={[
-              { value: 'side', label: t('并排') },
-              { value: 'inline', label: t('行内') },
+              { value: 'inline', icon: <Rows2 />, title: t('行内') },
+              { value: 'side', icon: <Columns2 />, title: t('并排') },
             ]}
           />
         )}
@@ -489,45 +703,86 @@ function Preview({
         // Shown as a static page: scripts stay off, so a project file cannot act inside the app.
         <iframe className="page" sandbox="" srcDoc={value} title={tab.path} />
       ) : (
-        <div className="editor" ref={container} />
+        <div
+          className="editing"
+          onPointerLeave={(e) => e.currentTarget.classList.remove('held')}
+          onPointerMove={(e) => {
+            // The marks lie over the slider, which can still be dragged where they meet.
+            const slider = shown.current
+              ?.getContainerDomNode()
+              .querySelector('.scrollbar.vertical > .slider')
+              ?.getBoundingClientRect()
+            e.currentTarget.classList.toggle(
+              'held',
+              !!slider && e.clientY >= slider.top && e.clientY <= slider.bottom,
+            )
+          }}
+        >
+          <div className="editor" ref={container} />
+          {!!places.list.length && (
+            <div className="places">
+              {places.list.map((p, i) => (
+                <button
+                  type="button"
+                  key={i}
+                  className={p.kind + (i === at ? ' here' : '')}
+                  title={t('第 {line} 行的改动', { line: p.line })}
+                  style={{
+                    top: (p.top / places.height) * 100 + '%',
+                    height: ((p.bottom - p.top) / places.height) * 100 + '%',
+                  }}
+                  onClick={() => jump(i)}
+                />
+              ))}
+            </div>
+          )}
+        </div>
       )}
     </>
   )
 }
 
-// The last request to show an opened file that the panel acted on. It lives outside the panel because
-// a request can be what opens the panel, and reopening the panel later must not act on it again.
-let handled: object | undefined
 export default function Files({
   id,
   listRequest,
-  showRequest,
+  stamp,
+  show,
   open,
   quote,
   close,
   tab,
   tabs,
-  remove,
+  passing,
+  stick,
+  keep,
 }: {
   id: string
   listRequest?: { diff: boolean }
-  showRequest?: object
+  // Changes as Claude works, whenever files may have changed.
+  stamp: string
+  // Goes to an open tab.
+  show: (index: number) => void
   open: Open
   quote: (value: string) => void
   close: () => void
   tab?: Tab
   tabs: Tab[]
-  remove: (i: number) => void
+  // The tab that is only being looked at, by its tabId.
+  passing?: string
+  // Makes that tab one that stays.
+  stick: () => void
+  // Closes every tab but these.
+  keep: (tabs: Tab[]) => void
 }) {
   const [tree, showTree] = useState(saved('tree', true))
-  const [diff, setDiff] = useState(!!tab?.diff)
+  const [diff, setDiff] = useState(!!tab?.diff && !tab.turn)
   const [term, search] = useState('')
   const [revision, reload] = useState(0)
   const [data, set] = useState<Data>()
   const [error, fail] = useState('')
   const [wide, max] = useState(false)
   const [width, resize] = useState(saved('width', 660))
-  // The file list beside the open file can be dragged wider or narrower; the file keeps at least 240px.
+  // The file list beside the open file can be dragged wider or narrower; the file keeps at least 300px.
   const [listWidth, resizeList] = useState(saved('treeWidth', 250))
   const [spot, menu] = useState<Spot>()
   const first = useRef<string>(undefined)
@@ -539,34 +794,44 @@ export default function Files({
     watch.observe(panel.current!)
     return () => watch.disconnect()
   }, [])
-  // Too narrow for both: the tree then takes the place of the file until one is picked.
-  const narrow = !wide && actual < 560
-  // A file opened from outside the panel is shown in place of the list when there is room for only one,
-  // until the list is asked for again. The panel may learn that it is narrow only after it opened.
-  const [preferFile, focusFile] = useState(false)
-  const listed = !tab || (tree && !(narrow && preferFile))
+  // The list stays where it is when a file is picked, to go on to the next one. A panel too narrow for
+  // the two side by side has the list above the file.
+  const stacked = !wide && actual < 460
+  const listLimit = Math.max(160, actual - 300)
+  // With no file open the list can be hidden too, but it comes back once the last open file is closed,
+  // even if it was hidden beside that file: it is where the next one is picked.
+  const [emptyTree, showEmptyTree] = useState(true)
+  useEffect(() => {
+    if (tab) showEmptyTree(true)
+  }, [tab])
+  const listed = tab ? tree : emptyTree
   function toggle(next: boolean) {
-    focusFile(false)
     showTree(next)
+    showEmptyTree(next)
     save('tree', next)
   }
-  const pick: Open = (path, changed, line, replace) => {
-    open(path, changed, line, replace)
-    if (narrow) showTree(false)
-  }
-  // A file opened from elsewhere, such as a changed file in the conversation, is shown even when the
-  // panel is too narrow for both, as one picked from the list is.
-  // Each request is acted on once, also when it is what opened the panel; reopening the panel later
-  // does not hide the list again.
+  // Files can also change outside Kiln, so coming back to the window counts as a change.
+  const [returns, returned] = useState(0)
   useEffect(() => {
-    if (!showRequest || showRequest === handled) return
-    handled = showRequest
-    focusFile(true)
-  }, [showRequest])
+    const back = () => returned((n) => n + 1)
+    window.addEventListener('focus', back)
+    return () => window.removeEventListener('focus', back)
+  }, [])
+  const fresh = [stamp, revision, returns].join()
+  // The list follows the tab: changes beside a change, files beside a file. A turn's own change is not
+  // one of the listed ones, so it leaves the list as it is.
+  useEffect(() => {
+    if (tab && !tab.turn) setDiff(tab.diff)
+  }, [tab])
+  const loaded = useRef<Tab>(undefined)
   useEffect(() => {
     let live = true
-    set(undefined)
-    fail('')
+    // The same file read again keeps its place on screen, and is drawn again only if it changed.
+    if (loaded.current !== tab) {
+      loaded.current = tab
+      set(undefined)
+      fail('')
+    }
     if (tab)
       (tab.turn?.calls
         ? call('fragments', id, tab.turn.calls)
@@ -575,7 +840,9 @@ export default function Files({
           : call('read', id, tab.path, tab.diff)
       )
         .then((v) => {
-          if (live) set(v)
+          if (!live) return
+          fail('')
+          set((old) => (JSON.stringify(old) === JSON.stringify(v) ? old : v))
         })
         .catch((e) => {
           if (live) fail(e.message)
@@ -583,16 +850,17 @@ export default function Files({
     return () => {
       live = false
     }
-  }, [tab, revision, id])
+  }, [tab, fresh, id])
   useEffect(() => {
     if (listRequest) {
       search('')
-      focusFile(false)
       showTree(true)
+      showEmptyTree(true)
       setDiff(listRequest.diff)
       reload((n) => n + 1)
     }
   }, [listRequest])
+  const drop = (closed: Tab) => keep(tabs.filter((t) => t !== closed))
   const attach = (text: string) => {
     quote(text)
     max(false)
@@ -607,7 +875,7 @@ export default function Files({
       (path) => call('reveal', id, path).catch(report),
     ],
   ]
-  const current = tab && !tab.diff ? tab.path : undefined
+  const current = tab?.path
   return (
     <aside ref={panel} className={'files ' + (wide ? 'wide' : '')} style={{ width }}>
       <div
@@ -628,11 +896,41 @@ export default function Files({
           size="small"
           hideAdd
           activeKey={tab ? String(tabs.indexOf(tab)) : undefined}
-          onChange={(k) => pick(tabs[Number(k)].path, tabs[Number(k)].diff)}
-          onEdit={(k, action) => action === 'remove' && remove(Number(k))}
+          onChange={(k) => show(Number(k))}
+          onEdit={(k, action) => action === 'remove' && drop(tabs[Number(k)])}
           items={tabs.map((f, i) => ({
             key: String(i),
-            label: (f.diff ? '± ' : '') + basename(f.path),
+            label: (
+              <Dropdown
+                trigger={['contextMenu']}
+                menu={{
+                  items: [
+                    ...(tabId(f) === passing ? [{ key: 'stick', label: t('固定标签') }] : []),
+                    { key: 'close', label: t('关闭##tab') },
+                    { key: 'others', label: t('关闭其他'), disabled: tabs.length < 2 },
+                    { key: 'all', label: t('全部关闭') },
+                  ],
+                  onClick: ({ key, domEvent }) => {
+                    // The menu is drawn inside the tab, which would take the click for one on itself.
+                    domEvent.stopPropagation()
+                    if (key === 'stick') stick()
+                    else if (key === 'close') drop(f)
+                    else keep(key === 'others' ? [f] : [])
+                  },
+                }}
+              >
+                <Flex
+                  gap={6}
+                  align="center"
+                  className={'tabName ' + (tabId(f) === passing ? 'passing' : '')}
+                  title={f.path + (tabId(f) === passing ? '\n' + t('预览中，双击固定') : '')}
+                  onDoubleClick={() => tabId(f) === passing && stick()}
+                >
+                  {f.diff ? <FileDiff aria-label={t('变更')} /> : <FileIcon path={f.path} />}
+                  <span>{basename(f.path)}</span>
+                </Flex>
+              </Dropdown>
+            ),
             closeIcon: <X aria-label={t('关闭文件')} />,
           }))}
         />
@@ -658,8 +956,8 @@ export default function Files({
         />
         <Button type="text" title={t('关闭侧栏')} icon={<X />} onClick={close} />
       </Flex>
-      <div className="panes">
-        {!(narrow && listed) && (
+      <div className={'panes ' + (stacked ? 'stacked' : '')}>
+        {!(stacked && listed && !tab) && (
           <div className="viewer">
             {!tab ? (
               <Empty
@@ -689,7 +987,7 @@ export default function Files({
           </div>
         )}
         {listed && (
-          <div className="fileTree" style={{ width: Math.min(listWidth, Math.max(160, actual - 240)) }}>
+          <div className="fileTree" style={{ width: Math.min(listWidth, listLimit) }}>
             <div
               className="split"
               title={t('拖动调整宽度')}
@@ -697,7 +995,7 @@ export default function Files({
               onPointerMove={(e) => {
                 if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
                 const right = panel.current!.getBoundingClientRect().right
-                const w = Math.round(Math.min(Math.max(160, right - e.clientX), actual - 240))
+                const w = Math.round(Math.min(Math.max(160, right - e.clientX), listLimit))
                 resizeList(w)
                 save('treeWidth', w)
               }}
@@ -722,7 +1020,7 @@ export default function Files({
                   if (e.nativeEvent.isComposing || e.keyCode === 229) return
                   if (e.key === 'Escape' && term) search('')
                   else if (e.key === 'Enter' && !content && first.current)
-                    pick(first.current, false, undefined, true)
+                    open(first.current, false, undefined, true)
                   else return
                   e.preventDefault()
                   e.stopPropagation()
@@ -731,20 +1029,20 @@ export default function Files({
             )}
             <div className="scroll tree">
               {content && !diff ? (
-                <Matches id={id} text={term.slice(1).trim()} open={pick} />
+                <Matches id={id} text={term.slice(1).trim()} open={open} />
               ) : diff || term.trim() ? (
                 <FileList
-                  key={revision}
                   id={id}
+                  fresh={fresh}
                   term={diff ? '' : term.trim()}
                   diff={diff}
                   current={current}
-                  open={pick}
+                  open={open}
                   menu={menu}
                   first={(path) => (first.current = path)}
                 />
               ) : (
-                <FolderTree key={revision} id={id} current={current} open={pick} menu={menu} />
+                <FolderTree id={id} fresh={fresh} current={current} open={open} menu={menu} />
               )}
             </div>
           </div>

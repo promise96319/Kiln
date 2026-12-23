@@ -18,6 +18,7 @@ const typesetting = [
   '## 对你有什么影响',
   '- **现在报名的话，课程会被打断**：上一两节就停一个月，前面学的动作容易生疏。\n- **开年再报更划算**：可以用 `early-bird` 价格。',
   '> 提前一周打电话确认开馆时间。',
+  '```ts\nconst open = true\n```',
 ].join('\n\n')
 export async function gateway(list = questions, expected = ['甲'], writeTarget) {
   let answered = false

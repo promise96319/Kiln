@@ -7,6 +7,8 @@ export default {
   // Code blocks and split buttons
   复制代码: 'Copy code',
   更多选项: 'More options',
+  已复制: 'Copied',
+  纯文本: 'Plain text',
   // Question cards
   其他回答: 'Other',
   提交: 'Submit',
@@ -176,4 +178,6 @@ export default {
   好的: 'Yes',
   先不用: 'Not now',
   关闭: 'Close',
+  '这条消息发送时，会话还在别的文件夹里，所以不恢复文件。':
+    'This session was in another folder when the message was sent, so files aren’t restored.',
 }

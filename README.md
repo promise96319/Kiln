@@ -5,9 +5,8 @@
 <h1 align="center">Kiln</h1>
 
 <p align="center">
-  A desktop client for <a href="https://docs.anthropic.com/en/docs/claude-code/overview">Claude Code</a>:
-  every project and session in one window, Bots you hand a turn to with <code>@</code>,
-  and the files Claude touches right beside the conversation.
+  A desktop client for <a href="https://docs.anthropic.com/en/docs/claude-code/overview">Claude Code</a>.<br>
+  Every project and session in one window, with files and diffs beside the conversation.
 </p>
 
 <p align="center">
@@ -18,43 +17,48 @@
 
 <p align="center">English · <a href="README.zh-CN.md">简体中文</a></p>
 
-![A conversation in Kiln](docs/images/conversation.png)
+![Kiln with sessions by project on the left, a conversation in the middle, and a diff and the file tree on the right](docs/images/overview.en.png)
 
-> Kiln is an independent project. It is not made, endorsed or supported by Anthropic. It runs the
-> Claude Code CLI you already have installed and signed in to.
+Kiln runs the Claude Code already on your computer, with your login, settings, permission rules and
+hooks. There is no API key to enter and nothing to set up twice.
 
-## Why Kiln
+> Kiln is an independent project. It is not made, endorsed or supported by Anthropic.
 
-Claude Code is at its best in the terminal, but long-running work across several repositories is
-easier to follow with a window that keeps every session in view. Kiln keeps the Claude Code you
-already use, with your login, settings, permission rules and hooks, and adds:
+## What it does
 
-- **Sessions by project.** The sidebar groups sessions under their folders. You can pin, rename, fork
-  or delete a session, and search all of them by title or content.
-- **Bots in the conversation.** You can define reviewers, testers or writers with their own persona,
-  model, tools, skills and MCP servers. Type `@review check the error handling` to hand them a turn,
-  one after another or in parallel.
-- **Files and diffs beside the chat.** A file panel shows a project tree, name and content search,
-  and changes against Git `HEAD`. The viewer is Monaco. A turn's edited files open as side-by-side
-  diffs.
-- **Steering a running turn.** Messages sent mid-turn reach Claude after its current step, and others
-  can wait in a queue. Questions and permission requests appear as cards you can answer.
-- **Rewind and fork.** You can go back to any prompt and restore the conversation, the files or both,
-  or branch off a new session from any point.
-- **Plan usage at a glance.** The five-hour and weekly limits sit next to the model picker. They turn
-  amber at 75% and red at 85%, and sending pauses at 95%.
+### Keep every session in view
 
-## Requirements
+Sessions are grouped by project, and a dot shows which are working, which have finished and which are
+waiting for you. When Claude asks a question or needs permission, you answer on a card in the
+conversation.
 
-- macOS 13+ (Apple silicon or Intel) or Windows 10+.
-- [Claude Code](https://docs.anthropic.com/en/docs/claude-code/setup), installed and signed in from a
-  terminal. On macOS, install it to `~/.local/bin` with the official script, because apps opened from
-  Finder do not see your shell's `PATH`.
-- To build from source: Node.js 22.12 or later and npm.
+![A session waiting for an answer to a question from Claude](docs/images/question.en.png)
 
-## Getting started
+### Review changes where you asked for them
 
-Kiln does not publish signed installers yet. To use it, build it on your own machine:
+Browse the project tree, search files by name or content, and step through each change against Git
+`HEAD`, in one column or side by side. Every turn also lists the files it changed.
+
+![A side-by-side diff with the list of changed files](docs/images/changes.en.png)
+
+### And more
+
+- **Steer a running turn.** Send a message while Claude works, or queue it for afterwards.
+- **Rewind and fork.** Go back to any prompt and restore the conversation, the files or both, or
+  branch off a new session.
+- **Reorganise freely.** Drag a session to another project and Claude keeps the context, or start one
+  without a project.
+- **See your plan usage.** A ring in the sidebar shows what is left of the five-hour and weekly limits.
+
+## Install
+
+There are no ready-made installers yet, so you build Kiln on your own computer. You need:
+
+- macOS 13 or later (Apple silicon or Intel), or Windows 10 or later
+- [Claude Code](https://docs.anthropic.com/en/docs/claude-code/setup), installed and signed in. On
+  macOS, use the official install script: apps opened from Finder do not see your shell's `PATH`, so
+  Kiln looks for it in `~/.local/bin`.
+- Node.js 22.12 or later, with npm
 
 ```bash
 git clone https://github.com/promise96319/Kiln.git
@@ -63,79 +67,45 @@ npm ci
 npm run package
 ```
 
-This creates `release/Kiln-<arch>/Kiln.app` on macOS, or `release/Kiln-x64/Kiln.exe` on Windows.
-The macOS build is signed ad hoc, so it runs on the Mac that built it. Drag it into Applications to
-keep it.
+| System  | Result                                                                |
+| ------- | --------------------------------------------------------------------- |
+| macOS   | `release/Kiln-<arch>/Kiln.app`. Drag it into Applications to keep it. |
+| Windows | `release/Kiln-x64/Kiln.exe`. Keep it in its folder.                   |
 
-Then:
+The macOS app is signed only for the Mac that built it.
 
-1. Click **Open project** and choose a folder you trust. Claude Code's project settings, including
-   hooks, apply as they do in the terminal.
-2. Type a task and press Enter. Shift + Enter adds a new line.
-3. Use the controls under the input to change the model, thinking effort and permission mode.
+Open Kiln, choose **Open project**, pick a folder you trust and type a task. The
+[user guide](docs/guide.md) covers shortcuts, permission modes and settings.
 
-## Everyday use
+## Privacy
 
-| Action | macOS | Windows |
-| --- | --- | --- |
-| New session in the current project | ⌘N | Ctrl N |
-| Search sessions | ⌘K | Ctrl K |
-| Show or hide the sidebar | ⌘B | Ctrl B |
-| Open the file panel | ⌘P | Ctrl P |
-| Find in the conversation | ⌘F | Ctrl F |
-| Queue a message while Claude works | ⌘Enter | Ctrl Enter |
-| Cycle the permission mode | Shift Tab | Shift Tab |
-
-- **Permission modes.** *Auto* lets Claude Code's classifier approve low-risk actions. *Accept edits*
-  approves file changes. *Plan* explores and proposes before acting. *Manual* asks every time.
-  *Bypass permissions* asks nothing. It is off until you allow it in Settings, and is only meant for
-  disposable environments.
-- **Session settings** (the sliders icon at the top right) hold instructions for this session and
-  skills that are loaded on every turn.
-- **Bots** live under *Bot* in the sidebar. Each Bot has a persona, run settings (model, effort,
-  permission mode and built-in tools), skills from `~/.claude/skills` and the project's
-  `.claude/skills`, and MCP servers from `~/.claude.json`, `.mcp.json` or pasted JSON.
-- **Settings** (the gear at the top left) cover the interface language (English or 简体中文),
-  notifications, the bypass mode and the detected Claude Code. Light or dark follows the system.
-
-## Data and privacy
-
-Kiln keeps everything on your computer. Sessions, tool output and Bot definitions are stored in a
-SQLite database under the app's data folder (`~/Library/Application Support/Ember/workspace` on
-macOS, which keeps the folder name from Kiln's earlier name). Bot-specific MCP configuration is
-encrypted with Electron's `safeStorage`. The rest is stored in plain form. Claude Code keeps its own
-session history as usual.
-
-Kiln only reads files inside the project you open. What Claude may run is governed by Claude Code's
-permission system, and the project folder is not a sandbox.
+Kiln has no server of its own and stores its data on your computer. Claude Code talks to Anthropic as
+it does in the terminal. Kiln's file panel only opens files inside the project, but the project folder
+is not a sandbox: what Claude may do is decided by Claude Code's permissions.
+[Where data is kept](docs/guide.md#where-data-is-kept)
 
 ## Development
 
 ```bash
-npm ci            # install dependencies (downloads the Electron runtime)
-npm run dev       # type-check, build the interface and start Electron
-npm test          # unit and integration tests with Node's test runner
-npm run test:ui   # drive the built app end to end against a mock API
-npm run i18n:check
-npm run package   # build the app for the current platform into release/
+npm ci
+npm run dev       # type-check, build and start
+npm test          # unit and integration tests
+npm run test:ui   # drive the built app against a mock API
 ```
 
-`npm run test:ui` launches Electron with a temporary profile and points new sessions at a local
-mock of the Anthropic API, so it never reaches the real service. Screenshots go to `test-results/`.
-
-See [docs/architecture.md](docs/architecture.md) for how the code is organised, and
+[Architecture](docs/architecture.md) explains how the code is organised. Please read
 [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
 ## Roadmap
 
-- Signed and notarised releases for macOS and Windows.
-- Git worktrees for sessions and Bots that work in parallel.
-- Other coding agents next to Claude Code.
+- Signed and notarised installers for macOS and Windows
+- A Git worktree for each session that works in parallel
+- Other coding agents next to Claude Code
 
 ## License
 
-[MIT](LICENSE) © promise96319
-
-Claude and Claude Code are trademarks of Anthropic, PBC. Kiln depends on the
-[Claude Agent SDK](https://www.npmjs.com/package/@anthropic-ai/claude-agent-sdk), which is
-distributed under Anthropic's own terms.
+[MIT](LICENSE) © promise96319. The file icons come from
+[File Icons](https://github.com/file-icons/vscode) under
+[their own licenses](src/renderer/icons/LICENSE.md). Kiln depends on the
+[Claude Agent SDK](https://www.npmjs.com/package/@anthropic-ai/claude-agent-sdk), which is distributed
+under Anthropic's own terms. Claude and Claude Code are trademarks of Anthropic, PBC.

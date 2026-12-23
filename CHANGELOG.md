@@ -6,6 +6,65 @@ All notable changes to Kiln are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Sessions without a project. Each gets a folder of its own, `Documents/Kiln/<date>/<name>`, with its
+  first message.
+- Drag a session onto another project in the sidebar to move it, or use **Move to project** in its menu.
+- Double-click a session in the sidebar to rename it in place. Clicking elsewhere saves the name; Escape
+  gives it up.
+- The right arrow, as well as Tab, takes the suggested next prompt when the message box is empty.
+
+### Changed
+
+- Under a reply that asks yes or no, the buttons are larger and **Yes** is solid. On macOS its shortcut reads ⌘↵.
+- Code blocks and tables in the conversation stand apart from the text: framed, on a ground of their own, with
+  more room around them. A code block names its language and keeps its copy button in view.
+- The plan's usage is one ring at the foot of the sidebar: the arc above is what is left of the five-hour
+  limit, the one below of the weekly limit. Hover for each limit and when it resets. Settings moved down beside it.
+- On macOS the window has no title bar: the sidebar and the conversation run up to the top edge.
+- Files and folders in the file panel carry icons by type, from the File Icons set.
+- The actions under a message are quieter: small grey icons that light up one at a time and name themselves,
+  clear of the text that follows.
+- Moving a session to another folder keeps its context: Claude remembers the conversation. Files changed
+  before the move can no longer be restored from it.
+- The sidebar lists pinned sessions, projects and, under **Recents**, sessions without a project. Projects
+  start folded, show the state of the sessions inside, and past five wait behind **Show more**.
+- New session starts without a project; choose one below the composer. The + on a project
+  still starts a session in it.
+- Pictures up to 20 MB open in the file panel, up from 2 MB. Text files stay at 2 MB.
+- Changed files are listed by name with their line counts, and as new, deleted, renamed or in conflict,
+  instead of with Git's status letters. A renamed file is one entry.
+- Changes open in one column at the first difference, with more room around the text; the choice between
+  one column and side by side is remembered. New and deleted files are shown whole.
+- The scrollbar of a change marks every place the file differs. Click a mark to go there, or step through them
+  with the arrows above, which also show how many there are.
+- Files open in tabs that stay. A click in the list only previews a file, in a tab the next click reuses;
+  double-click the file or its tab to keep it. Right-click a tab to close the others or all of them.
+- The file panel follows changes to files by itself, while Claude works and when you return to the window.
+
+### Removed
+
+- Entries that did nothing: **More** in the sidebar with its library and plugins, and plugins, GitHub issues,
+  fast mode and Ultracode in the composer's menus. Skills are found by typing `/`.
+- The session settings panel, with its per-session instructions and always-loaded skills. Standing
+  instructions go in the project's `CLAUDE.md`; skills still work through slash commands and Bots.
+
+### Fixed
+
+- Opening a file that is no longer there says **File not found** instead of showing a system error.
+- Kiln's own Git queries no longer lock the index, which could make a commit running at the same moment fail.
+- The copy button on a code block shows that it copied.
+- A conversation opened while Claude works shows its Git branch right away, and the plan's usage no longer
+  goes blank while it is checked again.
+- Picking a file or a change no longer closes the list beside it in a narrow panel, and the open change is
+  marked in the list.
+- The file list button in the file panel now also hides the list when no file is open.
+- The file panel runs the full height of the window, so the line on its left edge no longer stops short
+  under the header.
+- macOS no longer asks for access to Desktop, Documents and other folders again after every build: the
+  app is now signed with a fixed identity.
+
 ## [0.1.0] - 2026-12-22
 
 First public release.

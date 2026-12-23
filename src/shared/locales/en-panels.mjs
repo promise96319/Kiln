@@ -1,17 +1,19 @@
-// English for the panels, dialogs, Bot pages and the composer's usage and branch; see src/shared/i18n.mjs.
+// English for the panels, dialogs, Bot pages and the sidebar's usage and the composer's branch; see src/shared/i18n.mjs.
 // Keys are the Chinese source texts.
 /** @type {Record<string, string | ((v: Record<string, any>) => string)>} */
 export default {
+  // Error fallbacks (Guard.tsx)
+  界面出错了: 'Something went wrong',
+  这里出错了: 'This part ran into an error',
+  重新加载: 'Reload',
+  重试: 'Try again',
   // Plan usage (Usage.tsx)
-  '5 小时': '5h',
-  每周: 'Weekly',
   '5 小时额度': '5-hour limit',
   每周额度: 'Weekly limit',
   '每周 · {model}': 'Weekly · {model}',
   '今天 {time} 重置': 'Resets at {time}',
   '{day} {time} 重置': 'Resets {day} at {time}',
-  套餐额度: 'Plan usage limits',
-  '已用 {percent}%': '{percent}% used',
+  '剩余 {percent}%': '{percent}% remaining',
   // The composer's branch and the usage block (Composer.tsx)
   额度即将用完: 'Usage limit almost reached',
   '分支：{branch}': 'Branch: {branch}',
@@ -180,6 +182,9 @@ export default {
   '{count} 处匹配': (v) => v.count + (String(v.count) === '1' ? ' match' : ' matches'),
   并排: 'Side by side',
   行内: 'Inline',
+  上一处改动: 'Previous change',
+  下一处改动: 'Next change',
+  '第 {line} 行的改动': 'Change at line {line}',
   源码: 'Source',
   添加到对话: 'Add to session',
   引用选段: 'Quote selection',
@@ -208,22 +213,17 @@ export default {
   拖动调整宽度: 'Drag to resize',
   文件: 'Files',
   变更: 'Changes',
+  固定标签: 'Keep open',
+  '关闭##tab': 'Close',
+  关闭其他: 'Close others',
+  全部关闭: 'Close all',
+  '预览中，双击固定': 'Preview. Double-click to keep it open.',
+  '新增##change': 'New',
+  '删除##change': 'Deleted',
+  '改名##change': 'Renamed',
+  '冲突##change': 'Conflict',
   '筛选，或输入 ? 搜索': 'Filter, or type ? to search',
-  // Session settings (SessionPanel.tsx)
-  关闭设置: 'Close settings',
-  指令: 'Instructions',
-  会话指令: 'Session instructions',
-  为当前会话添加指令: 'Add instructions for this session',
   保存: 'Save',
-  技能: 'Skills',
-  '移除 {name}': 'Remove {name}',
-  搜索并添加技能: 'Search to add a skill',
-  没有匹配的技能: 'No matching skills',
-  '共 {count} 个可用技能': '{count} skills available',
-  '选中的技能每一轮都会交给 Claude，不用等它自己决定是否使用。':
-    'Checked skills go to Claude every turn, instead of waiting for Claude to decide to use them.',
-  '没有可用的技能。技能放在项目或用户目录的 .claude/skills 中。':
-    'No skills available. Put skills in .claude/skills in the project or your user folder.',
   // Where a skill or server comes from, as sent by the desktop process
   // Where a skill or MCP server comes from (src/main/bot-resources.mjs keeps these Chinese as ids).
   '用户##source': 'User',

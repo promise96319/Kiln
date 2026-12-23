@@ -265,9 +265,11 @@ export function Rewind({
             <p>
               {changed.length
                 ? t('将恢复 {count} 个文件，可能覆盖后续编辑或删除新文件。', { count: changed.length })
-                : preview
-                  ? t('SDK 未发现可恢复的文件变更。')
-                  : ''}
+                : selected.away
+                  ? t('这条消息发送时，会话还在别的文件夹里，所以不恢复文件。')
+                  : preview
+                    ? t('SDK 未发现可恢复的文件变更。')
+                    : ''}
             </p>
           )}
           {!!changed.length && <pre className="changedFiles">{changed.join('\n')}</pre>}

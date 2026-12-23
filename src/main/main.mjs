@@ -2,12 +2,20 @@ import { app, BrowserWindow, dialog, ipcMain, Notification, safeStorage, shell }
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import fs from 'node:fs/promises'
-import { readFileSync, writeFileSync, readdirSync, rmSync, mkdirSync, existsSync } from 'node:fs'
+import {
+  readFileSync,
+  writeFileSync,
+  readdirSync,
+  rmSync,
+  rmdirSync,
+  mkdirSync,
+  existsSync,
+} from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { execFile, spawn } from 'node:child_process'
-import { Store, truncate } from './store.mjs'
+import { Store, blank, place, rebase, truncate } from './store.mjs'
 import { snapshot, seal, edited, putBack } from './undo.mjs'
-import { resources, prepareBot, parseServers, selectedServers, skillText } from './bot-resources.mjs'
+import { resources, prepareBot, parseServers, selectedServers } from './bot-resources.mjs'
 import { routeBot } from '../shared/bots.mjs'
 import { setLanguage, t } from '../shared/i18n.mjs'
 // An error that other code recognises by its code rather than by its text, which is translated.
@@ -29,9 +37,20 @@ import {
   recover,
   toolInputs,
 } from './agent.mjs'
-import { changes, branch, read, tree, search, grep, resolveFile, versions, fragments } from './files.mjs'
+import {
+  changes,
+  branch,
+  read,
+  tree,
+  search,
+  grep,
+  resolveFile,
+  versions,
+  fragments,
+  scratch,
+} from './files.mjs'
 
-const usageCache = { at: 0, value: undefined, pending: undefined }
+const usageCache = { value: undefined, pending: undefined }
 app.setName('Kiln')
 // Kiln was called Ember: its data stays where Ember kept it, so conversations, settings and Bots carry
 // over, and one lock still keeps a single copy running. A --user-data-dir given at launch (the tests)
@@ -46,6 +65,30 @@ app
   .then(async () => {
     await fs.mkdir(data, { recursive: true })
     const store = new Store(path.join(data, 'client.db'))
+    store.lobby = path.join(data, 'lobby')
+    mkdirSync(store.lobby, { recursive: true })
+    // The folder of a conversation outside any project: Documents/Kiln/<date>/<name>.
+    const newFolder = (name) => {
+      const now = new Date()
+      const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
+      return scratch(
+        path.join(
+          app.getPath('documents'),
+          'Kiln',
+          day.map((n) => String(n).padStart(2, '0')).join('-'),
+        ),
+        name,
+      )
+    }
+    // Removes such a folder once no conversation uses it, and its day's folder, but only when empty:
+    // anything Claude or the user put there stays.
+    const tidy = (folder) => {
+      if (folder === store.lobby || store.chats.some((c) => c.root === folder)) return
+      try {
+        rmdirSync(folder)
+        rmdirSync(path.dirname(folder))
+      } catch {}
+    }
     const timers = new Map()
     let win
     app.on('second-instance', () => {
@@ -306,14 +349,13 @@ app
         if (runner.active.has(id)) throw Error(t('执行期间显示上一次的统计'))
         return contextUsage(c, await configFor(c))
       },
-      // The plan's usage is the account's, not the conversation's: one answer serves every conversation
-      // for a minute, and asking again while a check runs waits for that check.
-      async usage(id, fresh) {
-        const c = store.find(id)
-        if (c.provider !== 'local' || !cli) return { available: false }
-        if (!fresh && usageCache.value && Date.now() - usageCache.at < 60000) return usageCache.value
-        usageCache.pending ??= planUsage(c, await configFor(c))
-          .then((value) => Object.assign(usageCache, { value, at: Date.now() }).value)
+      // The plan's usage is the account's, so it needs no conversation. The last answer serves until a
+      // fresh one is asked for, and asking while a check runs waits for that check.
+      async usage(fresh) {
+        if (!cli || gateway) return { available: false }
+        if (!fresh && usageCache.value) return usageCache.value
+        usageCache.pending ??= planUsage({ provider: 'local', root: data })
+          .then((value) => (usageCache.value = value))
           .finally(() => (usageCache.pending = undefined))
         return usageCache.pending
       },
@@ -429,6 +471,7 @@ app
         rmSync(undoDir(c), { recursive: true, force: true })
         rmSync(versionDir(c), { recursive: true, force: true })
         store.remove(id)
+        if (c.loose) tidy(c.root)
         sweep()
         const s = c.session
         if (!s || store.chats.some((o) => o.session === s || o.branch?.session === s)) return
@@ -443,20 +486,6 @@ app
         if (typeof patch.title === 'string' && patch.title.trim())
           c.title = patch.title.trim().slice(0, 100)
         for (const k of ['pinned']) if (typeof patch[k] === 'boolean') c[k] = patch[k]
-        // Takes effect from the next turn, so it may change while one runs.
-        if (typeof patch.instructions === 'string') {
-          const text = patch.instructions.trim().slice(0, 8000)
-          if (text) c.instructions = text
-          else delete c.instructions
-        }
-        // Skills kept loaded for this conversation, by catalog id. Also from the next turn.
-        if (Array.isArray(patch.skills)) {
-          const ids = [
-            ...new Set(patch.skills.filter((s) => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s))),
-          ]
-          if (ids.length) c.skills = ids.slice(0, 30)
-          else delete c.skills
-        }
         if (!runner.active.has(id)) {
           // Set by hand from the sidebar; a finished run counts as unread through its status instead.
           if (patch.unread === true) c.unread = true
@@ -691,14 +720,10 @@ app
             job.selected[index] = bot
           }
         }
-        // The conversation's own skills go with its instructions. One no longer on disk is left out.
-        if (c.skills?.length && !job.selected.length) {
-          const catalog = await resources(c.root)
-          job.resident = skillText(catalog.skills.filter((s) => c.skills.includes(s.id)))
-        }
         if (runner.active.has(id) || restoring.has(c.root)) throw Error(t('当前对话或文件恢复正在运行'))
         // An ordinary send builds on the rewound state, so the rewind can no longer be undone.
         return (resend = false) => {
+          if (c.root === store.lobby) c.root = newFolder(text)
           delete c.redo
           if (!resend) dropUndo(c)
           if (config) c.endpoint = config.url
@@ -787,48 +812,43 @@ app
         child.on('error', () => {})
         child.unref()
       },
-      // Moves the conversation to another folder. Claude Code keeps sessions per folder, so one that
-      // already has turns starts a new session there: earlier turns stay to read, but Claude no longer
-      // has them, and they lose their checkpoints, which belonged to the old session.
-      async changeFolder(id) {
+      // Moves the conversation to another project, or out of any when root is empty. The other blank
+      // conversations found there are named too: moving a blank one would leave two side by side.
+      async move(id, root) {
         const c = store.find(id)
+        if (root && !store.projects.includes(root)) throw Error(t('请先添加项目'))
         if (runner.active.has(id) || restoring.has(c.root)) throw Error(t('请等待当前操作结束'))
+        if (place(c) === root) return { chat: c, spare: [] }
         await runner.tails.get(id)?.cut()
-        const result = await dialog.showOpenDialog(win, {
-          title: t('选择这个会话使用的文件夹'),
-          defaultPath: c.root,
-          properties: ['openDirectory'],
-        })
-        if (result.canceled || !result.filePaths[0]) return c
-        const root = await fs.realpath(result.filePaths[0])
-        if (root === c.root) return c
-        // A pending undo belongs to the old folder and session; it is cleared while they still apply.
+        const spare = blank(c) ? store.blanks(root).map((o) => o.id) : []
+        const target = root || (c.events.length ? newFolder(c.title) : store.lobby)
+        // A pending undo belongs to the old folder; it is cleared while that still applies.
         dropUndo(c)
-        store.project(root)
-        c.root = root
-        if (c.events.length) {
-          for (const k of ['session', 'at', 'branch', 'context', 'suggestion', 'redo']) delete c[k]
-          for (const e of c.events) {
-            delete e.checkpoint
-            delete e.tail
-          }
+        const { root: old, loose } = c
+        rebase(c, target)
+        if (root) delete c.loose
+        else c.loose = true
+        if (loose) tidy(old)
+        if (c.events.length)
           c.events.push({
             kind: 'notice',
-            text: t('已改用文件夹 {folder}。之后的消息从新的上下文开始，Claude 不再记得上面的对话。', {
-              folder: root,
-            }),
+            text: root
+              ? t('已移到项目 {name}。Claude 记得上面的对话，之后在 {folder} 中工作。', {
+                  name: path.basename(root),
+                  folder: root,
+                })
+              : t('已移出项目。Claude 记得上面的对话，之后在 {folder} 中工作。', { folder: target }),
           })
-        }
         broadcast(c)
-        return c
+        return { chat: c, spare }
       },
       // Showing a file in Finder neither reads nor changes it, so files Claude edited outside the
       // project can be shown too; reading and writing stay limited to the project.
       async reveal(id, file) {
-        if (typeof file !== 'string' || file.includes('\0')) throw Error(t('文件不存在'))
+        if (typeof file !== 'string' || file.includes('\0')) throw Error(t('找不到文件'))
         const full = path.resolve(store.find(id).root, file)
         await fs.access(full).catch(() => {
-          throw Error(t('文件不存在'))
+          throw Error(t('找不到文件'))
         })
         shell.showItemInFolder(full)
       },
@@ -851,6 +871,11 @@ app
         minWidth: 760,
         minHeight: 550,
         autoHideMenuBar: true,
+        // On macOS the sidebar runs up to the top edge, with the window's buttons on its first row
+        // (46px high, see layout.css). Windows keeps its own title bar.
+        ...(process.platform === 'darwin'
+          ? { titleBarStyle: 'hidden', trafficLightPosition: { x: 16, y: 16 } }
+          : {}),
         webPreferences: {
           preload: path.join(base, 'preload.cjs'),
           sandbox: true,
@@ -859,6 +884,11 @@ app
         },
       })
       win.removeMenu()
+      // In full screen macOS hides the window's buttons, and the room kept for them goes too.
+      const full = (on) => win.webContents.send('fullscreen', on)
+      win.on('enter-full-screen', () => full(true))
+      win.on('leave-full-screen', () => full(false))
+      win.webContents.on('did-finish-load', () => full(win.isFullScreen()))
       win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
       win.webContents.on('will-navigate', (e) => e.preventDefault())
       // Only writing to the clipboard is allowed; everything else a page can ask for is refused.
