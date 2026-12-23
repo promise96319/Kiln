@@ -1710,8 +1710,8 @@ export function QuickReplies({ chat, stamp }: { chat: string; stamp: number }) {
   if (closed) return null
   return (
     <Flex align="center" gap={8} className="quick">
-      <Button onClick={() => answer(yes)}>
-        {t('好的')} <kbd>Ctrl+Enter</kbd>
+      <Button type="primary" onClick={() => answer(yes)}>
+        {t('好的')} <kbd>{navigator.platform.startsWith('Mac') ? '⌘↵' : 'Ctrl+Enter'}</kbd>
       </Button>
       <Button onClick={() => answer(no)}>{t('先不用')}</Button>
       <Button

@@ -1819,11 +1819,16 @@ body {
 
 /* Quick answers under a reply that asked yes or no. */
 .stream .quick {
-  margin-top: -4px;
+  margin-top: 2px;
+}
+.stream .quick .ant-btn:not(.ant-btn-icon-only) {
+  height: 36px;
+  padding-inline: 18px;
+  font-weight: 500;
 }
 .stream .quick kbd {
   margin-left: 6px;
-  color: var(--e-quiet);
+  opacity: 0.6;
   font-family: inherit;
   font-size: 12px;
 }
