@@ -49,6 +49,8 @@ export type Item = {
   away?: boolean
   // On a prompt: its turn was stopped, refused or failed before it ran to its end.
   halted?: boolean
+  // On a notice: worth knowing, worth a look, or something that went wrong.
+  tone?: 'info' | 'warn' | 'error'
 }
 export type Row = { gap?: boolean; sign?: string; a?: number; b?: number; text?: string }
 export type Todo = { id: string; text: string; doing?: string; status: string }
@@ -165,6 +167,18 @@ export const shortcut = (key: string) =>
     ? (key.startsWith('Shift ') ? '⇧⌘' : '⌘') + key.replace('Shift ', '').replace('Enter', '↵')
     : 'Ctrl ' + key
 export const basename = (file: string) => file.split(/[\\/]/).pop() || file
+// claude-opus-5-5 → Opus 5.5, claude-sonnet-4-5-20250929 → Sonnet 4.5, claude-opus-4-6[1m] → Opus 4.6 1M.
+// Anything that is not a Claude model ID (a gateway's own name) reads as nothing, so the caller falls back.
+export function pretty(id?: string) {
+  const m = id
+    ?.trim()
+    .match(
+      /^(?:anthropic\.|us\.anthropic\.)?claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(?:-v\d+(?::\d+)?)?(\[1m\])?$/i,
+    )
+  if (!m) return ''
+  const family = m[1][0].toUpperCase() + m[1].slice(1).toLowerCase()
+  return family + ' ' + m[2] + (m[3] ? '.' + m[3] : '') + (m[4] ? ' 1M' : '')
+}
 export const running = (c: Chat) => ['waiting', 'busy'].includes(c.status)
 export function saved<T>(key: string, value: T): T {
   try {

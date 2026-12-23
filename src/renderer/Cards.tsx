@@ -1,8 +1,5 @@
 import type React from 'react'
-import { isValidElement, useEffect, useMemo, useRef, useState, memo } from 'react'
-import Markdown, { type Components } from 'react-markdown'
-import gfm from 'remark-gfm'
-import breaks from 'remark-breaks'
+import { useContext, useEffect, useRef, useState, memo } from 'react'
 import {
   ArrowRight,
   ArrowUp,
@@ -10,17 +7,16 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Circle,
+  CircleAlert,
   CircleCheck,
-  CircleDashed,
   CircleDot,
   CircleMinus,
-  CodeXml,
-  Copy,
-  FileCode2,
   GitFork,
   Info,
   LoaderCircle,
   Pencil,
+  TriangleAlert,
   Undo2,
   X,
 } from 'lucide-react'
@@ -29,7 +25,6 @@ import {
   Button,
   Card,
   Checkbox,
-  Collapse,
   Dropdown,
   Flex,
   Input,
@@ -38,8 +33,6 @@ import {
   Select,
   Space,
   Spin,
-  Tag,
-  Tooltip,
   Typography,
   type InputRef,
 } from 'antd'
@@ -58,219 +51,26 @@ import {
   type View,
 } from './types'
 import { intake, limits, Pictures } from './Attach'
-import { useLook } from './theme'
+import { Act, Box, Code, Copied, Fold, Mark, Web, Where, beyond, local } from './Markdown'
+import {
+  Diff,
+  Line,
+  Lines,
+  ToolGroup,
+  args,
+  commands,
+  created,
+  label,
+  shellOf,
+  toolName,
+  total,
+  writes,
+} from './Tools'
+import { FileIcon } from './FileIcon'
 import { t, either, locale } from './i18n'
 
-// The conversation: prompts, replies, tool calls, and the cards that ask the user something.
-export function Mark({ text, open }: { text?: string; open?: (path: string, line?: number) => void }) {
-  const latest = useRef(open)
-  useEffect(() => {
-    latest.current = open
-  })
-  const links = !!open
-  // The same functions from one render to the next: with new ones React would rebuild every code
-  // block, and its copy button would forget that it was just pressed.
-  const components = useMemo<Components>(
-    () => ({
-      img: ({ alt }) => <span>{alt}</span>,
-      pre: ({ children }) => (
-        <Code
-          language={
-            isValidElement(children)
-              ? /language-([\w+#-]+)/.exec(
-                  String((children.props as { className?: string }).className ?? ''),
-                )?.[1]
-              : undefined
-          }
-        >
-          {children}
-        </Code>
-      ),
-      // Wide tables scroll inside their frame.
-      table: ({ children }) => (
-        <div className="tableframe">
-          <table>{children}</table>
-        </div>
-      ),
-      a: ({ href, children }) => {
-        if (href && /^(https?|mailto):/i.test(href)) {
-          // An address written as it is runs on into Chinese punctuation, which Markdown does not end
-          // it at: only the part before is the link.
-          const bare = typeof children === 'string' && /^(https?:\/\/|www\.)/i.test(children)
-          const end = bare ? children.search(/[，。；：！？、（）《》「」『』【】“”‘’…]/) : -1
-          const shown = end > 0 ? (children as string).slice(0, end) : children
-          const url = end > 0 ? (/^www/i.test(shown as string) ? 'http://' : '') + shown : href
-          return (
-            <>
-              {/* The main process opens it in the browser. */}
-              <Typography.Link href={url} target="_blank" title={url}>
-                {shown}
-              </Typography.Link>
-              {end > 0 && (children as string).slice(end)}
-            </>
-          )
-        }
-        const match = href?.match(/^([^:?#]+)(?:#L(\d+))?$/)
-        if (!match || !links) return <span title={href}>{children}</span>
-        return (
-          <Typography.Link
-            onClick={() => {
-              try {
-                latest.current?.(decodeURIComponent(match[1]), Number(match[2]))
-              } catch (e) {
-                report(e)
-              }
-            }}
-          >
-            {children}
-          </Typography.Link>
-        )
-      },
-    }),
-    [links],
-  )
-  return (
-    <Typography className="markdown">
-      {/* A single line break is kept, as Claude desktop shows it: a bold lead-in, its text below. */}
-      <Markdown remarkPlugins={[gfm, breaks]} components={components}>
-        {text}
-      </Markdown>
-    </Typography>
-  )
-}
-// A quiet icon button that names itself shortly after the pointer rests on it.
-function Act({
-  label,
-  hint = label,
-  icon,
-  disabled,
-  onClick,
-}: {
-  label: string
-  // Said instead of the label, such as why the button is off.
-  hint?: string
-  icon: React.ReactNode
-  disabled?: boolean
-  onClick: () => void
-}) {
-  return (
-    <Tooltip
-      title={hint}
-      placement="bottom"
-      arrow={false}
-      mouseEnterDelay={0.3}
-      classNames={{ root: 'actHint' }}
-    >
-      {/* A disabled button gets no pointer events, so the hint listens on what is around it. */}
-      <span className="act">
-        <Button
-          type="text"
-          size="small"
-          aria-label={label}
-          icon={icon}
-          disabled={disabled}
-          onClick={onClick}
-        />
-      </span>
-    </Tooltip>
-  )
-}
-function Copied({ text, title }: { text: () => string; title: string }) {
-  const [done, set] = useState(false)
-  return (
-    <Act
-      label={title}
-      hint={done ? t('已复制') : title}
-      icon={done ? <Check /> : <Copy />}
-      onClick={() =>
-        navigator.clipboard
-          .writeText(text())
-          .then(() => {
-            set(true)
-            setTimeout(() => set(false), 1600)
-          })
-          .catch(report)
-      }
-    />
-  )
-}
-// The text inside rendered Markdown, such as a fenced block's <code>.
-const plain = (node: React.ReactNode): string =>
-  typeof node === 'string' || typeof node === 'number'
-    ? String(node)
-    : Array.isArray(node)
-      ? node.map(plain).join('')
-      : isValidElement(node)
-        ? plain((node.props as { children?: React.ReactNode }).children)
-        : ''
-// What a fence calls its language, written out where the short form is not the name.
-const languageNames: Record<string, string> = {
-  bash: 'Bash',
-  c: 'C',
-  cpp: 'C++',
-  cs: 'C#',
-  csharp: 'C#',
-  css: 'CSS',
-  diff: 'Diff',
-  go: 'Go',
-  html: 'HTML',
-  java: 'Java',
-  javascript: 'JavaScript',
-  js: 'JavaScript',
-  json: 'JSON',
-  jsx: 'JSX',
-  markdown: 'Markdown',
-  md: 'Markdown',
-  mjs: 'JavaScript',
-  py: 'Python',
-  python: 'Python',
-  rs: 'Rust',
-  rust: 'Rust',
-  sh: 'Shell',
-  shell: 'Shell',
-  sql: 'SQL',
-  toml: 'TOML',
-  ts: 'TypeScript',
-  tsx: 'TSX',
-  typescript: 'TypeScript',
-  xml: 'XML',
-  yaml: 'YAML',
-  yml: 'YAML',
-  zsh: 'Zsh',
-}
-const languageName = (language = '') =>
-  !language || /^(text|txt|plain|plaintext)$/i.test(language)
-    ? t('纯文本')
-    : (languageNames[language.toLowerCase()] ?? language)
-// A code block, coloured by Monaco when its language is known. While a reply streams in, the
-// last colouring stays up until the next one is ready, so the block does not flicker. A new theme
-// colours it again.
-function Code({ children, language }: { children?: React.ReactNode; language?: string }) {
-  const text = plain(children)
-  const [html, paint] = useState('')
-  const { palette } = useLook()
-  useEffect(() => {
-    if (!language || !text) return paint('')
-    let live = true
-    import('./colorize')
-      .then((m) => m.colorize(text, language, palette))
-      .then((result) => live && paint(result))
-      .catch(() => live && paint(''))
-    return () => {
-      live = false
-    }
-  }, [text, language, palette])
-  return (
-    <div className="codeblock">
-      <Flex align="center" gap={8} className="top">
-        <CodeXml />
-        <span className="grow">{languageName(language)}</span>
-        <Copied title={t('复制代码')} text={() => text} />
-      </Flex>
-      {html ? <pre dangerouslySetInnerHTML={{ __html: html }} /> : <pre>{children}</pre>}
-    </div>
-  )
-}
+// The conversation: prompts, replies, and the cards that ask the user something. Text is drawn by
+// Markdown.tsx, tool calls by Tools.tsx.
 type Choice = [name: string, note: string | undefined, act: () => void, keys?: string]
 // A main action with the less common ones folded behind an arrow.
 function Split({
@@ -422,86 +222,87 @@ function Questions({
   })
   const count = current.selected.length + (current.other.trim() ? 1 : 0)
   const last = step + 1 === list.length
-  const mark = (on: boolean, i: number) =>
-    q.multiSelect ? (
-      <span className={'box ' + (on ? 'checked' : '')}>{on && <Check />}</span>
-    ) : (
-      <kbd>{letter(i)}</kbd>
-    )
+  const mark = (on: boolean, i: number) => (q.multiSelect ? <Box on={on} /> : <kbd>{letter(i)}</kbd>)
+  // Previews are compared side by side with the choices: the one pointed at shows its own.
+  const previews = q.options.some((o) => o.preview)
+  const chosen = q.options.find((o) => current.selected.includes(o.label))
+  const seen = q.options[active] ?? chosen
   return (
     <>
       <div className="ask">{q.question}</div>
-      <div className="answers" role="group" aria-label={q.question}>
-        {q.options.map((o, i) => {
-          const on = current.selected.includes(o.label)
-          return (
+      <div className={previews ? 'beside' : ''}>
+        <div className="answers" role="group" aria-label={q.question}>
+          {q.options.map((o, i) => {
+            const on = current.selected.includes(o.label)
+            return (
+              <Button
+                key={o.label + step}
+                type="text"
+                block
+                className={'answer ' + (active === i ? 'active ' : '') + (on ? 'on' : '')}
+                aria-pressed={on}
+                onMouseMove={() => highlight(i)}
+                onClick={() => select(o.label)}
+              >
+                {mark(on, i)}
+                <span className="label">
+                  {o.label}
+                  {o.description && <small>{o.description}</small>}
+                </span>
+                {on && !q.multiSelect ? <Check /> : !q.multiSelect && !previews && <ArrowRight />}
+              </Button>
+            )
+          })}
+          {typed ? (
+            <div className="answer custom">
+              <Input
+                key={step}
+                ref={other}
+                variant="borderless"
+                placeholder={t('其他回答')}
+                aria-label={t('其他回答')}
+                value={current.other}
+                onChange={(e) => change(q.multiSelect ? current.selected : [], e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing || e.keyCode === 229) return
+                  if (e.key === 'Enter') advance()
+                  else if (e.key === 'Escape') {
+                    if (!current.other) type(false)
+                    other.current?.blur()
+                  } else return
+                  e.preventDefault()
+                  e.stopPropagation()
+                }}
+              />
+              {!q.multiSelect && (
+                <Button
+                  type="primary"
+                  size="small"
+                  className="send"
+                  aria-label={t('提交')}
+                  icon={<ArrowUp />}
+                  disabled={!current.other.trim()}
+                  onClick={() => advance()}
+                />
+              )}
+            </div>
+          ) : (
             <Button
-              key={o.label + step}
               type="text"
               block
-              className={'answer ' + (active === i ? 'active' : '')}
-              aria-pressed={on}
-              onMouseMove={() => highlight(i)}
-              onClick={() => select(o.label)}
+              className={'answer ' + (active === q.options.length ? 'active' : '')}
+              onMouseMove={() => highlight(q.options.length)}
+              onClick={() => choose(q.options.length)}
             >
-              {mark(on, i)}
+              {mark(false, q.options.length)}
               <span className="label">
-                {o.label}
-                {o.description && <small>{o.description}</small>}
-                {on && o.preview && <pre className="preview">{o.preview}</pre>}
+                <em>{t('其他回答')}</em>
               </span>
-              {!q.multiSelect && <ArrowRight />}
+              {!q.multiSelect && !previews && <ArrowRight />}
             </Button>
-          )
-        })}
-        {typed ? (
-          <div className="answer custom">
-            <Input
-              key={step}
-              ref={other}
-              variant="borderless"
-              placeholder={t('其他回答')}
-              aria-label={t('其他回答')}
-              value={current.other}
-              onChange={(e) => change(q.multiSelect ? current.selected : [], e.target.value)}
-              onKeyDown={(e) => {
-                if (e.nativeEvent.isComposing || e.keyCode === 229) return
-                if (e.key === 'Enter') advance()
-                else if (e.key === 'Escape') {
-                  if (!current.other) type(false)
-                  other.current?.blur()
-                } else return
-                e.preventDefault()
-                e.stopPropagation()
-              }}
-            />
-            {!q.multiSelect && (
-              <Button
-                type="primary"
-                size="small"
-                className="send"
-                aria-label={t('提交')}
-                icon={<ArrowUp />}
-                disabled={!current.other.trim()}
-                onClick={() => advance()}
-              />
-            )}
-          </div>
-        ) : (
-          <Button
-            type="text"
-            block
-            className={'answer ' + (active === q.options.length ? 'active' : '')}
-            onMouseMove={() => highlight(q.options.length)}
-            onClick={() => choose(q.options.length)}
-          >
-            {mark(false, q.options.length)}
-            <span className="label">
-              <em>{t('其他回答')}</em>
-            </span>
-            {!q.multiSelect && <ArrowRight />}
-          </Button>
-        )}
+          )}
+        </div>
+        {previews && <pre className="preview">{seen?.preview ?? ''}</pre>}
       </div>
       <Flex align="center" gap={2} className="footer">
         {list.length > 1 && (
@@ -548,53 +349,49 @@ function Questions({
 // the command for shell calls, and the raw arguments for everything else.
 function Proposal({ item }: { item: Item }) {
   const input = (item.input ?? {}) as Record<string, any>
-  const path = (file: string) => (
-    <Typography.Text code className="path">
-      {file}
-    </Typography.Text>
-  )
-  if (item.diff?.length) {
-    // A new file has only its own line numbers; an edit shows the old and the new side by side.
-    const fresh = item.diff.every((row) => row.sign === '+')
+  const { open, root } = useContext(Where)
+  const path = (file: string) => {
+    const inside = local(file, root)
     return (
-      <>
-        {path(input.file_path)}
-        <div className="diff">
-          {item.diff.map((row, i) =>
-            row.gap ? (
-              <div key={i} className="gap">
-                ⋯
-              </div>
-            ) : (
-              <div key={i} className={row.sign === '+' ? 'added' : row.sign === '-' ? 'removed' : ''}>
-                {!fresh && <span className="no">{row.a}</span>}
-                <span className="no">{row.b}</span>
-                <span className="sign">{row.sign}</span>
-                <code>{row.text}</code>
-              </div>
-            ),
-          )}
-        </div>
-      </>
+      <div className="where">
+        <FileIcon path={file} />
+        {inside && open && item.exists !== false ? (
+          <Typography.Link title={file} onClick={() => open(inside)}>
+            {inside}
+          </Typography.Link>
+        ) : (
+          <span title={file}>{inside ?? file}</span>
+        )}
+      </div>
     )
   }
+  if (item.diff?.length)
+    return (
+      <div className="toolblock">
+        {path(input.file_path)}
+        <Fold lines={item.diff.length} keep={20}>
+          <Diff rows={item.diff} file={input.file_path} />
+        </Fold>
+      </div>
+    )
   if (typeof input.file_path === 'string')
     return (
       <>
         {path(input.file_path)}
-        <Code>{JSON.stringify({ ...input, file_path: undefined }, null, 2)}</Code>
+        <Code text={JSON.stringify({ ...input, file_path: undefined }, null, 2)} language="json" />
       </>
     )
   if (typeof input.command === 'string')
     return (
       <>
-        {input.description && <Typography.Paragraph>{input.description}</Typography.Paragraph>}
-        <Code>{input.command}</Code>
+        {input.description && <div className="why">{input.description}</div>}
+        <Code text={input.command} language={shellOf(item.name)} />
       </>
     )
-  return <Code>{JSON.stringify(item.input, null, 2)}</Code>
+  return Object.keys(input).length ? (
+    <Code text={JSON.stringify(input, null, 2)} language="json" />
+  ) : null
 }
-const commands = ['Bash', 'PowerShell']
 // Replies the desktop process stores on a request, in the language of the time; shown in the current one.
 // i18n: zh — source texts, compared with either() and shown through t()
 const settledReplies = ['已批准', '已始终允许', '已取消', '已拒绝']
@@ -613,7 +410,7 @@ function asks(item: Item) {
   if (['Edit', 'MultiEdit', 'NotebookEdit'].includes(item.name!))
     return t('允许 Claude 编辑 {file}？', { file })
   if (commands.includes(item.name!)) return t('允许 Claude 运行此命令？')
-  return t('允许 Claude 使用 {tool}？', { tool: item.name })
+  return t('允许 Claude 使用 {tool}？', { tool: toolName(item.name) })
 }
 // The plan's own heading names it; without one its first line does.
 const heading = (plan?: string) =>
@@ -622,6 +419,8 @@ const heading = (plan?: string) =>
     .map((line) => line.replace(/^#+\s*/, '').trim())
     .find(Boolean)
     ?.slice(0, 80) || t('实施计划')
+// The plan without that heading, which the card already shows as its title.
+const body = (plan = '') => plan.replace(/^\s*#+[^\n]*\n*/, '')
 // A card's buttons give way to one line of text when the user wants to say what to do instead.
 function Remark({
   placeholder,
@@ -687,15 +486,20 @@ function Request({ item, chat }: { item: Item; chat: string }) {
     if (question)
       return item.answers ? (
         <div className="answered">
-          {Object.entries(item.answers).map(([q, v]) => (
-            <div key={q}>
-              {q}
-              <strong>
-                <Check />
-                <span>{v}</span>
-              </strong>
-            </div>
-          ))}
+          {Object.entries(item.answers).map(([q, v]) => {
+            const several = (list as Question[]).find((x) => x.question === q)?.multiSelect
+            return (
+              <div key={q}>
+                {q}
+                {(several ? v.split(', ') : [v]).map((answer) => (
+                  <strong key={answer}>
+                    <Check />
+                    <span>{answer}</span>
+                  </strong>
+                ))}
+              </div>
+            )
+          })}
         </div>
       ) : (
         <Typography.Text type="secondary" className="resolved">
@@ -705,30 +509,24 @@ function Request({ item, chat }: { item: Item; chat: string }) {
     const settled = settledReplies.some((r) => either(item.reply, r))
     if (plan)
       return (
-        <Collapse
-          ghost
-          size="small"
+        <Line
           className="tools"
-          items={[
-            {
-              key: 'plan',
-              // i18n: zh — a stored reply, compared in either language
-              label: either(item.reply, '已批准')
-                ? t('已提出计划“{plan}” 已批准', { plan: heading(item.input?.plan) })
-                : t('已提出计划“{plan}” 未批准', { plan: heading(item.input?.plan) }),
-              children: (
-                <>
-                  <Mark text={item.input?.plan} />
-                  {!settled && (
-                    <Typography.Paragraph>
-                      {t('修改意见：{reply}', { reply: item.reply })}
-                    </Typography.Paragraph>
-                  )}
-                </>
-              ),
-            },
-          ]}
-        />
+          label={
+            <span className="said">
+              {
+                // i18n: zh — a stored reply, compared in either language
+                either(item.reply, '已批准')
+                  ? t('已提出计划“{plan}” 已批准', { plan: heading(item.input?.plan) })
+                  : t('已提出计划“{plan}” 未批准', { plan: heading(item.input?.plan) })
+              }
+            </span>
+          }
+        >
+          <div className="toolblock past">
+            <Mark text={body(item.input?.plan)} />
+            {!settled && <div className="why">{t('修改意见：{reply}', { reply: item.reply })}</div>}
+          </div>
+        </Line>
       )
     // The tool's own row says how the call ended; only what the user wrote is worth repeating.
     return settled ? null : (
@@ -746,14 +544,16 @@ function Request({ item, chat }: { item: Item; chat: string }) {
   if (plan)
     return (
       <Card size="small" className="card">
-        <Typography.Text type="secondary">{t('Claude 提出了一个计划')}</Typography.Text>
-        <Typography.Title level={5}>{heading(item.input?.plan)}</Typography.Title>
-        {item.input?.plan && (
-          <Button type="link" size="small" className="toggle" onClick={() => show(!shown)}>
-            {shown ? t('收起计划') : t('打开计划')}
-          </Button>
-        )}
-        {shown && item.input?.plan && <Mark text={item.input.plan} />}
+        <Flex align="center" gap={8} className="kicker">
+          <span className="grow">{t('Claude 提出了一个计划')}</span>
+          {item.input?.plan && (
+            <Button type="text" size="small" className="toggle" onClick={() => show(!shown)}>
+              {shown ? t('收起计划') : t('打开计划')}
+            </Button>
+          )}
+        </Flex>
+        <div className="planTitle">{heading(item.input?.plan)}</div>
+        {shown && item.input?.plan && <Mark text={body(item.input.plan)} />}
         {noting ? (
           <Remark
             placeholder={t('需要更改哪些内容？')}
@@ -856,19 +656,17 @@ function Reply({
   chat,
   final,
   end,
-  open,
 }: {
   item: Item
   chat: string
   final: boolean
   // Where this reply's turn stops, when it is the turn's last reply and nothing is running.
   end?: number
-  open: (file: string, line?: number) => void
 }) {
   const [now, look] = useState(Date.now)
   return (
     <article className={'assistant ' + (final ? 'final' : '')} onMouseEnter={() => look(Date.now())}>
-      <Mark text={item.text} open={open} />
+      <Mark text={item.text} />
       {/* Only the reply that ends a turn has actions; replies between tool calls are steps of it. */}
       {final && (
         <Flex align="center" className="actions">
@@ -1008,7 +806,7 @@ function Rewrite({
         }
       >
         {t(
-          '您的编辑将替换原始消息，并将其后的所有内容移出对话，期间 Claude 对文件的改动也会回退。之后可以撤销。',
+          '你的编辑将替换原始消息，并将其后的所有内容移出对话，期间 Claude 对文件的改动也会回退。之后可以撤销。',
         )}
       </Modal>
       {explained && <Typography.Text type="secondary">{consequence}</Typography.Text>}
@@ -1130,7 +928,7 @@ function Back({ item, chat, close }: { item: Item; chat: string; close: () => vo
             >
               {files.map((file) => (
                 <Typography.Text key={file} ellipsis title={file} className="file">
-                  <FileCode2 /> {basename(file)}
+                  <FileIcon path={file} /> {basename(file)}
                 </Typography.Text>
               ))}
             </Card>
@@ -1150,6 +948,69 @@ function Back({ item, chat, close }: { item: Item; chat: string; close: () => vo
       )}
       {error && <Alert type="error" showIcon title={error} />}
     </Modal>
+  )
+}
+// A prompt keeps what was typed, down to its marks: only addresses, code, files, commands and the Bots
+// called by name are set off. Its Markdown is not drawn, since the user did not write it to be drawn.
+const pieces = /(`[^`\n]+`)|(https?:\/\/[^\s<>"']+)|(?<=^|\s)(@"[^"\n]+"|@[^\s@，。；：？！、,;:!?]+)/g
+function Typed({ text, head }: { text: string; head: boolean }) {
+  const { root, open } = useContext(Where)
+  const out: React.ReactNode[] = []
+  let at = 0
+  // Only the very start of a prompt can be a command.
+  const command = head ? /^\/[\w:-]+(?=\s|$)/.exec(text)?.[0] : undefined
+  if (command) {
+    out.push(
+      <span key="command" className="ref">
+        {command}
+      </span>,
+    )
+    at = command.length
+  }
+  for (const m of text.matchAll(pieces)) {
+    if (m.index < at) continue
+    let piece = m[0]
+    let node: React.ReactNode
+    if (m[1]) node = <code>{piece.slice(1, -1)}</code>
+    else if (m[2]) {
+      const end = piece.search(beyond)
+      piece = (end > 0 ? piece.slice(0, end) : piece).replace(/[.,;:!?)]+$/, '')
+      node = <Web url={piece}>{piece}</Web>
+    } else {
+      const name = piece.slice(1).replace(/^"|"$/g, '')
+      const path = open && /[./]/.test(name) ? local(name, root) : undefined
+      node = path ? (
+        <button type="button" className="ref" title={path} onClick={() => open!(path)}>
+          {piece}
+        </button>
+      ) : (
+        <span className="ref">{piece}</span>
+      )
+    }
+    out.push(text.slice(at, m.index), <span key={m.index}>{node}</span>)
+    at = m.index + piece.length
+  }
+  out.push(text.slice(at))
+  return out
+}
+function Words({ text }: { text: string }) {
+  // Every second part is the inside of a fence.
+  const parts = text.split(/(?:^|\n)```([\w+#-]*\n[\s\S]*?)\n?```(?=\n|$)/)
+  // About how many lines it takes in the bubble, where some forty wide characters fit in one.
+  const wide = (line: string) => line.replace(/[^\x00-\xff]/g, '  ').length
+  const lines = text.split('\n').reduce((sum, line) => sum + Math.max(1, Math.ceil(wide(line) / 76)), 0)
+  return (
+    <Fold lines={lines} keep={10}>
+      <div className="words">
+        {parts.map((part, i) =>
+          i % 2 ? (
+            <Code key={i} language={part.split('\n', 1)[0]} text={part.slice(part.indexOf('\n') + 1)} />
+          ) : (
+            <Typed key={i} head={!i} text={i ? part.replace(/^\n+/, '') : part} />
+          ),
+        )}
+      </div>
+    </Fold>
   )
 }
 function Prompt({
@@ -1203,9 +1064,9 @@ function Prompt({
   if (editing && !reason)
     return <Rewrite item={item} chat={chat} root={root} close={() => edit(false)} />
   return (
-    <article className="user" onMouseEnter={() => look(Date.now())}>
+    <article className={'user ' + (item.text ? '' : 'bare')} onMouseEnter={() => look(Date.now())}>
       <Pictures list={item.images} />
-      {item.text && <div>{item.text}</div>}
+      {item.text && <Words text={item.text} />}
       <Flex align="center" className="actions">
         <Sent time={item.time} now={now} />
         {actions.map(([label, icon, act]) => (
@@ -1235,174 +1096,6 @@ function Prompt({
     </article>
   )
 }
-// Tool calls read as what was done, not which tool did it: a verb, then what it acted on.
-type Kind = 'read' | 'write' | 'edit' | 'run' | 'search' | 'web' | 'agent' | 'other'
-// doing: in progress; done: finished; tried: refused or failed; many: a finished group of them.
-const kinds: Record<
-  Kind,
-  { doing: string; done: string; tried: string; many: (count: number) => string }
-> = {
-  read: {
-    doing: t('正在读取'),
-    done: t('已读取'),
-    tried: t('尝试读取'),
-    many: (count) => t('已读取 {count} 个文件', { count }),
-  },
-  write: {
-    doing: t('正在写入'),
-    done: t('已创建'),
-    tried: t('尝试创建'),
-    many: (count) => t('已创建 {count} 个文件', { count }),
-  },
-  edit: {
-    doing: t('正在编辑'),
-    done: t('已编辑'),
-    tried: t('尝试编辑'),
-    many: (count) => t('已编辑 {count} 个文件', { count }),
-  },
-  run: {
-    doing: t('正在运行命令'),
-    done: t('已运行'),
-    tried: t('尝试运行'),
-    many: (count) => t('已运行 {count} 个命令', { count }),
-  },
-  search: {
-    doing: t('正在搜索'),
-    done: t('已搜索'),
-    tried: t('尝试搜索'),
-    many: (count) => t('已搜索 {count} 次', { count }),
-  },
-  web: {
-    doing: t('正在查询网页'),
-    done: t('已查询网页'),
-    tried: t('尝试查询网页'),
-    many: (count) => t('已查询网页 {count} 次', { count }),
-  },
-  agent: {
-    doing: t('正在执行子任务'),
-    done: t('已派出'),
-    tried: t('尝试派出'),
-    many: (count) => t('已派出 {count} 个子任务', { count }),
-  },
-  other: {
-    doing: t('正在调用'),
-    done: t('已调用'),
-    tried: t('尝试调用'),
-    many: (count) => t('已调用 {count} 个工具', { count }),
-  },
-}
-const named: Record<string, Kind> = {
-  Read: 'read',
-  Write: 'write',
-  Edit: 'edit',
-  MultiEdit: 'edit',
-  NotebookEdit: 'edit',
-  Bash: 'run',
-  PowerShell: 'run',
-  Grep: 'search',
-  Glob: 'search',
-  WebFetch: 'web',
-  WebSearch: 'web',
-  Task: 'agent',
-  Agent: 'agent',
-}
-const created = (tool: Item) => tool.name === 'Write' && /created/i.test(tool.output || '')
-// Writing over a file that was already there is an edit.
-const kindOf = (tool: Item): Kind => {
-  const kind = named[tool.name || ''] ?? 'other'
-  return kind === 'write' && tool.state === 'done' && !created(tool) ? 'edit' : kind
-}
-// The stored arguments are cut off when long, and then there is nothing to read from them.
-function args(tool: Item): Record<string, unknown> {
-  try {
-    return JSON.parse(tool.text || '{}')
-  } catch {
-    return {}
-  }
-}
-function label(tool: Item) {
-  const kind = kindOf(tool)
-  const { doing, done, tried } = kinds[kind]
-  const input = args(tool)
-  const first = (value: unknown) =>
-    typeof value === 'string' ? value.trim().split('\n')[0].slice(0, 80) : ''
-  const subject =
-    kind === 'run'
-      ? first(input.description) || first(input.command)
-      : kind === 'search'
-        ? first(input.pattern)
-        : kind === 'web'
-          ? first(input.query) || first(input.url)
-          : kind === 'agent'
-            ? first(input.description)
-            : kind === 'other'
-              ? tool.name
-              : tool.file && basename(tool.file)
-  // A command's own description already says what it does.
-  if (kind === 'run' && subject && tool.state) return subject
-  // A call that was refused or failed only tried.
-  const verb = !tool.state ? doing : tool.refused || tool.state === 'error' ? tried : done
-  return [verb, subject].join(' ')
-}
-// How a call ended, when it did not simply finish.
-type End = 'error' | 'refused' | 'stopped'
-const endOf = (tool: Item): End | '' =>
-  tool.refused
-    ? 'refused'
-    : tool.state === 'error'
-      ? 'error'
-      : tool.state && tool.state !== 'done'
-        ? 'stopped'
-        : ''
-const ends: Record<End, { word: string; many: (count: number) => string }> = {
-  error: { word: t('失败'), many: (count) => t('{count} 个失败', { count }) },
-  refused: { word: t('已拒绝'), many: (count) => t('{count} 个已拒绝', { count }) },
-  stopped: { word: t('已停止'), many: (count) => t('{count} 个已停止', { count }) },
-}
-const fate = (tool: Item) => {
-  const end = endOf(tool)
-  return end ? ends[end].word : ''
-}
-function Fate({ tool }: { tool: Item }) {
-  const end = endOf(tool)
-  return end ? <Tag color={end === 'error' ? 'error' : 'default'}>{ends[end].word}</Tag> : null
-}
-function outline(items: Item[]) {
-  const finished = items.filter((x) => x.state)
-  if (finished.length === 1) return [label(finished[0]), fate(finished[0])].filter(Boolean).join(' ')
-  const groups = new Map<Kind, Item[]>()
-  for (const tool of finished) groups.set(kindOf(tool), [...(groups.get(kindOf(tool)) ?? []), tool])
-  const parts = [...groups].map(([kind, list]) => {
-    const { done, many } = kinds[kind]
-    const file = list.length === 1 && ['read', 'write', 'edit'].includes(kind) && list[0].file
-    return file ? done + ' ' + basename(file) : many(list.length)
-  })
-  const counted = (['error', 'refused', 'stopped'] as End[])
-    .map((end) => [items.filter((x) => endOf(x) === end).length, end] as const)
-    .filter(([count]) => count)
-    .map(([count, end]) => ends[end].many(count))
-  return parts.join(', ') + (counted.length ? t('（{list}）', { list: counted.join(t('，')) }) : '')
-}
-const total = (list: { added?: number; removed?: number; state?: string }[]) => ({
-  added: list.reduce((sum, x) => sum + ((x.state ?? 'done') === 'done' ? (x.added ?? 0) : 0), 0),
-  removed: list.reduce((sum, x) => sum + ((x.state ?? 'done') === 'done' ? (x.removed ?? 0) : 0), 0),
-})
-export function Lines({ added, removed }: { added?: number; removed?: number }) {
-  return (
-    <>
-      {!!added && (
-        <Typography.Text type="success" className="lines">
-          +{added}
-        </Typography.Text>
-      )}
-      {!!removed && (
-        <Typography.Text type="danger" className="lines">
-          −{removed}
-        </Typography.Text>
-      )}
-    </>
-  )
-}
 // first/last: the turn's first and last calls on the file. calls: every call on it, given when not
 // all of them kept their copies, so that the change is pieced together from their arguments instead.
 export type Change = {
@@ -1419,7 +1112,7 @@ export function changed(items: Item[]) {
   const files = new Map<string, Change & { kept: boolean; ids: string[] }>()
   for (const tool of items) {
     if (tool.kind !== 'tool' || tool.state !== 'done' || !tool.file) continue
-    if (!['write', 'edit'].includes(named[tool.name || ''])) continue
+    if (!writes(tool)) continue
     const change = files.get(tool.file) ?? {
       file: tool.file,
       added: 0,
@@ -1454,6 +1147,7 @@ export function Changes({
   latest: boolean
   open: (files: Change[]) => void
 }) {
+  const { root } = useContext(Where)
   const [busy, wait] = useState(false)
   async function undo() {
     wait(true)
@@ -1465,8 +1159,11 @@ export function Changes({
       wait(false)
     }
   }
+  const [all, showAll] = useState(false)
+  // One or two more are shown rather than counted.
+  const few = files.length > 7 && !all ? files.slice(0, 5) : files
   const action = turn.reverted ? (
-    <Typography.Text type="secondary">{t('已撤销')}</Typography.Text>
+    <span className="undone">{t('已撤销')}</span>
   ) : latest && turn.checkpoint && !turn.away ? (
     <Popconfirm
       title={t('撤销这一轮的改动？')}
@@ -1479,38 +1176,99 @@ export function Changes({
       </Button>
     </Popconfirm>
   ) : null
-  // As in the Claude app: a header with the count and undo, a row per file that opens its diff,
-  // and the totals with a way to open every diff of the turn.
+  // A header with the count, the totals, a way to open every diff of the turn, and undo; under it a row
+  // per file that opens its own diff.
   return (
-    <div className="changes">
+    <div className={'changes ' + (turn.reverted ? 'reverted' : '')}>
       <Flex align="center" className="head">
-        <span className="grow">{t('已更改 {count} 个文件', { count: files.length })}</span>
+        <span>{t('已更改 {count} 个文件', { count: files.length })}</span>
+        {files.length > 1 && <Lines {...total(files)} />}
+        <span className="grow" />
+        {files.length > 1 && (
+          <Button type="text" size="small" onClick={() => open(files)}>
+            {t('查看更改')}
+          </Button>
+        )}
         {action}
       </Flex>
-      {files.map((f) => (
-        <button
-          type="button"
-          className={'row ' + (f.created ? 'created' : '')}
-          key={f.file}
-          title={f.file}
-          onClick={() => open([f])}
-        >
-          <CodeXml />
-          <span className="name">{basename(f.file)}</span>
-          {f.created ? (
-            <Typography.Text type="success" className="lines">
-              A +{f.added}
-            </Typography.Text>
-          ) : (
+      {few.map((f) => {
+        const path = local(f.file, root) ?? f.file
+        const folder = path.slice(0, -basename(path).length).replace(/[\\/]$/, '')
+        return (
+          <button type="button" className="row" key={f.file} title={f.file} onClick={() => open([f])}>
+            <FileIcon path={f.file} />
+            <span className="name">{basename(path)}</span>
+            <span className="folder">{folder}</span>
+            {f.created && <span className="new">{t('新增##change')}</span>}
             <Lines {...f} />
-          )}
+          </button>
+        )
+      })}
+      {few.length < files.length && (
+        <button type="button" className="row more" onClick={() => showAll(true)}>
+          <ChevronDown />
+          {t('还有 {count} 个文件', { count: files.length - few.length })}
         </button>
-      ))}
-      <button type="button" className="sum" onClick={() => open(files)}>
-        {t('查看更改')}
-        <Lines {...total(files)} />
-      </button>
+      )}
     </div>
+  )
+}
+// Something said by Kiln, not by Claude. What is only worth knowing stands between two hairlines, small
+// and grey; what needs the user's attention is a block of its own, amber or red.
+function Notice({ tone = 'info', children }: { tone?: Tone; children: React.ReactNode }) {
+  return (
+    <div className={'notice ' + tone}>
+      {tone === 'warn' ? <TriangleAlert /> : tone === 'error' ? <CircleAlert /> : null}
+      {children}
+    </div>
+  )
+}
+type Tone = NonNullable<Item['tone']>
+// Notices stored before they had a tone are told apart by their text.
+// i18n: zh — compared with stored texts in either language
+const interrupted = '上次运行中断，可发送消息继续。'
+// i18n: zh — compared with stored texts in either language
+const compacted = '上下文已压缩，之前的对话仍可在上方查看。'
+// i18n: zh — how the stored texts about a move begin, in either language
+const moved = /^(已移到项目|已移出项目|Moved (to|out of) )/
+const toneOf = (item: Item): Tone =>
+  item.tone ?? (moved.test(item.text ?? '') ? 'info' : either(item.text, interrupted) ? 'warn' : 'error')
+// What an error from Claude's service means for the user, for the ones whose text is meant for programs.
+function meaning(text: string) {
+  const code = Number(/API Error:? ?(\d{3})/i.exec(text)?.[1])
+  if (code === 529 || /overloaded/i.test(text)) return t('Claude 服务繁忙，请稍后重试')
+  if (code === 429) return t('请求过于频繁，请稍后重试')
+  if (code === 401) return t('登录已失效，请在终端运行 claude 重新登录')
+  if (code >= 500) return t('Claude 服务暂时出错，请稍后重试')
+  if (/ECONNREFUSED|ENOTFOUND|ETIMEDOUT|ECONNRESET|fetch failed|Connection error/i.test(text))
+    return t('连接不上 Claude 服务，请检查网络')
+  // The service's own sentence, taken out of the JSON around it.
+  const said = /"message":\s*"((?:[^"\\]|\\.)*)"/.exec(text)?.[1]
+  try {
+    return said ? String(JSON.parse('"' + said + '"')) : ''
+  } catch {
+    return ''
+  }
+}
+function Failure({ text }: { text: string }) {
+  const [open, show] = useState(false)
+  const said = meaning(text)
+  if (!said || said === text)
+    return (
+      <Notice tone="error">
+        <span className="grow">{text}</span>
+      </Notice>
+    )
+  return (
+    <Notice tone="error">
+      <span className="grow">
+        {said}
+        {open && <pre>{text}</pre>}
+      </span>
+      <Button size="small" type="text" aria-expanded={open} onClick={() => show(!open)}>
+        {open ? t('收起') : t('详情')}
+      </Button>
+    </Notice>
   )
 }
 // Marks where the conversation was cut by a rewind or an edit, and takes the cut back.
@@ -1529,33 +1287,31 @@ export function Rewound({ chat, files, locked }: { chat: string; files: number; 
       wait(false)
     }
   }
+  if (changed)
+    return (
+      <Notice tone="warn">
+        <span className="grow">
+          {t('这些文件在回退后又被改过，撤销会覆盖它们：{files}', { files: changed.join(t('、')) })}
+        </span>
+        <Button size="small" type="text" onClick={() => warn(undefined)}>
+          {t('取消')}
+        </Button>
+        {!locked && (
+          <Button size="small" loading={busy} onClick={() => undo(true)}>
+            {t('仍然撤销')}
+          </Button>
+        )}
+      </Notice>
+    )
   return (
-    <Alert
-      className="rewound"
-      type={changed ? 'warning' : 'info'}
-      showIcon
-      title={
-        changed
-          ? t('这些文件在回退后又被改过，撤销会覆盖它们：{files}', { files: changed.join(t('、')) })
-          : files
-            ? t('已回退到此处，恢复了 {count} 个文件', { count: files })
-            : t('已回退到此处')
-      }
-      action={
-        <Space>
-          {changed && (
-            <Button size="small" onClick={() => warn(undefined)}>
-              {t('取消')}
-            </Button>
-          )}
-          {!locked && (
-            <Button size="small" loading={busy} onClick={() => undo(!!changed)}>
-              {changed ? t('仍然撤销') : t('撤销回退')}
-            </Button>
-          )}
-        </Space>
-      }
-    />
+    <Notice>
+      {files ? t('已回退到此处，恢复了 {count} 个文件', { count: files }) : t('已回退到此处')}
+      {!locked && (
+        <Button size="small" type="text" loading={busy} onClick={() => undo()}>
+          {t('撤销回退')}
+        </Button>
+      )}
+    </Notice>
   )
 }
 // Where an undone rewind had cut: it can be made again until the next message is sent.
@@ -1580,19 +1336,14 @@ export function Restored({
     }
   }
   return (
-    <Alert
-      className="rewound"
-      type="info"
-      showIcon
-      title={t('已撤销回退')}
-      action={
-        !locked && (
-          <Button size="small" loading={busy} onClick={again}>
-            {t('重做回退')}
-          </Button>
-        )
-      }
-    />
+    <Notice>
+      {t('已撤销回退')}
+      {!locked && (
+        <Button size="small" type="text" loading={busy} onClick={again}>
+          {t('重做回退')}
+        </Button>
+      )}
+    </Notice>
   )
 }
 // The plan of the turn in progress, kept in view under the conversation. It is only shown while
@@ -1619,7 +1370,7 @@ export function Todos({ list, still = false }: { list: Todo[]; still?: boolean }
               <LoaderCircle className="spin" />
             )
           ) : (
-            <CircleDashed />
+            <Circle />
           )}
           <span>{(todo.status === 'in_progress' && todo.doing) || todo.text}</span>
         </Flex>
@@ -1658,7 +1409,7 @@ export function Working({ events, waiting }: { events: Item[]; waiting: boolean 
       <div className="working">
         <span className="waiting">
           <CircleDot />
-          <span>{t('需要您的输入')}</span>
+          {t('需要你的输入')}
         </span>
       </div>
     )
@@ -1682,9 +1433,11 @@ export function Working({ events, waiting }: { events: Item[]; waiting: boolean 
         </span>
         <span className="what">{text}</span>
         {!!since && <span className="took">{elapsed(seconds)}</span>}
-        {detail && <ChevronRight className={open ? 'open' : ''} />}
+        {detail && <ChevronRight className={'turn ' + (open ? 'open' : '')} />}
       </button>
-      {open && detail && <Code>{detail}</Code>}
+      {open && detail && (
+        <Code text={detail} language={commands.includes(tool!.name!) ? shellOf(tool!.name) : 'json'} />
+      )}
     </div>
   )
 }
@@ -1752,46 +1505,6 @@ export function QuickReplies({ chat, stamp }: { chat: string; stamp: number }) {
     </Flex>
   )
 }
-// One tool call inside a group: what it did, its arguments, and its output.
-function ToolCall({ tool, view, open }: { tool: Item; view: View; open: (file: string) => void }) {
-  return (
-    <div className="call">
-      <Collapse
-        ghost
-        size="small"
-        defaultActiveKey={view === 'verbose' ? ['call'] : []}
-        items={[
-          {
-            key: 'call',
-            label: (
-              <>
-                {label(tool)} <Fate tool={tool} />
-              </>
-            ),
-            children: (
-              <>
-                <Typography.Text type="secondary">{tool.name}</Typography.Text>
-                {typeof args(tool).command === 'string' ? (
-                  <Code language={tool.name === 'PowerShell' ? 'powershell' : 'shell'}>
-                    {args(tool).command as string}
-                  </Code>
-                ) : (
-                  <Code>{tool.text}</Code>
-                )}
-                {tool.output && <Code>{tool.output}</Code>}
-              </>
-            ),
-          },
-        ]}
-      />
-      {tool.file && (
-        <Typography.Link className="file" onClick={() => open(tool.file!)}>
-          <FileCode2 /> {tool.file}
-        </Typography.Link>
-      )}
-    </div>
-  )
-}
 export const Message = memo(
   function Message({
     items,
@@ -1801,7 +1514,6 @@ export const Message = memo(
     final,
     end,
     view,
-    open,
   }: {
     items: Item[]
     chat: string
@@ -1810,41 +1522,30 @@ export const Message = memo(
     final: boolean
     end?: number
     view: View
-    open: (file: string, line?: number) => void
   }) {
     const e = items[0]
     // Thinking is not shown, as in Claude desktop: the line under a running turn says 思考中.
     if (e.kind === 'thinking') return null
     // Until a call finishes, the line under the turn says what it is doing.
     if (e.kind === 'tool' && !items.some((t) => t.state)) return null
-    if (e.kind === 'tool')
-      return (
-        <Collapse
-          key={view}
-          ghost
-          size="small"
-          className="tools"
-          expandIconPlacement="end"
-          defaultActiveKey={view === 'verbose' ? ['tools'] : []}
-          items={[
-            {
-              key: 'tools',
-              label: (
-                <>
-                  {outline(items)} <Lines {...total(items)} />
-                </>
-              ),
-              children: items.map((tool) => (
-                <ToolCall key={tool.id} tool={tool} view={view} open={open} />
-              )),
-            },
-          ]}
-        />
-      )
+    if (e.kind === 'tool') return <ToolGroup key={view} items={items} view={view} />
     if (e.kind === 'request') return <Request item={e} chat={chat} />
-    if (e.kind === 'notice') return <Alert type="warning" className="notice" title={e.text} />
+    if (e.kind === 'notice' && toneOf(e) === 'error') return <Failure text={e.text ?? ''} />
+    if (e.kind === 'notice')
+      return (
+        <Notice tone={toneOf(e)}>
+          <span>{e.text}</span>
+        </Notice>
+      )
+    // Stored as a reply before it was a notice.
+    if (either(e.text, compacted))
+      return (
+        <Notice>
+          <span>{e.text}</span>
+        </Notice>
+      )
     if (e.kind === 'user') return <Prompt item={e} chat={chat} root={root} locked={locked} />
-    return <Reply item={e} chat={chat} final={final} end={final ? end : undefined} open={open} />
+    return <Reply item={e} chat={chat} final={final} end={final ? end : undefined} />
   },
   (a, b) =>
     a.chat === b.chat &&

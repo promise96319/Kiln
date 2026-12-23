@@ -37,7 +37,10 @@ settings, permission rules and hooks exactly as the terminal does.
 | `main.tsx`                            | The app shell: sidebar, header, conversation column, the Bot area and Settings.                                             |
 | `Composer.tsx`                        | The input with its menus: model, effort, permission mode, slash commands, `@` mentions and attachments.                     |
 | `Places.tsx`                          | Where a session belongs: its project or none, and the menu for moving it.                                                   |
-| `Cards.tsx`                           | Conversation items: Markdown replies, tool calls, question and permission cards, and the changed-files summary.             |
+| `Cards.tsx`                           | Conversation items: messages, question, permission and plan cards, notices, and the changed-files summary.                  |
+| `Markdown.tsx`                        | Markdown in the conversation: links, file names that open, code blocks, tables, and long text that folds.                   |
+| `Tools.tsx`                           | Tool calls: the line that says what was done, and the block with what went in and came out.                                 |
+| `diagram.ts`                          | Mermaid diagrams as pictures in the palette's colours; loaded with the first one.                                           |
 | `Files.tsx`                           | The file panel and the Monaco viewer and diff editor.                                                                       |
 | `FileIcon.tsx`, `icons/`              | A file's icon by its name or extension; the set is third-party (`icons/LICENSE.md`), rebuilt with `scripts/file-icons.mjs`. |
 | `Bots.tsx`                            | The Bot list and editor.                                                                                                    |

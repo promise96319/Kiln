@@ -44,6 +44,7 @@
     "@anthropic-ai/claude-agent-sdk": "0.3.346",
     "antd": "^6.7.4",
     "lucide-react": "^0.577.0",
+    "mermaid": "^13.0.0",
     "monaco-editor": "^0.55.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",

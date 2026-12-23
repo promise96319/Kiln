@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import React, { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { t, either } from './i18n'
 import {
@@ -38,6 +38,7 @@ import {
   asksYesNo,
   type Change,
 } from './Cards'
+import { Where } from './Markdown'
 import { place, placeItems, placeName, placeOf } from './Places'
 import { Composer } from './Composer'
 import { Usage, usePlanUsage, type Window } from './Usage'
@@ -68,6 +69,7 @@ import { Theme } from './theme'
 import { Guard } from './Guard'
 import {
   basename,
+  pretty,
   call,
   running,
   save,
@@ -192,6 +194,18 @@ function Conversation({ chat, shared }: { chat: Chat; shared: Shared }) {
     }
     change({ panel: 'files', tabs, index: shown, passing: kept })
   }
+  // The same from one render to the next: messages are not drawn again when tabs change, and would go on
+  // opening files among the tabs of the time they were drawn.
+  const opener = useRef(open)
+  opener.current = open
+  const where = useMemo(
+    () => ({
+      chat: id,
+      root: chat.root,
+      open: (path: string, line?: number) => opener.current(path, false, line),
+    }),
+    [id, chat.root],
+  )
   // What is left after closing tabs. The next tab takes the place of the one shown if that was closed.
   function keepTabs(tabs: Tab[]) {
     const index = tabs.indexOf(pane.tabs[pane.index])
@@ -357,83 +371,88 @@ function Conversation({ chat, shared }: { chat: Chat; shared: Shared }) {
                     {t('今天想做点什么？')}
                   </Typography.Title>
                 ) : (
-                  <div className="stream">
-                    {groups.map((items, i) => (
-                      <React.Fragment key={i}>
-                        {chat.undo && starts[i] === chat.undo.index && cut}
-                        {chat.redo && items[0].checkpoint === chat.redo.uuid && (
-                          <Restored chat={id} redo={chat.redo} locked={running(chat)} />
-                        )}
-                        {items[0].author && items[0].author.id !== groups[i - 1]?.[0].author?.id && (
-                          <RunHeader bot={items[0].author} groups={groups} index={i} />
-                        )}
-                        <Message
-                          chat={id}
-                          root={chat.root}
-                          items={items}
-                          locked={running(chat)}
-                          final={last(i)}
-                          end={running(chat) ? undefined : ends[i]}
-                          view="normal"
-                          open={(file, line) => open(file, false, line)}
-                        />
-                        {cards.has(i) && (
-                          <Changes
-                            chat={id}
-                            {...cards.get(i)!}
-                            open={(list) =>
-                              openTabs(
-                                list.map((f) => ({
-                                  path: f.file,
-                                  diff: true,
-                                  turn: { first: f.first, last: f.last, calls: f.calls },
-                                })),
-                              )
-                            }
-                          />
-                        )}
-                        {halts.has(i) && <Todos list={halts.get(i)!} still />}
-                        {items[0].runs &&
-                          (items[0].runs.length > 1 ||
-                            ['busy', 'waiting'].includes(items[0].runs[0]?.state)) && (
-                            <Typography.Text type="secondary" className="botSummary">
-                              {items[0].runs.length > 1
-                                ? (items[0].parallel ? t('并行') : t('串行')) + ' · '
-                                : ''}
-                              {items[0].runs
-                                .map(
-                                  (r) =>
-                                    '@' + r.name + (r.state === 'done' ? '' : ' ' + botStates[r.state]),
-                                )
-                                .join(items[0].parallel ? '  +  ' : ' → ')}
-                            </Typography.Text>
+                  <Where.Provider value={where}>
+                    <div className="stream">
+                      {groups.map((items, i) => (
+                        <React.Fragment key={i}>
+                          {chat.undo && starts[i] === chat.undo.index && cut}
+                          {chat.redo && items[0].checkpoint === chat.redo.uuid && (
+                            <Restored chat={id} redo={chat.redo} locked={running(chat)} />
                           )}
-                        {items[0].kind === 'user' && items[0].bot && (
-                          <Byline>
-                            <BotBadge name={items[0].bot.name} />
-                            <Typography.Text type="secondary">{items[0].bot.model}</Typography.Text>
-                          </Byline>
-                        )}
-                      </React.Fragment>
-                    ))}
-                    {chat.undo && chat.undo.index >= chat.events.length && cut}
-                    {quick && (
-                      <QuickReplies
-                        key={id + (ending.time ?? 0)}
-                        chat={id}
-                        stamp={ending.time ?? chat.events.length}
-                      />
-                    )}
-                    {running(chat) && (
-                      <div className="live">
-                        {plan && <Todos list={plan} />}
-                        <Working
-                          events={turn ? chat.events.slice(chat.events.indexOf(turn)) : []}
-                          waiting={chat.status === 'waiting'}
+                          {items[0].author && items[0].author.id !== groups[i - 1]?.[0].author?.id && (
+                            <RunHeader bot={items[0].author} groups={groups} index={i} />
+                          )}
+                          <Message
+                            chat={id}
+                            root={chat.root}
+                            items={items}
+                            locked={running(chat)}
+                            final={last(i)}
+                            end={running(chat) ? undefined : ends[i]}
+                            view="normal"
+                          />
+                          {cards.has(i) && (
+                            <Changes
+                              chat={id}
+                              {...cards.get(i)!}
+                              open={(list) =>
+                                openTabs(
+                                  list.map((f) => ({
+                                    path: f.file,
+                                    diff: true,
+                                    turn: { first: f.first, last: f.last, calls: f.calls },
+                                  })),
+                                )
+                              }
+                            />
+                          )}
+                          {halts.has(i) && <Todos list={halts.get(i)!} still />}
+                          {items[0].runs &&
+                            (items[0].runs.length > 1 ||
+                              ['busy', 'waiting'].includes(items[0].runs[0]?.state)) && (
+                              <Typography.Text type="secondary" className="botSummary">
+                                {items[0].runs.length > 1
+                                  ? (items[0].parallel ? t('并行') : t('串行')) + ' · '
+                                  : ''}
+                                {items[0].runs
+                                  .map(
+                                    (r) =>
+                                      '@' +
+                                      r.name +
+                                      (r.state === 'done' ? '' : ' ' + botStates[r.state]),
+                                  )
+                                  .join(items[0].parallel ? '  +  ' : ' → ')}
+                              </Typography.Text>
+                            )}
+                          {items[0].kind === 'user' && items[0].bot && (
+                            <Byline>
+                              <BotBadge name={items[0].bot.name} />
+                              <Typography.Text type="secondary">
+                                {pretty(items[0].bot.model) || items[0].bot.model}
+                              </Typography.Text>
+                            </Byline>
+                          )}
+                        </React.Fragment>
+                      ))}
+                      {chat.undo && chat.undo.index >= chat.events.length && cut}
+                      {quick && (
+                        <QuickReplies
+                          key={id + (ending.time ?? 0)}
+                          chat={id}
+                          stamp={ending.time ?? chat.events.length}
                         />
-                      </div>
-                    )}
-                  </div>
+                      )}
+                      {running(chat) && (
+                        <div className="live">
+                          {plan && <Todos list={plan} />}
+                          <Working
+                            events={turn ? chat.events.slice(chat.events.indexOf(turn)) : []}
+                            waiting={chat.status === 'waiting'}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  </Where.Provider>
                 )}
               </div>
               {away && (

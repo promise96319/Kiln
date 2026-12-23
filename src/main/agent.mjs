@@ -960,7 +960,11 @@ export class Runner {
           if (msg.content)
             chat.events.push({ kind: 'assistant', text: redact(msg.content), time: Date.now() })
         } else if (msg.type === 'system' && msg.subtype === 'compact_boundary') {
-          chat.events.push({ kind: 'assistant', text: t('上下文已压缩，之前的对话仍可在上方查看。') })
+          chat.events.push({
+            kind: 'notice',
+            tone: 'info',
+            text: t('上下文已压缩，之前的对话仍可在上方查看。'),
+          })
           chat.context = undefined
         } else if (msg.type === 'stream_event') {
           const e = msg.event

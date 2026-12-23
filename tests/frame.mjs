@@ -415,7 +415,17 @@ try {
   await card.getByRole('button', { name: '拒绝', exact: true }).click()
   await card.waitFor({ state: 'hidden', timeout: 20000 })
   await idle()
-  await stream.locator('.tools').filter({ hasText: '已拒绝' }).last().waitFor()
+  const tried = stream.locator('.tools').filter({ hasText: '已拒绝' }).last()
+  await tried.waitFor()
+  // The line opens to what was asked for, without the raw arguments, and folds again.
+  const line = tried.locator('.line').first()
+  await line.click()
+  await tried.locator('.toolblock .where').getByText('refused.txt').waitFor()
+  await tried.locator('.toolblock .diff code').first().waitFor()
+  assert.doesNotMatch(await tried.locator('.toolblock').innerText(), /file_path/)
+  await snap('tool-open')
+  await line.click()
+  await tried.locator('.toolblock').waitFor({ state: 'detached' })
   await assert.rejects(access(refused))
   await modeTo('接受编辑')
 
@@ -951,14 +961,31 @@ try {
   await asked.getByRole('button', { name: '复制' }).click()
   await hint.getByText('已复制', { exact: true }).waitFor()
   // A code block's button too: it says so, and what was copied is the code alone.
-  const code = page.locator('.stream .codeblock').last()
+  const code = page.locator('.stream .codeblock').filter({ hasText: 'const open' }).last()
   await code.getByRole('button', { name: '复制代码' }).hover()
   await hint.getByText('复制代码', { exact: true }).waitFor()
   await code.getByRole('button', { name: '复制代码' }).click()
   await hint.getByText('已复制', { exact: true }).waitFor()
-  assert.equal((await app.evaluate(({ clipboard }) => clipboard.readText())).trim(), 'const open = true')
+  assert.equal(
+    (await app.evaluate(({ clipboard }) => clipboard.readText())).trim(),
+    'const open = true\nexport default open',
+  )
   // The block names its language and stands out from the page.
   assert.match(await code.locator('.top').innerText(), /TypeScript/)
+  // A Mermaid block is drawn, as a picture, and its source is a click away.
+  const diagram = page.locator('.stream .codeblock.diagram').last()
+  await diagram.waitFor()
+  await diagram.scrollIntoViewIfNeeded()
+  await page.waitForFunction((e) => e.naturalWidth > 100, await diagram.locator('img').elementHandle())
+  await snap('diagram')
+  await diagram.getByRole('button', { name: '显示源码' }).click()
+  const flow = page.locator('.stream .codeblock').filter({ hasText: 'flowchart LR' }).last()
+  await flow.getByRole('button', { name: '显示图' }).click()
+  await diagram.waitFor()
+  // A single line needs no heading: the button alone, beside it.
+  const short = page.locator('.stream .codeblock').filter({ hasText: 'npm test' }).last()
+  assert.equal(await short.locator('.top').count(), 0)
+  assert.equal(await short.getByRole('button', { name: '复制代码' }).count(), 1)
   const ground = (l) => l.evaluate((e) => getComputedStyle(e).backgroundColor)
   assert.notEqual(await ground(code), await ground(page.locator('body')))
   // A message's buttons, pressed with the pointer, still go away with the pointer.

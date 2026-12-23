@@ -256,7 +256,7 @@ app
         ...Object.fromEntries(['session', 'at', 'branch', 'context'].map((k) => [k, c[k]])),
       }
       truncate(c, index)
-      if (warning) c.events.push({ kind: 'notice', text: warning })
+      if (warning) c.events.push({ kind: 'notice', tone: 'warn', text: warning })
     }
     // Messages sent during a run wait here. They go out one by one after each successful turn;
     // after a stop, an error or a restart they are held until the user sends one.
@@ -848,6 +848,7 @@ app
         if (c.events.length)
           c.events.push({
             kind: 'notice',
+            tone: 'info',
             text: root
               ? t('已移到项目 {name}。Claude 记得上面的对话，之后在 {folder} 中工作。', {
                   name: path.basename(root),

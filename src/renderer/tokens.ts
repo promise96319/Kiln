@@ -27,9 +27,13 @@ export const config = (look: Palette): ThemeConfig => ({
     colorSplit: look.rule,
     colorPrimary: look.pick,
     colorInfo: look.pick,
+    // Ant Design would darken a link under the pointer; the underline is enough.
     colorLink: look.check,
+    colorLinkHover: look.check,
+    colorLinkActive: look.check,
     colorError: look.error,
     colorErrorText: look.danger,
+    colorSuccessText: look.success,
     colorWarning: look.warning,
     controlItemBgHover: look.hover,
     controlItemBgActive: look.current,

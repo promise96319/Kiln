@@ -9,6 +9,21 @@ export default {
   更多选项: 'More options',
   已复制: 'Copied',
   纯文本: 'Plain text',
+  收起: 'Show less',
+  展开全部: 'Show all',
+  显示图: 'Show diagram',
+  显示源码: 'Show source',
+  'Mermaid 图': 'Mermaid diagram',
+  '语法有误，无法画成图': 'Cannot be drawn: syntax error',
+  '展开全部 {count} 行': 'Show all {count} lines',
+  // Replies
+  图片: 'Image',
+  脚注: 'Footnotes',
+  说明: 'Note',
+  '提示##callout': 'Tip',
+  重要: 'Important',
+  警告: 'Warning',
+  当心: 'Caution',
   // Question cards
   其他回答: 'Other',
   提交: 'Submit',
@@ -82,7 +97,7 @@ export default {
   不再显示: 'Don’t show again',
   取消: 'Cancel',
   回退并发送: 'Rewind and send',
-  '您的编辑将替换原始消息，并将其后的所有内容移出对话，期间 Claude 对文件的改动也会回退。之后可以撤销。':
+  '你的编辑将替换原始消息，并将其后的所有内容移出对话，期间 Claude 对文件的改动也会回退。之后可以撤销。':
     'Your edit replaces the original message and removes everything after it from the conversation. Claude’s file changes since then are reverted too. You can undo this.',
   '正在保存…': 'Saving…',
   保存: 'Save',
@@ -99,7 +114,6 @@ export default {
   '回退到此消息？': 'Rewind to this message?',
   '正在回溯…': 'Rewinding…',
   回溯: 'Rewind',
-  图片: 'Image',
   '正在检查文件改动…': 'Checking file changes…',
   恢复: 'Restore',
   '将恢复 {count} 个文件': (v) => plural(v.count, 'Will restore 1 file', 'Will restore {count} files'),
@@ -144,8 +158,10 @@ export default {
   已停止: 'Stopped',
   '{count} 个已拒绝': '{count} denied',
   '{count} 个已停止': '{count} stopped',
-  '（{list}）': ' ({list})',
   '，': ', ',
+  '{server}：{tool}': '{server}: {tool}',
+  '退出码 {code}': 'Exit code {code}',
+  '复制##tool': 'Copy',
   // A turn's changed files
   已撤销: 'Undone',
   '撤销这一轮的改动？': 'Undo this turn’s changes?',
@@ -156,6 +172,15 @@ export default {
   撤销: 'Undo',
   '已更改 {count} 个文件': (v) => plural(v.count, 'Changed 1 file', 'Changed {count} files'),
   查看更改: 'View changes',
+  '还有 {count} 个文件': (v) => plural(v.count, '1 more file', '{count} more files'),
+  // Errors from Claude’s service
+  'Claude 服务繁忙，请稍后重试': 'Claude is overloaded right now. Try again in a moment.',
+  '请求过于频繁，请稍后重试': 'Too many requests. Try again in a moment.',
+  '登录已失效，请在终端运行 claude 重新登录':
+    'You’re signed out. Run claude in a terminal to sign in again.',
+  'Claude 服务暂时出错，请稍后重试': 'Claude’s service had a problem. Try again in a moment.',
+  '连接不上 Claude 服务，请检查网络': 'Can’t reach Claude. Check your network.',
+  详情: 'Details',
   // Where a rewind cut the conversation
   '这些文件在回退后又被改过，撤销会覆盖它们：{files}':
     'These files changed after the rewind. Undoing it overwrites them: {files}',
@@ -173,7 +198,7 @@ export default {
   '{m}分{s}秒': '{m}m {s}s',
   正在回复: 'Responding…',
   思考中: 'Thinking…',
-  需要您的输入: 'Needs your input',
+  需要你的输入: 'Needs your input',
   // Quick replies under a yes-or-no question
   好的: 'Yes',
   先不用: 'Not now',

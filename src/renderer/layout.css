@@ -910,7 +910,12 @@ body {
   margin: auto;
 }
 
-/* The conversation: prompts on the right, replies on the left, cards and tool calls between them. */
+/* The conversation: prompts on the right, replies on the left, cards and tool calls between them.
+   Everything in it is drawn from the same few measures:
+   - text is 15px, what goes with it 13px, small print 12px;
+   - icons beside text are 14px, 16px in a card's rows;
+   - a frame is one hairline (--e-block-edge) with 12px corners, and what stands inside a frame has 8px;
+   - only a card that waits for the user is raised (--e-card) above the page. */
 .stream {
   width: 100%;
   max-width: 736px;
@@ -976,7 +981,11 @@ body {
   padding: 10px 16px;
   border-radius: 16px;
   background: var(--e-bubble);
-  white-space: pre-wrap;
+}
+/* Pictures alone need no bubble around them. */
+.stream .user.bare {
+  padding: 0;
+  background: none;
 }
 .stream .user > .actions {
   right: 0;
@@ -985,9 +994,48 @@ body {
   position: absolute;
   top: 100%;
   right: 0;
+  margin-top: 4px;
+  padding: 0 4px;
+  font-size: 13px;
 }
 .stream .user:has(> .hurry) > .actions {
   display: none;
+}
+.stream .user .words {
+  white-space: pre-wrap;
+}
+.stream .user .words > code,
+.stream .user .words > span > code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--e-inline);
+  font-family: var(--ant-font-family-code);
+  font-size: 0.88em;
+}
+.stream .user .codeblock {
+  margin: 8px 0;
+  background: var(--e-window);
+  white-space: normal;
+}
+.stream .user .codeblock:last-child {
+  margin-bottom: 4px;
+}
+/* A file, a command or a Bot named in a prompt. */
+.stream .user .ref {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ant-color-link);
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.stream .user button.ref {
+  cursor: pointer;
+}
+.stream .user button.ref:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .stream .assistant {
   align-self: stretch;
@@ -1000,26 +1048,95 @@ body {
   margin-bottom: 24px;
 }
 
+/* Something long, cut off after its first lines until it is opened. */
+.fold.shut {
+  max-height: calc(var(--lines) * 1.65em + 8px);
+  overflow: hidden;
+  mask-image: linear-gradient(#000 calc(100% - 56px), transparent);
+}
+.codeblock .fold,
+.toolblock .fold {
+  font-size: 13px;
+}
+.unfold {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--e-quiet);
+  font: 13px var(--ant-font-family);
+  cursor: pointer;
+}
+.unfold:hover {
+  color: var(--ant-color-text);
+}
+.unfold .lucide {
+  width: 14px;
+  height: 14px;
+}
+.stream .user .unfold {
+  justify-content: flex-start;
+  height: 26px;
+  margin-top: 4px;
+}
+/* The arrow of everything that folds: a quarter turn when open. */
+.turn {
+  width: 14px !important;
+  height: 14px !important;
+  margin-left: -3px;
+  color: var(--e-faint);
+  transition: transform 0.15s;
+}
+.turn.open {
+  transform: rotate(90deg);
+}
+
 /* Markdown, inside Ant Design's Typography. */
 /* Spacing and markers follow Claude desktop: paragraphs a line apart, list numbers and bullets
    inside the text column, headings set apart above more than below, quiet quotes and inline code. */
 .markdown :is(p, ul, ol, blockquote, pre) {
   margin: 0 0 14px;
 }
-.markdown :is(h1, h2, h3, h4) {
-  margin: 28px 0 10px;
+.markdown :is(h1, h2, h3, h4, h5, h6) {
+  margin: 24px 0 8px;
   color: var(--ant-color-text);
+  font-size: 15px;
   font-weight: 600;
-  line-height: 1.4;
+  line-height: 1.45;
 }
 .markdown h1 {
+  margin-top: 28px;
   font-size: 20px;
 }
 .markdown h2 {
+  margin-top: 28px;
   font-size: 18px;
 }
-.markdown :is(h3, h4) {
+.markdown h3 {
   font-size: 16px;
+}
+.markdown h6 {
+  color: var(--ant-color-text-secondary);
+}
+/* A heading right under another one belongs to it. */
+.markdown :is(h1, h2, h3, h4, h5) + :is(h2, h3, h4, h5, h6) {
+  margin-top: 12px;
+}
+/* A link is as large as the text it is in. */
+.markdown a.ant-typography {
+  font-size: inherit;
+}
+.markdown a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.markdown a code {
+  color: inherit;
 }
 .markdown :is(ul, ol) {
   padding-inline-start: 24px;
@@ -1030,23 +1147,107 @@ body {
 .markdown ul ul {
   list-style-type: circle;
 }
+.markdown ul ul ul {
+  list-style-type: square;
+}
 .markdown li {
   margin: 0 0 6px;
   padding-inline-start: 2px;
 }
-.markdown li > :is(p, ul, ol) {
+.markdown li > p {
   margin-bottom: 6px;
+}
+.markdown li > :is(ul, ol) {
+  margin: 6px 0 0;
 }
 .markdown li::marker {
   color: var(--ant-color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+/* A task list has boxes in place of its bullets. */
+.markdown .contains-task-list {
+  padding-inline-start: 0;
+}
+.markdown .contains-task-list .contains-task-list {
+  padding-inline-start: 26px;
+}
+.markdown .task-list-item {
+  position: relative;
+  padding-inline-start: 26px;
+  list-style: none;
+}
+.markdown .task-list-item .box {
+  position: absolute;
+  top: 4px;
+  left: 0;
+}
+.box {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--e-box-edge);
+  border-radius: 5px;
+}
+.box.checked {
+  border-color: transparent;
+  background: var(--e-text);
+  color: var(--e-window);
+}
+.box .lucide {
+  width: 12px;
+  height: 12px;
+  stroke-width: 3;
 }
 .markdown strong {
   font-weight: 600;
 }
+/* A quote has a ground and a bar, but no frame: frames are for code, tables and marked notes. */
 .markdown blockquote {
-  padding: 0 0 0 14px;
-  border-inline-start: 3px solid var(--e-block-edge);
-  color: var(--ant-color-text-secondary);
+  padding: 10px 16px 10px 14px;
+  border-inline-start: 3px solid var(--e-thumb);
+  border-radius: 4px 10px 10px 4px;
+  background: var(--e-block);
+  color: var(--e-muted);
+  opacity: 1;
+}
+.markdown :is(blockquote, .callout) > :last-child {
+  margin-bottom: 0;
+}
+.markdown blockquote blockquote {
+  padding-block: 0;
+  background: none;
+}
+.markdown .callout {
+  --tone: var(--e-secondary);
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--tone) 30%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--tone) 7%, transparent);
+}
+.markdown .callout:is(.note, .tip) {
+  --tone: var(--e-check);
+}
+.markdown .callout:is(.warning, .important) {
+  --tone: var(--e-warning);
+}
+.markdown .callout.caution {
+  --tone: var(--e-danger);
+}
+.markdown .callout .name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  color: var(--tone);
+  font-size: 13px;
+  font-weight: 600;
+}
+.markdown .callout .name .lucide {
+  width: 14px;
+  height: 14px;
 }
 .markdown :not(pre) > code {
   margin: 0 1px;
@@ -1061,6 +1262,35 @@ body {
   border: 0;
   border-top: 1px solid var(--e-block-edge);
 }
+.markdown .footnotes {
+  margin-top: 20px;
+  padding-top: 12px;
+  border-top: 1px solid var(--e-block-edge);
+  color: var(--ant-color-text-secondary);
+  font-size: 13px;
+}
+.markdown .footnotes .footnotes-name {
+  margin: 0 0 6px;
+  color: inherit;
+  font-size: 13px;
+}
+.markdown .picture {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.markdown .picture a {
+  display: inherit;
+  align-items: inherit;
+  gap: inherit;
+}
+.markdown .shot {
+  max-width: 100%;
+  max-height: 420px;
+  border: 1px solid var(--e-block-edge);
+  border-radius: 12px;
+  object-fit: contain;
+}
 .markdown > :first-child {
   margin-top: 0;
 }
@@ -1074,6 +1304,7 @@ body {
   overflow-x: auto;
   border: 1px solid var(--e-block-edge);
   border-radius: 12px;
+  background: var(--e-block);
 }
 .markdown .tableframe table {
   width: 100%;
@@ -1081,19 +1312,31 @@ body {
   border-collapse: collapse;
   font-size: 14px;
 }
+/* Words and numbers stay whole: a table too wide for that scrolls. */
 .markdown .tableframe :is(td, th) {
+  max-width: 420px;
   padding: 9px 16px;
   border: 0;
   text-align: start;
   vertical-align: top;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+.markdown .tableframe td {
+  min-width: 96px;
+}
+/* The first column is often a letter or a number. */
+.markdown .tableframe td:first-child {
+  min-width: 0;
 }
 .markdown .tableframe tbody tr {
   border-top: 1px solid var(--e-block-edge);
 }
 /* The shadow covers the hairline that shows between cells of fractional width. */
 .markdown .tableframe thead > tr > th {
-  background: var(--e-block);
-  box-shadow: 1px 0 var(--e-block);
+  --head: color-mix(in srgb, var(--e-strong) 6%, var(--e-block));
+  background: var(--head);
+  box-shadow: 1px 0 var(--head);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -1118,11 +1361,30 @@ body {
   width: 14px;
   height: 14px;
 }
+/* A diagram at its own size, or as wide as there is room for. */
+.codeblock .canvas {
+  padding: 4px 16px 16px;
+}
+.codeblock .canvas .ant-image {
+  display: block;
+  max-width: 100%;
+  margin: 0 auto;
+}
+.codeblock .canvas .ant-image-img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  max-height: 560px;
+  object-fit: contain;
+}
+.codeblock .undrawn {
+  margin-left: 10px;
+  color: var(--e-quiet);
+}
 .codeblock pre,
 .markdown .codeblock pre {
   margin: 0;
-  max-height: 420px;
-  overflow: auto;
+  overflow-x: auto;
   padding: 2px 16px 14px;
   border: 0;
   border-radius: 0;
@@ -1130,8 +1392,41 @@ body {
   font-family: var(--ant-font-family-code);
   font-size: 13px;
   line-height: 1.65;
+  white-space: pre;
+  tab-size: 2;
+}
+.codeblock pre.wraps {
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+}
+/* A single line: the code and its button share it. */
+.codeblock.one {
+  display: flex;
+  align-items: center;
+  padding-right: 8px;
+}
+.codeblock.one pre {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 12px 8px 16px;
+}
+.codeblock pre .row {
+  display: block;
+  width: max-content;
+  min-width: calc(100% + 32px);
+  margin: 0 -16px;
+  padding: 0 16px;
+}
+.codeblock pre .added,
+.diff .added {
+  background: var(--e-added-bg);
+}
+.codeblock pre .removed,
+.diff .removed {
+  background: var(--e-removed-bg);
+}
+.codeblock pre .meta {
+  color: var(--e-quiet);
 }
 .markdown li > :is(.codeblock, .tableframe) {
   margin: 10px 0 12px;
@@ -1156,103 +1451,319 @@ body {
 }
 
 /* Tool calls: one folded line, the calls inside. The arrow follows the line, as in Claude desktop. */
-.stream .tools .ant-collapse-header {
-  justify-content: flex-start;
-  padding: 2px 0 !important;
-  color: var(--e-muted) !important;
-  font-size: 13px;
-}
-.stream .tools > .ant-collapse-item > .ant-collapse-header > .ant-collapse-title {
-  flex: none;
-  margin-inline-end: 0 !important;
-  max-width: calc(100% - 24px);
-}
-.stream .tools > .ant-collapse-item > .ant-collapse-header > .ant-collapse-expand-icon {
-  order: 1;
-  margin-inline-start: 0 !important;
-  padding-inline: 6px 0 !important;
-}
-.stream .tools .ant-collapse-body {
-  padding: 4px 0 4px 16px !important;
-}
-.stream .tools .call .ant-collapse-content {
-  margin-left: 6px;
-  border-left: 1px solid var(--ant-color-border);
-}
-.stream .tools .call {
-  font-size: 13px;
-}
-.stream .tools .call .file {
-  display: inline-flex;
+.stream .line {
+  display: flex;
   align-items: center;
-  gap: 4px;
-  margin-left: 22px;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--e-quiet);
+  font: 13px/20px var(--ant-font-family);
+  text-align: left;
+  cursor: pointer;
+}
+.stream .line[aria-expanded='true'] {
+  color: var(--e-muted);
+}
+.stream .line:hover {
+  color: var(--ant-color-text);
+}
+.stream .line:hover .turn {
+  color: inherit;
+}
+.stream .line > .lucide {
+  width: 14px;
+  height: 14px;
+}
+/* The words give way when there is no room; how it ended and the counts stay. */
+.stream .line .said {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.stream .line code {
+  font-family: var(--ant-font-family-code);
   font-size: 12px;
 }
-.stream .lines {
-  margin-left: 6px;
+.stream .line :is(.end, .lines) {
+  flex: none;
+}
+.stream .end {
   font-size: 12px;
+}
+.stream .end.error {
+  color: var(--e-danger);
+}
+.stream .end.refused {
+  color: var(--e-warning);
+}
+.lines {
+  display: inline-flex;
+  gap: 6px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.lines .plus {
+  color: var(--e-success);
+}
+.lines .minus {
+  color: var(--e-danger);
+}
+.stream .calls {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 4px 0 4px 6px;
+  padding-left: 14px;
+  border-left: 1px solid var(--e-block-edge);
+}
+/* A call unfolded: one frame, what went in above the hairline, what came out below. */
+.stream .toolblock {
+  margin: 6px 0 8px;
+  overflow: hidden;
+  border: 1px solid var(--e-block-edge);
+  border-radius: 12px;
+  background: var(--e-block);
+  font-size: 13px;
+}
+.stream .toolblock.past {
+  padding: 14px 16px;
+  background: none;
+}
+.stream .toolblock pre {
+  margin: 0;
+  overflow-x: auto;
+  padding: 9px 14px;
+  font: 12px/1.65 var(--ant-font-family-code);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.stream .toolblock .in {
+  position: relative;
+}
+.stream .toolblock .in pre {
+  padding-right: 42px;
+}
+.stream .toolblock .in > .act {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.stream .toolblock:hover .in > .act,
+.stream .toolblock .in > .act:focus-within {
+  opacity: 1;
+}
+.stream .toolblock > * + .out,
+.stream .toolblock > .fold + .out {
+  border-top: 1px solid var(--e-block-edge);
+}
+.stream .toolblock .out {
+  color: var(--e-muted);
+}
+.stream .toolblock .prose {
+  padding: 10px 14px 8px;
+  line-height: 1.6;
+}
+.stream .toolblock .prose .markdown {
+  font-size: 13px;
+  color: inherit;
+}
+.stream .toolblock .out.bad {
+  background: color-mix(in srgb, var(--e-danger) 6%, transparent);
+}
+.stream .toolblock .out .exit {
+  padding: 8px 14px 0;
+  color: var(--e-danger);
+  font-size: 12px;
+}
+.stream .toolblock .out .exit:last-child {
+  padding-bottom: 8px;
+}
+.stream .where {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--e-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.stream .toolblock > .where {
+  min-height: 36px;
+  padding: 7px 14px;
+}
+.stream .toolblock > .where:not(:last-child) {
+  border-bottom: 1px solid var(--e-block-edge);
+}
+.stream .where a.ant-typography {
+  font-size: inherit;
+}
+.stream .diff {
+  overflow-x: auto;
+  padding: 6px 0;
+  font: 12px/1.65 var(--ant-font-family-code);
+  tab-size: 2;
+}
+/* As wide as its longest line, so that a changed line's colour goes all the way when scrolled. */
+.stream .diff .sheet {
+  width: max-content;
+  min-width: 100%;
+}
+.stream .diff .sheet > div {
+  display: flex;
+  padding-right: 14px;
+  white-space: pre;
+}
+.stream .diff .no {
+  flex: none;
+  width: 44px;
+  padding-right: 10px;
+  color: var(--e-faint);
+  text-align: right;
+  user-select: none;
+}
+.stream .diff .no + .no {
+  width: 36px;
+}
+.stream .diff .sign {
+  flex: none;
+  width: 18px;
+  color: var(--e-faint);
+  text-align: center;
+  user-select: none;
+}
+.stream .diff .sign:first-child {
+  width: 30px;
+}
+.stream .diff .added .sign {
+  color: var(--e-added-text);
+}
+.stream .diff .removed .sign {
+  color: var(--e-removed-text);
+}
+.stream .diff code {
+  font: inherit;
+}
+.stream .diff .gap {
+  color: var(--e-faint);
 }
 
 /* Cards that ask the user: a question, a plan, a permission. */
+.stream .card,
+.stream .question {
+  width: 100%;
+  border: 1px solid var(--ant-color-border);
+  border-radius: 12px;
+  background: var(--e-card);
+}
+.stream .card .ant-card-head {
+  min-height: 0;
+  padding: 12px 16px 0;
+  border: 0;
+}
 .stream .card .ant-card-head-title {
+  padding: 0;
+  font-size: 15px;
   font-weight: 500;
+  white-space: normal;
+}
+.stream .card .ant-card-body {
+  padding: 12px 16px 14px;
 }
 .stream .card .ant-card-body > * + * {
   margin-top: 10px;
 }
-.stream .card h5.ant-typography {
-  margin: 0;
+.stream .card .ant-card-body > .footer {
+  margin-top: 14px;
+}
+.stream .card :is(.codeblock, .toolblock) {
+  margin-bottom: 0;
+  border-radius: 8px;
+  background: var(--e-window);
+}
+.stream .card .ant-card-body > :is(.codeblock, .toolblock):first-child {
+  margin-top: 0;
+}
+.stream .card .why {
+  color: var(--e-muted);
+}
+.stream .card .kicker {
+  color: var(--ant-color-text-secondary);
+  font-size: 13px;
+}
+.stream .card .kicker .toggle {
+  margin-right: -7px;
+  color: inherit;
+  font-size: 13px;
+}
+.stream .card .ant-card-body > .planTitle {
+  margin-top: 2px;
+  font-size: 17px;
+  font-weight: 600;
+}
+/* A plan's sections stand under its title. */
+.stream :is(.card, .past) .markdown :is(h1, h2, h3, h4) {
+  margin: 18px 0 6px;
+  font-size: 15px;
+}
+.stream :is(.card, .past) .markdown > :first-child {
+  margin-top: 0;
 }
 .stream .card .footer {
   flex-wrap: wrap;
 }
-.stream .card .toggle {
-  padding: 0;
-}
 .stream .card kbd {
   margin-left: 8px;
-  opacity: 0.7;
+  opacity: 0.6;
   font-family: inherit;
   font-size: 12px;
 }
-/* A question from Claude, as in the preview: whole rows to pick, a letter key on the left (a box
-   when several can be picked), an arrow on the right, another answer typed in the last row. */
+/* A question from Claude: whole rows to pick, a letter key on the left (a box when several can be
+   picked), an arrow on the right, another answer typed in the last row. */
 .stream .question {
-  width: min(480px, 100%);
-  padding: 5px;
-  border: 1px solid var(--e-line);
-  border-radius: 14px;
-  background: var(--e-raised);
+  padding: 6px;
 }
 .stream .question .ask {
-  margin: 6px 10px 11px;
-  font-size: 14px;
+  margin: 7px 10px 9px;
+  font-size: 15px;
   font-weight: 500;
-  line-height: 20px;
+  line-height: 22px;
+}
+.stream .question .answers {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 .stream .question .answer {
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  gap: 15px;
+  gap: 12px;
   width: 100%;
   height: auto;
-  min-height: 51px;
-  margin-bottom: 2px;
-  padding: 5px 16px;
-  border-radius: 11px;
+  min-height: 40px;
+  padding: 7px 12px 7px 10px;
+  border-radius: 8px;
   text-align: left;
   white-space: normal;
 }
 .stream .question .answer.active,
 .stream .question .answer:not(:disabled):hover {
-  background: var(--e-raised-hover) !important;
+  background: var(--ant-control-item-bg-hover) !important;
+}
+.stream .question .answer.on {
+  background: var(--e-chosen) !important;
 }
 .stream .question .answer .label {
   flex: 1;
   min-width: 0;
-  line-height: 1.45;
+  line-height: 20px;
 }
 .stream .question small,
 .stream .question em {
@@ -1263,31 +1774,34 @@ body {
 .stream .question small {
   font-size: 13px;
 }
+/* The arrow belongs to the row pointed at; on every row it says nothing. */
 .stream .question .answer > .lucide {
   flex: none;
   width: 16px;
   height: 16px;
 }
-.stream .question kbd,
-.stream .question .box {
+.stream .question .answer > .lucide-arrow-right {
+  color: var(--e-secondary);
+  opacity: 0;
+}
+.stream .question .answer:is(.active, :hover) > .lucide-arrow-right {
+  opacity: 1;
+}
+.stream .question kbd {
   flex: none;
   display: grid;
   place-items: center;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   margin: 0;
   border: 1px solid var(--e-box-edge);
   border-radius: 5px;
-  opacity: 1;
-  font: 12px var(--ant-font-family);
+  color: var(--e-secondary);
+  font: 500 11px var(--ant-font-family);
 }
-.stream .question .box.checked {
-  background: var(--e-text);
-  color: var(--e-window);
-}
-.stream .question .box .lucide {
-  width: 14px;
-  height: 14px;
+.stream .question .answer .box {
+  width: 18px;
+  height: 18px;
 }
 .stream .question .custom {
   gap: 8px;
@@ -1303,173 +1817,163 @@ body {
   box-shadow: none;
   background: transparent;
 }
+/* Choices with a preview each: the list on the left, the preview of the one pointed at on the right. */
+.stream .question .beside {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 8px;
+}
 .stream .question .preview {
-  margin: 6px 0 0;
-  font: 12px var(--ant-font-family-code);
-  white-space: pre-wrap;
+  margin: 0;
+  overflow: auto;
+  min-height: 120px;
+  max-height: 320px;
+  padding: 10px 14px;
+  border: 1px solid var(--e-block-edge);
+  border-radius: 8px;
+  background: var(--e-window);
+  font: 12px/1.5 var(--ant-font-family-code);
+  white-space: pre;
+}
+@media (max-width: 640px) {
+  .stream .question .beside {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .stream .question .footer {
   flex-wrap: wrap;
   min-height: 32px;
-  margin: 4px 2px 0;
+  margin: 6px 2px 0;
   color: var(--e-secondary);
+  font-size: 13px;
 }
 .stream .question .footer .count {
-  margin-left: 14px;
+  margin-left: 10px;
 }
 .stream .question .footer .skip {
-  color: var(--e-strong);
+  color: var(--e-secondary);
 }
 /* Answered: each question in grey, the answer under it with a check. */
 .stream .answered {
-  color: var(--e-muted);
-  font-size: 14px;
+  color: var(--e-quiet);
+  font-size: 13px;
 }
 .stream .answered > div + div {
-  margin-top: 15px;
+  margin-top: 12px;
 }
 .stream .answered strong {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-top: 4px;
+  margin-top: 2px;
   color: var(--e-text);
+  font-size: 14px;
+  font-weight: 500;
 }
 .stream .answered strong .lucide {
-  flex: none;
-  width: 15px;
-  height: 15px;
+  width: 14px;
+  height: 14px;
+  color: var(--e-success);
 }
-/* Waiting for the user: an amber pill. */
+/* Waiting for the user, in amber. */
 .stream .waiting {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   color: var(--e-warning);
 }
 .stream .waiting .lucide {
-  width: 16px;
-  height: 16px;
-}
-.stream .waiting span {
-  padding: 3px 8px;
-  border-radius: 16px;
-  background: var(--e-waiting-bg);
-  font-size: 12px;
-}
-.stream .card .path {
-  display: inline-block;
-  overflow-wrap: anywhere;
-}
-.stream .diff {
-  max-height: 360px;
-  overflow: auto;
-  border: 1px solid var(--e-block-edge);
-  border-radius: 8px;
-  background: var(--e-block);
-  font: 13px/1.8 var(--ant-font-family-code);
-}
-.stream .diff > div {
-  display: flex;
-  white-space: pre-wrap;
-}
-.stream .diff .no {
-  flex: none;
-  width: 36px;
-  padding-right: 6px;
-  color: var(--ant-color-text-quaternary);
-  text-align: right;
-  user-select: none;
-}
-.stream .diff .sign {
-  flex: none;
-  width: 16px;
-  user-select: none;
-}
-.stream .diff code {
-  overflow-wrap: anywhere;
-}
-.stream .diff .added {
-  background: var(--e-added-bg);
-  color: var(--e-added-text);
-}
-.stream .diff .removed {
-  background: var(--e-removed-bg);
-  color: var(--e-removed-text);
-}
-.stream .diff .gap {
-  padding-left: 52px;
-  color: var(--ant-color-text-quaternary);
+  width: 14px;
+  height: 14px;
 }
 
 /* What a turn changed, the task list, the running line, Bot lines. */
-/* A turn's changed files, as in the Claude app: count and undo on top, a row per file with its
-   line counts on the right (new files green), the totals at the bottom. */
+/* A turn's changed files: the count, the totals and undo on top, a row per file with its line counts on
+   the right. */
 .stream .changes {
-  border: 1px solid var(--e-rule);
-  border-radius: 12px;
   overflow: hidden;
+  border: 1px solid var(--e-block-edge);
+  border-radius: 12px;
   font-size: 14px;
 }
 .stream .changes .head {
+  gap: 8px;
   height: auto;
   min-height: 40px;
-  padding: 0 12px 0 16px;
-  border-bottom: 1px solid var(--e-rule);
-  color: var(--ant-color-text-secondary);
+  padding: 0 8px 0 14px;
+  border-bottom: 1px solid var(--e-block-edge);
+  background: var(--e-block);
   font-size: 13px;
+  font-weight: 500;
 }
-.stream .changes .undo {
-  color: var(--ant-color-text-secondary);
+.stream .changes .head :is(.ant-btn, .undone) {
+  color: var(--e-muted);
+  font-size: 13px;
+  font-weight: 400;
 }
-.stream .changes .row,
-.stream .changes .sum {
+.stream .changes .head .undone {
+  padding-right: 6px;
+}
+.stream .changes .row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   width: 100%;
-  padding: 6px 16px;
+  min-height: 34px;
+  padding: 0 14px;
   border: 0;
   background: none;
   color: var(--ant-color-text);
   font: inherit;
+  line-height: 20px;
   text-align: left;
   cursor: pointer;
 }
-.stream .changes .row:first-of-type {
-  margin-top: 6px;
-}
-.stream .changes .row:hover,
-.stream .changes .sum:hover {
+.stream .changes .row:hover {
   background: var(--e-row-hover);
 }
-.stream .changes .row .lucide {
+.stream .changes .row + .row {
+  border-top: 1px solid var(--e-rule);
+}
+.stream .changes .fileIcon,
+.stream .where .fileIcon {
   flex: none;
-  width: 14px;
-  height: 14px;
-  color: var(--ant-color-text-secondary);
+  width: 16px;
+  text-align: center;
 }
 .stream .changes .row .name {
-  flex: 1;
-  min-width: 0;
+  flex: 0 1 auto;
+  min-width: 60px;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.stream .changes .row.created .name {
-  color: var(--ant-color-success);
+.stream .changes .row .folder {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--e-quiet);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
-.stream .changes .lines {
-  margin: 0;
+.stream .changes .row :is(.new, .lines) {
+  flex: none;
+}
+.stream .changes .row .new {
+  color: var(--e-success);
+  font-size: 12px;
+}
+.stream .changes .row.more {
+  color: var(--e-quiet);
   font-size: 13px;
-  font-family: var(--ant-font-family-code);
 }
-.stream .changes .row .lines + .lines {
-  margin-left: -4px;
+.stream .changes .row.more .lucide {
+  width: 16px;
+  height: 14px;
 }
-.stream .changes .sum {
-  justify-content: flex-start;
-  margin-bottom: 6px;
+.stream .changes.reverted .row {
+  opacity: 0.55;
 }
 .backModal .file {
   display: inline-flex;
@@ -1489,21 +1993,25 @@ body {
   background: var(--e-window);
 }
 .stream .todos {
-  padding: 12px 16px 10px;
-  border: 1px solid var(--e-rule);
+  padding: 10px 14px;
+  border: 1px solid var(--e-block-edge);
   border-radius: 12px;
   background: var(--e-panel);
-  font-size: 15px;
+  font-size: 14px;
+  line-height: 20px;
 }
 .stream .todos .summary {
-  margin-bottom: 6px;
-  color: var(--e-text);
+  margin-bottom: 4px;
+  font-size: 13px;
+  font-weight: 500;
 }
 .stream .todos .summary span + span {
-  color: var(--e-faint);
-  font-size: 13px;
+  color: var(--e-quiet);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
 }
 .stream .todos .row {
+  align-items: flex-start;
   padding: 4px 0;
   color: var(--e-quiet);
 }
@@ -1511,9 +2019,7 @@ body {
   color: var(--e-text);
 }
 .stream .todos .row .lucide {
-  flex: none;
-  width: 16px;
-  height: 16px;
+  margin-top: 2px;
 }
 .stream .todos .completed .lucide {
   color: var(--e-panel);
@@ -1528,7 +2034,8 @@ body {
   }
 }
 .stream .working {
-  font-size: 14px;
+  font-size: 13px;
+  line-height: 20px;
 }
 .stream .working .now {
   display: inline-flex;
@@ -1538,7 +2045,7 @@ body {
   padding: 2px 0;
   border: 0;
   background: none;
-  color: var(--e-quiet);
+  color: var(--e-muted);
   font: inherit;
   text-align: left;
   cursor: pointer;
@@ -1553,17 +2060,11 @@ body {
 }
 .stream .working .took {
   flex: none;
-  color: var(--e-faint);
+  color: var(--e-quiet);
+  font-variant-numeric: tabular-nums;
 }
-.stream .working .now .lucide {
-  flex: none;
-  width: 14px;
-  height: 14px;
-  color: var(--e-faint);
-  transition: transform 0.15s;
-}
-.stream .working .now .lucide.open {
-  transform: rotate(90deg);
+.stream .working .codeblock {
+  margin: 8px 0 4px;
 }
 .stream .working .dots {
   display: inline-flex;
@@ -1599,7 +2100,61 @@ body {
 .stream .botSummary {
   font-size: 13px;
 }
+/* Said by Kiln: worth knowing, between two hairlines; or worth a look, as a block. */
 .stream .notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.stream .notice.info {
+  justify-content: center;
+  margin: 4px 0;
+  color: var(--e-quiet);
+  text-align: center;
+}
+.stream .notice.info::before,
+.stream .notice.info::after {
+  content: '';
+  flex: 1 1 24px;
+  min-width: 24px;
+  height: 1px;
+  background: var(--e-block-edge);
+}
+.stream .notice.info > span {
+  max-width: 80%;
+}
+.stream .notice.info .ant-btn {
+  margin: 0 -4px;
+  color: var(--ant-color-link);
+  font-size: 13px;
+}
+.stream .notice:is(.warn, .error) {
+  --tone: var(--e-warning);
+  align-items: flex-start;
+  padding: 9px 14px;
+  border: 1px solid color-mix(in srgb, var(--tone) 30%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--tone) 7%, transparent);
+  white-space: pre-wrap;
+}
+.stream .notice.error {
+  --tone: var(--e-danger);
+}
+.stream .notice > .lucide {
+  margin-top: 2px;
+  color: var(--tone);
+}
+.stream .notice:is(.warn, .error) .ant-btn {
+  margin: -2px -6px -2px 0;
+  font-size: 13px;
+}
+.stream .notice pre {
+  margin: 6px 0 0;
+  color: var(--e-muted);
+  font: 12px/1.6 var(--ant-font-family-code);
   white-space: pre-wrap;
 }
 .byline .ant-typography {
@@ -1611,13 +2166,26 @@ body {
   gap: 4px;
   margin: 0;
 }
+.botBadge .lucide {
+  width: 13px;
+  height: 13px;
+}
+.botBadge > * + span {
+  margin-inline-start: 0 !important;
+}
 
 /* Pictures in prompts. */
 .thumbs {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-bottom: 6px;
+}
+/* Between the pictures and the words under them. */
+.stream .user .thumbs:has(+ .words, + .fold) {
+  margin: 2px 0 8px;
+}
+.stream .user.bare .thumbs {
+  justify-content: flex-end;
 }
 .thumb {
   position: relative;
@@ -1629,6 +2197,12 @@ body {
   border: 1px solid var(--ant-color-border-secondary);
   border-radius: var(--ant-border-radius);
   font-size: 12px;
+  line-height: 1.4;
+  text-align: center;
+}
+.thumb > .ant-typography {
+  padding: 0 14px;
+  font-size: inherit;
 }
 .thumb img {
   object-fit: cover;

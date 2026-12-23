@@ -16,12 +16,23 @@ All notable changes to Kiln are recorded here. The format follows
 - HTML files open in the file panel as the live page, with scripts, styles and pictures. It loads again when
   one of its files changes. **Open in browser** is beside it and in the file's menu.
   A page that has to be built first says so instead of staying blank.
+- Mermaid diagrams in replies and Markdown files are drawn, in the colours of the theme. Click one to enlarge it;
+  its source is a button away.
 - The right arrow, as well as Tab, takes the suggested next prompt when the message box is empty.
 
 ### Changed
 
 - Under a reply that asks yes or no, the buttons are larger and **Yes** is solid.
 - Shortcuts in the composer and on permission cards read as the system writes them: ⌘↵ on macOS, Ctrl Enter on Windows.
+- The conversation has one look throughout: the same corners, hairline borders, spacing and icon sizes, and one
+  arrow for everything that folds. Only cards that wait for you are brighter.
+- A tool call opens to one block: a command with its output, an edit as its changed lines, a file with line
+  numbers. Failures are red and say their exit code. Long output, code and messages fold.
+- Quotes and tables stand on a ground of their own, and a link no longer darkens under the pointer.
+- File names in replies open in the file panel, and pictures from the project are shown.
+- Notices, interruptions and errors no longer look the same, and errors from the service are put in plain words.
+- The changed-files card shows folders and file types, and past seven files lists five.
+- Light theme: links, secondary text and code colours are easier to read.
 - Code blocks and tables in the conversation stand apart from the text: framed, on a ground of their own, with
   more room around them. A code block names its language and keeps its copy button in view.
 - The plan's usage is one ring at the foot of the sidebar: the arc above is what is left of the five-hour
