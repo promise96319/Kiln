@@ -1,7 +1,7 @@
 {
   "name": "kiln",
   "version": "0.1.0",
-  "description": "A desktop client for Claude Code: several sessions and projects in one window, Bots you call with @, files and diffs beside the conversation.",
+  "description": "A desktop client for Claude Code: every project and session in one window, with files and diffs beside the conversation.",
   "keywords": [
     "claude-code",
     "claude",
@@ -36,7 +36,8 @@
     "format:check": "prettier --check src tests scripts",
     "test": "node --test tests/agent.test.mjs tests/i18n.test.mjs",
     "test:ui": "node tests/frame.mjs",
-    "i18n:check": "node tests/i18n-check.mjs"
+    "i18n:check": "node tests/i18n-check.mjs",
+    "screenshots": "npm run build && node scripts/screenshots.mjs"
   },
   "dependencies": {
     "@ant-design/cssinjs": "~2.1.2",

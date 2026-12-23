@@ -8,7 +8,7 @@ src/
 ├── main/        Electron main process: windows, IPC, Claude runs, storage, files and Git
 ├── renderer/    The interface: React, Ant Design and Monaco, bundled by Vite
 └── shared/      Code both halves import: interface language and Bot mention parsing
-scripts/         Packaging for macOS and Windows
+scripts/         Packaging for macOS and Windows, and the README's screenshots
 assets/icon/     The app icon (SVG source and the generated .icns)
 tests/           Node test runner suites and the end-to-end UI test
 docs/            Documentation and README images
