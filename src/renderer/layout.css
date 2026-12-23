@@ -1864,3 +1864,14 @@ body {
   background: var(--e-chip);
   color: var(--ant-color-text-quaternary);
 }
+
+/* Error fallbacks (Guard.tsx): a broken part shows a message and a way back. */
+.guard {
+  margin: auto;
+}
+.guard.whole {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}

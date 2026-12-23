@@ -225,10 +225,12 @@ function FileList({
       <Tree
         blockNode
         className="flat"
-        treeData={items.map((f) => ({ key: f.path, isLeaf: true, title: f.path }))}
+        treeData={items.map((f) => ({ key: f.path, isLeaf: true, title: f.path, entry: f }))}
         selectedKeys={current ? [current] : []}
         titleRender={(n) => {
-          const f = items.find((e) => e.path === n.key)!
+          // A row that left the list (a file committed or reverted) is still drawn while it folds
+          // away, so it carries its own entry instead of being looked up in the new list.
+          const f = n.entry
           const [word, tone] = kinds[f.kind ?? ''] ?? []
           return (
             <Flex

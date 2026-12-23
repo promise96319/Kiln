@@ -572,6 +572,18 @@ try {
       await until(() => !place())
     }
   })
+  // A change committed while the list is open leaves it; the row folding away drew the whole window
+  // blank once.
+  await writeFile(path.join(project, 'gone.ts'), 'export const gone = 1\n')
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await listed('gone.ts').waitFor()
+  execFileSync('git', ['add', 'gone.ts'], { cwd: project })
+  execFileSync('git', [...commit, '--', 'gone.ts'], { cwd: project })
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await listed('gone.ts').waitFor({ state: 'detached' })
+  await page.waitForTimeout(500)
+  assert.equal(await page.locator('.guard').count(), 0)
+  await listed('example.ts').waitFor()
   // A long file shows where it differs beside the text, and goes from one place to the next.
   const long = (edit) =>
     Array.from({ length: 300 }, (_, i) => edit(i + 1) ?? 'line ' + (i + 1))

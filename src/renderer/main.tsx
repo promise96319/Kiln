@@ -65,6 +65,7 @@ import {
   type MenuProps,
 } from 'antd'
 import { Theme } from './theme'
+import { Guard } from './Guard'
 import {
   basename,
   call,
@@ -473,28 +474,30 @@ function Conversation({ chat, shared }: { chat: Chat; shared: Shared }) {
         </div>
         {pane.panel === 'files' && (
           <div className="filepane">
-            <Suspense fallback={<Spin className="hint" />}>
-              <Files
-                key={chat.root}
-                id={id}
-                listRequest={listRequest}
-                stamp={chat.status + chat.events.filter((e) => e.ended).length}
-                show={(index) => change({ index })}
-                open={open}
-                tabs={pane.tabs}
-                tab={pane.tabs[pane.index]}
-                close={() => change({ panel: '' })}
-                quote={(text) => {
-                  if (text.startsWith('@')) text = fileReference(text.slice(1), bots)
-                  setDraft(draft + (draft ? '\n' : '') + text + ' ')
-                  if (innerWidth < 1080) change({ panel: '' })
-                  input.current?.focus()
-                }}
-                passing={pane.passing}
-                stick={() => change({ passing: undefined })}
-                keep={keepTabs}
-              />
-            </Suspense>
+            <Guard key={chat.root}>
+              <Suspense fallback={<Spin className="hint" />}>
+                <Files
+                  key={chat.root}
+                  id={id}
+                  listRequest={listRequest}
+                  stamp={chat.status + chat.events.filter((e) => e.ended).length}
+                  show={(index) => change({ index })}
+                  open={open}
+                  tabs={pane.tabs}
+                  tab={pane.tabs[pane.index]}
+                  close={() => change({ panel: '' })}
+                  quote={(text) => {
+                    if (text.startsWith('@')) text = fileReference(text.slice(1), bots)
+                    setDraft(draft + (draft ? '\n' : '') + text + ' ')
+                    if (innerWidth < 1080) change({ panel: '' })
+                    input.current?.focus()
+                  }}
+                  passing={pane.passing}
+                  stick={() => change({ passing: undefined })}
+                  keep={keepTabs}
+                />
+              </Suspense>
+            </Guard>
           </div>
         )}
       </div>
@@ -1284,6 +1287,8 @@ function App() {
 }
 createRoot(document.getElementById('root')!).render(
   <Theme>
-    <App />
+    <Guard whole>
+      <App />
+    </Guard>
   </Theme>,
 )

@@ -2,6 +2,11 @@
 // Keys are the Chinese source texts.
 /** @type {Record<string, string | ((v: Record<string, any>) => string)>} */
 export default {
+  // Error fallbacks (Guard.tsx)
+  界面出错了: 'Something went wrong',
+  这里出错了: 'This part ran into an error',
+  重新加载: 'Reload',
+  重试: 'Try again',
   // Plan usage (Usage.tsx)
   '5 小时额度': '5-hour limit',
   每周额度: 'Weekly limit',
