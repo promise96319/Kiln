@@ -13,6 +13,9 @@ All notable changes to Kiln are recorded here. The format follows
 - Drag a session onto another project in the sidebar to move it, or use **Move to project** in its menu.
 - Double-click a session in the sidebar to rename it in place. Clicking elsewhere saves the name; Escape
   gives it up.
+- HTML files open in the file panel as the live page, with scripts, styles and pictures. It loads again when
+  one of its files changes. **Open in browser** is beside it and in the file's menu.
+  A page that has to be built first says so instead of staying blank.
 - The right arrow, as well as Tab, takes the suggested next prompt when the message box is empty.
 
 ### Changed
@@ -53,6 +56,7 @@ All notable changes to Kiln are recorded here. The format follows
 
 ### Fixed
 
+- Web and mail addresses in a reply look like links and open in the browser or mail app. They were plain text.
 - Opening a file that is no longer there says **File not found** instead of showing a system error.
 - Kiln's own Git queries no longer lock the index, which could make a commit running at the same moment fail.
 - The copy button on a code block shows that it copied.

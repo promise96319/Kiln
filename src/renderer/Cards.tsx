@@ -93,6 +93,23 @@ export function Mark({ text, open }: { text?: string; open?: (path: string, line
         </div>
       ),
       a: ({ href, children }) => {
+        if (href && /^(https?|mailto):/i.test(href)) {
+          // An address written as it is runs on into Chinese punctuation, which Markdown does not end
+          // it at: only the part before is the link.
+          const bare = typeof children === 'string' && /^(https?:\/\/|www\.)/i.test(children)
+          const end = bare ? children.search(/[，。；：！？、（）《》「」『』【】“”‘’…]/) : -1
+          const shown = end > 0 ? (children as string).slice(0, end) : children
+          const url = end > 0 ? (/^www/i.test(shown as string) ? 'http://' : '') + shown : href
+          return (
+            <>
+              {/* The main process opens it in the browser. */}
+              <Typography.Link href={url} target="_blank" title={url}>
+                {shown}
+              </Typography.Link>
+              {end > 0 && (children as string).slice(end)}
+            </>
+          )
+        }
         const match = href?.match(/^([^:?#]+)(?:#L(\d+))?$/)
         if (!match || !links) return <span title={href}>{children}</span>
         return (

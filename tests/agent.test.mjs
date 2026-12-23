@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, writeFile, mkdir, rm, readFile, realpath } from 'node:fs/promises'
+import { mkdtemp, writeFile, mkdir, rm, readFile, realpath, symlink, utimes } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
@@ -25,6 +25,7 @@ import {
 } from '../src/main/agent.mjs'
 import { query } from '@anthropic-ai/claude-agent-sdk'
 import { read, changes, tree, keep, versions, scratch } from '../src/main/files.mjs'
+import { Pages } from '../src/main/pages.mjs'
 import { setLanguage } from '../src/shared/i18n.mjs'
 
 // The assertions below are written against the Chinese texts; one test checks the English.
@@ -1161,4 +1162,45 @@ test('a finished turn reads as done at once, then picks up the suggested next pr
   await third
   assert.equal(chat.status, 'done')
   assert.equal(chat.events.filter((e) => e.kind === 'user').length, 3)
+})
+
+test('a page gets what it is made of, nothing else of the project, and is loaded again on a change', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'kiln-page-'))
+  try {
+    const root = path.join(dir, 'project')
+    await mkdir(path.join(root, 'out/assets'), { recursive: true })
+    await mkdir(path.join(root, '.hidden'))
+    await writeFile(path.join(root, 'out/index.html'), '<script src="/assets/a.js"></script>')
+    await writeFile(path.join(root, 'out/assets/a.js'), 'one')
+    await writeFile(path.join(root, '.hidden/b.js'), 'hidden')
+    await writeFile(path.join(root, 'notes.txt'), 'private')
+    await writeFile(path.join(dir, 'outside.js'), 'outside')
+    await symlink(path.join(root, 'notes.txt'), path.join(root, 'link.js'))
+    await symlink(path.join(dir, 'outside.js'), path.join(root, 'away.js'))
+    const pages = new Pages()
+    const load = async (url) => new Response(await readFile(new URL(url)))
+    const { url, stale } = await pages.open(root, 'out/index.html', false)
+    assert.equal(stale, false)
+    const get = (to, base = url) => pages.serve(new Request(new URL(to, base)), load)
+    const top = await get(url)
+    assert.equal(top.headers.get('content-type'), 'text/html; charset=utf-8')
+    assert.match(top.headers.get('content-security-policy'), /connect-src http: https:/)
+    // Named from the site's own top folder.
+    assert.equal(await (await get('/assets/a.js')).text(), 'one')
+    for (const other of ['/notes.txt', '/.hidden/b.js', '/link.js', '/away.js', '/%2e%2e%2foutside.js'])
+      assert.equal((await get(other)).status, 404, other)
+    assert.equal((await get('/out/index.html', 'kiln-page://unknown/')).status, 404)
+    // A page that is itself source names the file that has to be built.
+    assert.equal((await pages.open(root, 'out/index.html')).source, undefined)
+    assert.equal((await get('main.tsx')).status, 404)
+    assert.equal((await pages.open(root, 'out/index.html')).source, 'main.tsx')
+    assert.equal((await pages.open(root, 'out/index.html')).stale, false)
+    await writeFile(path.join(root, 'out/assets/a.js'), 'two')
+    await utimes(path.join(root, 'out/assets/a.js'), 1, 1)
+    assert.equal((await pages.open(root, 'out/index.html')).stale, true)
+    await assert.rejects(pages.open(root, 'notes.txt'), { message: '只能预览 HTML 文件' })
+    await assert.rejects(pages.open(root, '../outside.html'))
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
 })
