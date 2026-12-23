@@ -129,6 +129,10 @@ try {
     '斜杠命令',
     '权限模式',
   ])
+  // Shortcuts read as the system writes them.
+  const mac = process.platform === 'darwin'
+  const keyed = (locator, key) => locator.filter({ hasText: key }).first().waitFor()
+  await keyed(page.locator('.ant-dropdown.options.plus [role=menuitem]'), mac ? '⌘U' : 'Ctrl U')
   await page.keyboard.press('Escape')
   // A new conversation's project is below the box, as in any other: its menu lists the projects at once.
   const picked = page.locator('.composer .projectpick')
@@ -319,6 +323,7 @@ try {
   await page.locator('.side .thread.ant-menu-item-selected .threadDot.busy').waitFor()
   assert.equal(await page.locator('.side .thread.ant-menu-item-selected .threadMore').isVisible(), false)
   await snap('working')
+  assert.equal(await area.getAttribute('placeholder'), `按 ${mac ? '⌘↵' : 'Ctrl Enter'} 加入队列`)
   await page.locator('.composer .entry .stop').click()
   await idle()
   await stream.locator('.live').waitFor({ state: 'hidden' })
@@ -335,7 +340,10 @@ try {
   await quick.waitFor({ timeout: 40000 })
   // The likely answer stands out from the other.
   assert.equal(await quick.locator('.ant-btn-primary').count(), 1)
-  assert.match(await quick.locator('.ant-btn-primary').innerText(), /^好的/)
+  assert.match(
+    await quick.locator('.ant-btn-primary').innerText(),
+    mac ? /^好的\s*⌘↵$/ : /^好的\s*Ctrl Enter$/,
+  )
   await snap('quick')
   await page.emulateMedia({ colorScheme: 'dark' })
   await page.waitForTimeout(400)
@@ -399,6 +407,7 @@ try {
   const card = stream.locator('.card').filter({ hasText: '允许 Claude 创建 refused.txt？' })
   await card.waitFor({ timeout: 40000 })
   await card.locator('.diff .added').first().waitFor()
+  await keyed(card.locator('kbd'), mac ? '⌘↵' : 'Ctrl Enter')
   await card.getByTitle('更多选项').click()
   await page.getByRole('menuitem', { name: /允许并切换到自动模式/ }).waitFor()
   await page.keyboard.press('Escape')

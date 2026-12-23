@@ -158,6 +158,12 @@ declare global {
   }
 }
 export const call = window.desktop.call
+// A shortcut as the system writes it: ⌘N, ⌘↵ and ⇧⌘↵ on macOS; Ctrl N, Ctrl Enter and Ctrl Shift Enter
+// elsewhere.
+export const shortcut = (key: string) =>
+  navigator.platform.startsWith('Mac')
+    ? (key.startsWith('Shift ') ? '⇧⌘' : '⌘') + key.replace('Shift ', '').replace('Enter', '↵')
+    : 'Ctrl ' + key
 export const basename = (file: string) => file.split(/[\\/]/).pop() || file
 export const running = (c: Chat) => ['waiting', 'busy'].includes(c.status)
 export function saved<T>(key: string, value: T): T {

@@ -17,7 +17,8 @@ All notable changes to Kiln are recorded here. The format follows
 
 ### Changed
 
-- Under a reply that asks yes or no, the buttons are larger and **Yes** is solid. On macOS its shortcut reads ⌘↵.
+- Under a reply that asks yes or no, the buttons are larger and **Yes** is solid.
+- Shortcuts in the composer and on permission cards read as the system writes them: ⌘↵ on macOS, Ctrl Enter on Windows.
 - Code blocks and tables in the conversation stand apart from the text: framed, on a ground of their own, with
   more room around them. A code block names its language and keeps its copy button in view.
 - The plan's usage is one ring at the foot of the sidebar: the arc above is what is left of the five-hour
