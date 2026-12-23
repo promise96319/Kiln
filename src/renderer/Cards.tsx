@@ -47,6 +47,7 @@ import {
   basename,
   call,
   modalOpen,
+  shortcut,
   report,
   save,
   saved,
@@ -750,14 +751,14 @@ function Request({ item, chat }: { item: Item; chat: string }) {
             <Button onClick={() => note(true)}>{t('修改…')}</Button>
             <Split
               label={t('接受并使用自动模式')}
-              keys="Ctrl Enter"
+              keys={shortcut('Enter')}
               act={() => reply('allow', { mode: 'auto' })}
               more={[
                 [
                   t('接受'),
                   t('之后每次编辑和命令都先询问'),
                   () => reply('allow', { mode: 'default' }),
-                  'Ctrl Shift Enter',
+                  shortcut('Shift Enter'),
                 ],
                 [
                   t('接受并允许编辑'),
@@ -789,11 +790,18 @@ function Request({ item, chat }: { item: Item; chat: string }) {
           </Button>
           <Split
             label={t('允许一次')}
-            keys="Ctrl Enter"
+            keys={shortcut('Enter')}
             act={() => reply('allow')}
             more={[
               ...(item.always
-                ? [[t('始终允许'), item.always, () => reply('always'), 'Ctrl Shift Enter'] as Choice]
+                ? [
+                    [
+                      t('始终允许'),
+                      item.always,
+                      () => reply('always'),
+                      shortcut('Shift Enter'),
+                    ] as Choice,
+                  ]
                 : []),
               [t('允许并切换到自动模式'), undefined, () => reply('allow', { mode: 'auto' })],
             ]}
@@ -1711,7 +1719,7 @@ export function QuickReplies({ chat, stamp }: { chat: string; stamp: number }) {
   return (
     <Flex align="center" gap={8} className="quick">
       <Button type="primary" onClick={() => answer(yes)}>
-        {t('好的')} <kbd>{navigator.platform.startsWith('Mac') ? '⌘↵' : 'Ctrl+Enter'}</kbd>
+        {t('好的')} <kbd>{shortcut('Enter')}</kbd>
       </Button>
       <Button onClick={() => answer(no)}>{t('先不用')}</Button>
       <Button

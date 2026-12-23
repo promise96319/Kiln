@@ -36,6 +36,7 @@ import {
   type Model,
   type Command,
   type Picture,
+  shortcut,
 } from './types'
 import { place, placeItems, placeName, placeOf } from './Places'
 
@@ -564,7 +565,7 @@ export function Composer({
         label: t('添加文件或照片'),
         Icon: Paperclip,
         action: () => file.current?.click(),
-        value: 'Ctrl+U',
+        value: shortcut('U'),
       },
       {
         label: t('添加文件夹'),
@@ -1061,8 +1062,8 @@ export function Composer({
                   ? t('额度即将用完')
                   : busy
                     ? chat.queue?.length
-                      ? t('按 Ctrl+Enter 立即发送')
-                      : t('按 Ctrl+Enter 加入队列')
+                      ? t('按 {key} 立即发送', { key: shortcut('Enter') })
+                      : t('按 {key} 加入队列', { key: shortcut('Enter') })
                     : fresh
                       ? t('描述任务或提出问题')
                       : menu === 'slash' && draft === '/'
@@ -1096,7 +1097,11 @@ export function Composer({
                 type="primary"
                 shape="circle"
                 className="post"
-                title={busy ? t('发送给当前这一轮 (Enter)，Ctrl+Enter 排队') : t('添加到会话')}
+                title={
+                  busy
+                    ? t('发送给当前这一轮 (Enter)，{key} 排队', { key: shortcut('Enter') })
+                    : t('添加到会话')
+                }
                 disabled={sending || !!blocked || (!draft.trim() && !pictures.length)}
                 icon={<ArrowUp />}
                 onClick={() => send()}

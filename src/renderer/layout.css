@@ -1213,7 +1213,8 @@ body {
 .stream .card kbd {
   margin-left: 8px;
   opacity: 0.7;
-  font: 11px var(--ant-font-family-code);
+  font-family: inherit;
+  font-size: 12px;
 }
 /* A question from Claude, as in the preview: whole rows to pick, a letter key on the left (a box
    when several can be picked), an arrow on the right, another answer typed in the last row. */

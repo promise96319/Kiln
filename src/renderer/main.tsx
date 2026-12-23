@@ -74,6 +74,7 @@ import {
   saved,
   report,
   modalOpen,
+  shortcut,
   type Chat,
   type Settings,
   type Item,
@@ -95,8 +96,6 @@ const states: Record<string, string> = {
 }
 // A conversation's title; the default one follows the interface language. i18n: zh (the stored default)
 const titleOf = (c: Chat) => (either(c.title, '新对话') ? t('新对话') : c.title)
-// A shortcut as the system writes it: ⌘N on macOS, Ctrl N elsewhere.
-const shortcut = (key: string) => (navigator.platform.startsWith('Mac') ? '⌘' + key : 'Ctrl ' + key)
 function Match({ value, term }: { value: string; term: string }) {
   const i = value.toLowerCase().indexOf(term)
   return !term || i < 0 ? (
