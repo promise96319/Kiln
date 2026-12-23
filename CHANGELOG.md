@@ -13,6 +13,7 @@ All notable changes to Kiln are recorded here. The format follows
 - Drag a session onto another project in the sidebar to move it, or use **Move to project** in its menu.
 - Double-click a session in the sidebar to rename it in place. Clicking elsewhere saves the name; Escape
   gives it up.
+- The right arrow, as well as Tab, takes the suggested next prompt when the message box is empty.
 
 ### Changed
 

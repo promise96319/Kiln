@@ -692,8 +692,16 @@ export function Composer({
     else if ((mod && e.shiftKey && k.toLowerCase() === 'e') || (e.altKey && k.toLowerCase() === 'e'))
       toggle('effort')
     else if (e.altKey && k.toLowerCase() === 'p') toggle('model')
-    // Tab in an empty box takes the suggested next prompt shown as the placeholder.
-    else if (k === 'Tab' && !e.shiftKey && !mod && !busy && !menu && !draft && chat.suggestion)
+    // Tab or the right arrow in an empty box takes the suggested next prompt shown as the placeholder.
+    else if (
+      (k === 'Tab' || (k === 'ArrowRight' && !e.altKey && e.target === input.current)) &&
+      !e.shiftKey &&
+      !mod &&
+      !busy &&
+      !menu &&
+      !draft &&
+      chat.suggestion
+    )
       edit(chat.suggestion)
     else if (k === 'Tab' && e.shiftKey) {
       const ring = offered.map(([value]) => value).slice(0, 4)
@@ -1060,7 +1068,7 @@ export function Composer({
                       : menu === 'slash' && draft === '/'
                         ? t('输入以筛选')
                         : chat.suggestion
-                          ? t('{suggestion}（Tab 采纳）', { suggestion: chat.suggestion })
+                          ? t('{suggestion}（Tab 或 → 采纳）', { suggestion: chat.suggestion })
                           : t('输入 / 以使用命令')
               }
               onPaste={(e) => {

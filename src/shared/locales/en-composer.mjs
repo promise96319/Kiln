@@ -80,7 +80,7 @@ export default {
   '按 Ctrl+Enter 加入队列': 'Press Ctrl+Enter to queue',
   描述任务或提出问题: 'Describe a task or ask a question',
   输入以筛选: 'Type to filter',
-  '{suggestion}（Tab 采纳）': '{suggestion} (Tab to accept)',
+  '{suggestion}（Tab 或 → 采纳）': '{suggestion} (Tab or → to accept)',
   '输入 / 以使用命令': 'Type / for commands',
   停止: 'Stop',
   '发送给当前这一轮 (Enter)，Ctrl+Enter 排队': 'Send to the current turn (Enter), Ctrl+Enter to queue',

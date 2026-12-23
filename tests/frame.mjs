@@ -339,6 +339,33 @@ try {
   await quick.waitFor({ state: 'hidden' })
   await idle()
 
+  step('Tab or the right arrow in an empty box takes the suggested next prompt')
+  await page.waitForFunction(
+    (e) => e.placeholder.endsWith('（Tab 或 → 采纳）'),
+    await area.elementHandle(),
+    { timeout: 15000 },
+  )
+  await snap('suggestion')
+  const suggested = (await area.getAttribute('placeholder')).replace('（Tab 或 → 采纳）', '')
+  assert.ok(suggested)
+  for (const key of ['ArrowRight', 'Tab']) {
+    await area.press(key)
+    assert.equal(await area.inputValue(), suggested)
+    // What was taken can be typed on to, at its end.
+    await page.keyboard.type('!')
+    assert.equal(await area.inputValue(), suggested + '!')
+    await area.fill('')
+  }
+  await area.press('Shift+ArrowRight')
+  assert.equal(await area.inputValue(), '')
+  // With text in the box the arrow only moves the caret.
+  await area.fill('ab')
+  await area.evaluate((e) => e.setSelectionRange(0, 0))
+  await area.press('ArrowRight')
+  await page.keyboard.type('X')
+  assert.equal(await area.inputValue(), 'aXb')
+  await area.fill('')
+
   step('refuse a new file from its permission card')
   // Shift+Tab goes round the modes on offer; the tag shows the one in use.
   // The change goes through the desktop process, so each press waits for the tag to follow.
