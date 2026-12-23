@@ -11,6 +11,8 @@ All notable changes to Kiln are recorded here. The format follows
 - Sessions without a project. Each gets a folder of its own, `Documents/Kiln/<date>/<name>`, with its
   first message.
 - Drag a session onto another project in the sidebar to move it, or use **Move to project** in its menu.
+- Double-click a session in the sidebar to rename it in place. Clicking elsewhere saves the name; Escape
+  gives it up.
 
 ### Changed
 

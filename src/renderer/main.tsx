@@ -844,6 +844,12 @@ function App() {
   // and, under 最近, the conversations outside any project.
   type Entry = NonNullable<MenuProps['items']>[number]
   function thread(c: Chat, pinned: boolean): Entry {
+    // Leaving the name box saves, as Enter does; only Escape gives the new name up.
+    const saveName = (value: string) => {
+      const title = value.trim()
+      if (title && title !== titleOf(c)) patch(c.id, { title })
+      edit(undefined)
+    }
     return {
       key: c.id,
       className: 'thread',
@@ -858,13 +864,10 @@ function App() {
             maxLength={100}
             onClick={(e) => e.stopPropagation()}
             onFocus={(e) => e.target.select()}
-            onBlur={() => edit(undefined)}
+            onBlur={(e) => saveName(e.target.value)}
             onKeyDown={(e) => {
               e.stopPropagation()
-              if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-                if (e.currentTarget.value.trim()) patch(c.id, { title: e.currentTarget.value.trim() })
-                edit(undefined)
-              }
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) saveName(e.currentTarget.value)
               if (e.key === 'Escape') edit(undefined)
             }}
           />
@@ -873,6 +876,7 @@ function App() {
             className="threadRow"
             title={titleOf(c) + ' · ' + (c.unread ? t('未读') : states[c.status] || '')}
             onContextMenu={(e) => openMenu(e, c.id)}
+            onDoubleClick={() => edit(c.id)}
             draggable
             onDragStart={(e) => {
               // Later: changing the page while the drag starts can cancel it.
@@ -897,6 +901,7 @@ function App() {
                 e.stopPropagation()
                 openMenu(e, c.id)
               }}
+              onDoubleClick={(e) => e.stopPropagation()}
             />
           </span>
         ),
