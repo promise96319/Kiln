@@ -17,18 +17,20 @@ const Look = createContext<{ palette: Palette }>({ palette: resolve(true) })
 // The palette in use.
 export const useLook = () => useContext(Look)
 
-const system = matchMedia('(prefers-color-scheme: dark)')
+// Dark if so chosen in Settings, or by the system when Settings leaves it to that (nativeTheme in
+// main.mjs).
+const scheme = matchMedia('(prefers-color-scheme: dark)')
 
 // Ant Design, given the chosen palette (themes.ts, tokens.ts). Its styles go into the antd layer,
 // below the unlayered layout.css. The page root carries the palette as --e-… variables and the App
-// container carries Ant Design's as --ant-…; layout.css uses both. Light or dark follows the
-// system's appearance as it changes, as Claude desktop does.
+// container carries Ant Design's as --ant-…; layout.css uses both. Light and dark
+// change over at once, wherever the change comes from.
 export function Theme({ children }: { children: ReactNode }) {
-  const [dark, setDark] = useState(system.matches)
+  const [dark, setDark] = useState(scheme.matches)
   useEffect(() => {
-    const follow = () => setDark(system.matches)
-    system.addEventListener('change', follow)
-    return () => system.removeEventListener('change', follow)
+    const follow = () => setDark(scheme.matches)
+    scheme.addEventListener('change', follow)
+    return () => scheme.removeEventListener('change', follow)
   }, [])
   const palette = resolve(dark)
   useLayoutEffect(() => {
@@ -36,6 +38,11 @@ export function Theme({ children }: { children: ReactNode }) {
     for (const [k, v] of Object.entries(variables(palette))) root.style.setProperty(k, v)
     root.dataset.theme = palette.mode
     root.style.colorScheme = palette.mode
+    // Controls fade between their own colours; left to it they would trail behind the page. The new
+    // colours are worked out with fading off, and it is back on before anything is drawn.
+    root.classList.add('recolouring')
+    document.body.getBoundingClientRect()
+    root.classList.remove('recolouring')
   }, [palette])
   const look = useMemo(() => ({ palette }), [palette])
   const theme = useMemo(() => config(palette), [palette])

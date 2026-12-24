@@ -1333,8 +1333,51 @@ try {
   for (const look of looks) assert.deepEqual(look, looks[0])
   assert.equal(looks[0][3], 0)
 
-  step('switch the language to English from 设置: the window reloads in English')
+  step('light or dark is chosen in 设置: everything changes at once, the bare window too')
   await page.locator('.side .foot .prefs').click()
+  // Playwright's own default, light, would win over the app's.
+  await page.emulateMedia({ colorScheme: null })
+  const look = page.locator('.settings .look')
+  // Light first, so that dark is a change whatever this machine is set to.
+  await look.getByText('亮色', { exact: true }).click()
+  await page.locator('html[data-theme=light]').waitFor()
+  for (const [name, mode, colour] of [
+    ['暗色', 'dark', '#191919'],
+    ['亮色', 'light', '#FAF9F5'],
+    ['暗色', 'dark', '#191919'],
+  ]) {
+    // What still fades once the colours are in; the knob of the control slides on.
+    const fading = page.evaluate(
+      (mode) =>
+        new Promise((done) => {
+          const root = document.documentElement
+          new MutationObserver((_, watch) => {
+            if (root.dataset.theme !== mode) return
+            watch.disconnect()
+            requestAnimationFrame(() =>
+              done(
+                document
+                  .getAnimations()
+                  .filter((a) => /color|background|shadow/.test(a.transitionProperty))
+                  .map((a) => a.transitionProperty + ' ' + a.effect.target.className),
+              ),
+            )
+          }).observe(root, { attributeFilter: ['data-theme'] })
+        }),
+      mode,
+    )
+    await look.getByText(name, { exact: true }).click()
+    assert.deepEqual(await fading, [])
+    assert.equal(
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBackgroundColor()),
+      colour,
+    )
+    await look.locator('.ant-segmented-thumb').waitFor({ state: 'detached' })
+    assert.equal(await look.locator('.ant-segmented-item-selected').innerText(), name)
+  }
+  await snap('dark')
+
+  step('switch the language to English from 设置: the window reloads in English, still in 设置')
   await page.locator('.settings .language').getByText('English', { exact: true }).click()
   await page
     .locator('.nav [role=menuitem]')
@@ -1344,7 +1387,12 @@ try {
     (await names('.nav [role=menuitem]')).map((s) => s.replace(/\s*(Ctrl|⌘) ?\w$/, '')),
     [english('新建会话'), english('新建项目'), english('搜索'), 'Bot'],
   )
+  await page.locator('.settings .language').waitFor()
+  assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark')
   await snap('english')
+  await page.reload()
+  await page.locator('.nav [role=menuitem]').first().waitFor()
+  assert.equal(await page.locator('.settings').count(), 0)
   assert.deepEqual(errors, [])
   console.log('frame checks passed')
 } catch (e) {

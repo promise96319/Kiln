@@ -70,7 +70,7 @@ While you are typing in the terminal:
 - Click a project file named in the output, such as `src/main.tsx:42`, to open it in the file panel at that line.
 
 It runs your own shell with your own settings. If you use Hyper, it takes Hyper's fonts, and
-Hyper's colours when they suit the system's light or dark look; otherwise Kiln's own. On Windows, tabs do not follow the command or folder, and closing one does not ask first.
+Hyper's colours when they suit Kiln's light or dark look; otherwise Kiln's own. On Windows, tabs do not follow the command or folder, and closing one does not ask first.
 
 ## Permission modes
 
@@ -95,8 +95,8 @@ Above 95%, Kiln stops sending until the limit resets.
 
 ## Settings
 
-Settings is at the bottom left. It covers the interface language (English or 简体中文), notifications,
-bypass permissions, and the Claude Code that Kiln found. Light and dark follow the system.
+Settings is at the bottom left. It covers the interface language (English or 简体中文), light or dark, notifications,
+bypass permissions, and the Claude Code that Kiln found. Light or dark follows the system unless you choose one.
 
 ## Where data is kept
 

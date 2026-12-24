@@ -1,6 +1,7 @@
-// Ember's colours: a light and a dark palette, used as the system is set. The dark one is given in
+// Ember's colours: a light and a dark palette, used as chosen in Settings. The dark one is given in
 // full; the light one gives the main roles and the rest are worked out from them.
 
+import { grounds } from '../shared/look.mjs'
 import { t } from './i18n'
 
 export type Mode = 'light' | 'dark'
@@ -164,7 +165,7 @@ const emberDark = member(
   'ember',
   {
     mode: 'dark',
-    window: '#191919',
+    window: grounds.dark,
     sidebar: '#202020',
     popup: '#282828',
     raised: '#303030',
@@ -227,7 +228,7 @@ const emberLight = member(
   'ember',
   {
     mode: 'light',
-    window: '#faf9f5',
+    window: grounds.light,
     sidebar: '#f2f0e8',
     popup: '#ffffff',
     raised: '#ffffff',
@@ -267,8 +268,8 @@ const emberLight = member(
     waiting: '#c87400', // the warning colour is dark enough for text, and looks brown as a dot
   },
 )
-// The palette for the system's light or dark appearance.
-export const resolve = (systemDark: boolean) => (systemDark ? emberDark : emberLight)
+// The light or the dark palette.
+export const resolve = (dark: boolean) => (dark ? emberDark : emberLight)
 
 // The palette as CSS variables (--e-window, --e-raised-hover, …) for layout.css and antd.css.
 const kebab = (s: string) => s.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())

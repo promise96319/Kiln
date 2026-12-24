@@ -5,6 +5,16 @@ import { call, report, save, type Chat, type Item, type Settings } from './types
 import { t, language, languages, chooseLanguage } from './i18n'
 // The settings page and the rewind dialog.
 type Section = 'general' | 'permissions' | 'cli'
+type Look = NonNullable<Settings['look']>
+const Row = ({ label, help, children }: { label: string; help?: ReactNode; children: ReactNode }) => (
+  <div className="prefRow">
+    <span className="grow">
+      <span className="prefLabel">{label}</span>
+      {help && <span className="prefHelp">{help}</span>}
+    </span>
+    {children}
+  </div>
+)
 // Settings: a page with its sections on the left, as in Claude desktop. Every change applies at once.
 export function SettingsPage({
   settings,
@@ -24,15 +34,6 @@ export function SettingsPage({
     ['permissions', t('权限')],
     ['cli', 'Claude Code'],
   ]
-  const Row = ({ label, help, children }: { label: string; help?: ReactNode; children: ReactNode }) => (
-    <div className="prefRow">
-      <span className="grow">
-        <span className="prefLabel">{label}</span>
-        {help && <span className="prefHelp">{help}</span>}
-      </span>
-      {children}
-    </div>
-  )
   return (
     <div className="center settings">
       <Flex component="header" className="head" align="center" gap={4}>
@@ -66,6 +67,19 @@ export function SettingsPage({
                         value={language()}
                         onChange={chooseLanguage}
                         options={languages.map((l) => ({ value: l.value, label: l.label }))}
+                      />
+                    </Row>
+                    <Row label={t('外观')}>
+                      <Segmented<Look>
+                        className="look"
+                        aria-label={t('外观')}
+                        value={settings.look}
+                        onChange={(look) => prefs({ look })}
+                        options={[
+                          { value: 'system', label: t('跟随系统') },
+                          { value: 'light', label: t('亮色') },
+                          { value: 'dark', label: t('暗色') },
+                        ]}
                       />
                     </Row>
                     <Row

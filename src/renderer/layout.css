@@ -18,6 +18,13 @@ body {
   scrollbar-width: thin;
   scrollbar-color: var(--e-thumb) transparent;
 }
+/* While light and dark change over (theme.tsx). The knob of a Segmented is sliding to the choice just
+   made, and has to arrive for the control to settle. */
+.recolouring :not(.ant-segmented-thumb),
+.recolouring ::before,
+.recolouring ::after {
+  transition: none !important;
+}
 ::highlight(matches) {
   background: var(--ant-color-warning-bg-hover);
 }

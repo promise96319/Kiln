@@ -7,7 +7,7 @@ not start a web server, and the renderer has no Node.js access.
 src/
 ├── main/        Electron main process: windows, IPC, Claude runs, storage, files and Git
 ├── renderer/    The interface: React, Ant Design and Monaco, bundled by Vite
-└── shared/      Code both halves import: interface language, Bot mentions, file names in terminal output, the search behind the `/` menu, the file filters
+└── shared/      Code both halves import: interface language, Bot mentions, file names in terminal output, the search behind the `/` menu, the file filters, the light and dark page colours
 scripts/         Packaging for macOS and Windows, and the README's screenshots
 assets/icon/     The app icon (SVG source and the generated .icns)
 tests/           Node test runner suites and the end-to-end UI test

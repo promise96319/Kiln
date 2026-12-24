@@ -6,10 +6,16 @@ All notable changes to Kiln are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Settings has **Appearance**: light, dark, or the same as the system.
+
 ### Fixed
 
 - A pipeline whose first program has ended, such as `true | sleep 20`, no longer breaks the terminal's tab name
   and the question asked before a tab or the window closes. The tab names what is still running.
+- Changing the language no longer flashes a white window, and leaves you in Settings. When light and dark change,
+  buttons and menus change together with the rest instead of fading after it.
 
 ## [0.2.0] - 2026-12-24
 
