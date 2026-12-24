@@ -2228,6 +2228,23 @@ body {
 .stream .working .codeblock {
   margin: 8px 0 4px;
 }
+.stream .background .now .lucide:first-child {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.stream .background .now {
+  min-width: 0;
+}
+.stream .background .ant-btn {
+  flex: none;
+  color: var(--e-muted);
+  font-size: 13px;
+}
+.stream .background .task {
+  margin-top: 8px;
+  color: var(--e-muted);
+}
 .stream .working .dots {
   display: inline-flex;
   flex: none;

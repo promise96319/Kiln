@@ -6,6 +6,12 @@ All notable changes to Kiln are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Commands Claude leaves running in the background keep running after its reply, and Claude goes on by itself when
+  they end. A line under the conversation says what runs and for how long, opens to the command, and has a
+  stop button. Until now they were killed seconds after the reply, without a word.
+
 ## [0.2.0] - 2026-12-24
 
 ### Added

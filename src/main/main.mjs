@@ -267,8 +267,22 @@ app
     // Messages sent during a run wait here. They go out one by one after each successful turn;
     // after a stop, an error or a restart they are held until the user sends one.
     const draining = new Set()
+    // Whether a message can join a running turn: commands and Bot tasks need one of their own.
+    const joins = (text) => !text.startsWith('/') && !routeBot(text, store.bots).selected.length
     async function drain(c) {
-      if (draining.has(c.id) || runner.active.has(c.id) || !c.queue?.length) return
+      if (draining.has(c.id) || !c.queue?.length) return
+      if (runner.active.has(c.id)) {
+        // Claude has replied and only waits for its background tasks: the next message need not.
+        const [item, ...rest] = c.queue
+        if (!c.resting || !joins(item.text)) return
+        c.queue = rest
+        const images = (item.images ?? []).map((p) => ({
+          ...p,
+          data: readFileSync(pictureFile(p), 'base64'),
+        }))
+        if (!runner.steer(c, item.text, images)) c.queue = [item, ...rest]
+        return
+      }
       const item = c.queue.find((q) => q.now) ?? (c.status === 'done' ? c.queue[0] : undefined)
       if (!item) return
       draining.add(c.id)
@@ -544,8 +558,7 @@ app
         const attached = attach(c, images)
         if (
           !later &&
-          !text.trim().startsWith('/') &&
-          !routeBot(text.trim(), store.bots).selected.length &&
+          joins(text.trim()) &&
           runner.steer(
             c,
             text.trim(),

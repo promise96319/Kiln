@@ -74,35 +74,59 @@ export async function gateway(list = questions, expected = ['甲'], writeTarget)
     const target = said(asked).match(/写入测试文件 (\S+)/)?.[1]
     // Or for one to be edited, which the test refuses.
     const edit = said(asked).match(/编辑测试文件 (\S+)/)?.[1]
-    const done = target || edit ? results(input.messages.at(-1)) : answered
-    const block = edit
-      ? done
-        ? { type: 'text', text: '编辑已处理' }
-        : {
-            type: 'tool_use',
-            id: 'toolu_edit' + input.messages.length,
-            name: 'Edit',
-            input: { file_path: edit, old_string: 'example = 42', new_string: 'example = 43' },
-          }
-      : target
+    // Or for a command to be left running in the background for some seconds.
+    const seconds = said(asked).match(/后台运行 (\d+) 秒/)?.[1]
+    // (After a stop, the next prompt comes with a notice too: that the command was cut off.)
+    const told = said(asked).includes('<status>completed</status>')
+    const done = told || (target || edit || seconds ? results(input.messages.at(-1)) : answered)
+    const block = told
+      ? { type: 'text', text: '后台命令已跑完' }
+      : seconds
         ? done
-          ? { type: 'text', text: '文件已写好' }
+          ? { type: 'text', text: '命令已在后台运行' }
           : {
               type: 'tool_use',
-              id: 'toolu_write' + input.messages.length,
-              name: 'Write',
-              input: { file_path: target, content: 'one\ntwo\n' },
+              id: 'toolu_background' + input.messages.length,
+              name: 'Bash',
+              input: {
+                command: `sleep ${seconds}`,
+                description: '等一会儿',
+                run_in_background: true,
+              },
             }
-        : answered
-          ? { type: 'text', text: reply }
-          : writeTarget
-            ? {
+        : edit
+          ? done
+            ? { type: 'text', text: '编辑已处理' }
+            : {
                 type: 'tool_use',
-                id: 'toolu_test',
-                name: 'Write',
-                input: { file_path: writeTarget, content: 'checkpoint test\n' },
+                id: 'toolu_edit' + input.messages.length,
+                name: 'Edit',
+                input: { file_path: edit, old_string: 'example = 42', new_string: 'example = 43' },
               }
-            : { type: 'tool_use', id: 'toolu_test', name: 'AskUserQuestion', input: { questions: list } }
+          : target
+            ? done
+              ? { type: 'text', text: '文件已写好' }
+              : {
+                  type: 'tool_use',
+                  id: 'toolu_write' + input.messages.length,
+                  name: 'Write',
+                  input: { file_path: target, content: 'one\ntwo\n' },
+                }
+            : answered
+              ? { type: 'text', text: reply }
+              : writeTarget
+                ? {
+                    type: 'tool_use',
+                    id: 'toolu_test',
+                    name: 'Write',
+                    input: { file_path: writeTarget, content: 'checkpoint test\n' },
+                  }
+                : {
+                    type: 'tool_use',
+                    id: 'toolu_test',
+                    name: 'AskUserQuestion',
+                    input: { questions: list },
+                  }
     // A prompt can ask for a slow answer, which leaves time to say something more meanwhile.
     if (said(asked).includes('慢速回答')) await new Promise((resolve) => setTimeout(resolve, 2500))
     const stop_reason = done ? 'end_turn' : 'tool_use'

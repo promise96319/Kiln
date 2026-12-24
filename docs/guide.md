@@ -44,6 +44,11 @@ in the sidebar to start there. A session that stays without a project gets its o
 To move a session, drag it onto a project or choose **Move to project** in its menu. Claude keeps the
 context, but files changed before the move can no longer be restored from that session.
 
+When Claude leaves a command running in the background, the session stays at work until the command ends, and
+Claude then goes on by itself. The line under the conversation shows what runs; click it for the command. You can
+send messages meanwhile. **Stop** ends the command too. Run what should stay up, such as a development server, in
+a terminal instead.
+
 The dot beside a session shows its state: pulsing grey while Claude works, amber when it is waiting for
 you, blue when it has finished and you have not looked yet, and red if it failed.
 

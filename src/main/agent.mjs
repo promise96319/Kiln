@@ -864,14 +864,16 @@ export class Runner {
         wake = Promise.withResolvers()
       }
     })()
-    if (!bot && !separate)
-      this.inputs.set(chat.id, {
+    const inlet = !bot &&
+      !separate && {
         push: (event, pictures) => {
+          resume()
           steers.push(event)
           waiting.push(said(event.text, pictures))
           wake.resolve()
         },
-      })
+      }
+    if (inlet) this.inputs.set(chat.id, inlet)
     chat.events.push(turn)
     chat.updated = Date.now()
     chat.status = 'busy'
@@ -888,6 +890,28 @@ export class Runner {
     const tailing = !bot && !separate
     const over = Promise.withResolvers()
     delete chat.suggestion
+    // The CLI takes its background tasks with it when its input closes, so a turn that leaves some
+    // running is not over: it rests until Claude, told that they ended, has said the rest.
+    // chat.background is what runs, for the interface; chat.resting, that only that is waited for.
+    const shellCommands = new Map()
+    let closing
+    const closeIn = (time) => {
+      clearTimeout(closing)
+      closing = setTimeout(() => answered.resolve(), time).unref()
+    }
+    // Claude is at work again, on the end of a task or on a message sent meanwhile. A task can also
+    // end just as the turn does, so this takes back a turn that already read as done.
+    const resume = () => {
+      if (!chat.resting && !this.tails.has(chat.id)) return
+      clearTimeout(closing)
+      delete chat.resting
+      this.tails.delete(chat.id)
+      this.active.set(chat.id, controller)
+      if (inlet && !closed) this.inputs.set(chat.id, inlet)
+      finished = false
+      turn.woke = Date.now()
+      chat.status = 'busy'
+    }
     // i18n: zh, the mark that stands for a key in the record
     const redact = (s) => (config?.key ? String(s).replaceAll(config.key, '[密钥]') : String(s))
     try {
@@ -955,6 +979,7 @@ export class Runner {
       for await (const msg of feed) {
         if (signal.aborted) break
         if (msg.type === 'system' && msg.subtype === 'init') {
+          resume()
           chat.session = msg.session_id
           delete chat.branch
           delete chat.at
@@ -978,6 +1003,22 @@ export class Runner {
         } else if (msg.type === 'system' && msg.subtype === 'local_command_output') {
           if (msg.content)
             chat.events.push({ kind: 'assistant', text: redact(msg.content), time: Date.now() })
+        } else if (msg.type === 'system' && msg.subtype === 'background_tasks_changed') {
+          const before = new Map(chat.background?.map((task) => [task.id, task]))
+          chat.background = msg.tasks
+            .filter((task) => !task.ambient)
+            .map((task) => ({
+              ...(before.get(task.task_id) ?? { id: task.task_id, time: Date.now() }),
+              text: redact(task.description),
+            }))
+          if (chat.background.length) clearTimeout(closing)
+          // Claude is told next and goes on. Should it not be, the turn ends here.
+          else if (chat.resting) closeIn(10000)
+        } else if (msg.type === 'system' && msg.subtype === 'task_started') {
+          const task = chat.background?.find((task) => task.id === msg.task_id)
+          const command = shellCommands.get(msg.tool_use_id)
+          if (!task || !command) continue
+          task.command = command
         } else if (msg.type === 'system' && msg.subtype === 'compact_boundary') {
           chat.events.push({
             kind: 'notice',
@@ -1032,6 +1073,8 @@ export class Runner {
               !plan(chat, turn, block, creating)
             ) {
               const file = block.input.file_path
+              if (typeof block.input.command === 'string')
+                shellCommands.set(block.id, redact(block.input.command).slice(0, 16000))
               chat.events.push({
                 kind: 'tool',
                 id: block.id,
@@ -1124,16 +1167,19 @@ export class Runner {
           if (chat.events.at(-1)?.kind === 'user' && msg.result)
             chat.events.push({ kind: 'assistant', text: redact(msg.result), time: Date.now() })
           finished = true
-          if (tailing && !refused) {
+          if (chat.background?.length && !refused) chat.resting = true
+          else if (tailing && !refused) {
             chat.status = 'done'
             this.active.delete(chat.id)
             this.inputs.delete(chat.id)
             this.tails.set(chat.id, {
               cut: () => (controller.abort(), over.promise),
             })
-            setTimeout(() => answered.resolve(), 8000).unref()
+            closeIn(8000)
           } else answered.resolve()
         } else if (msg.type === 'prompt_suggestion') {
+          // One that comes while the turn goes on is a guess from before its end.
+          if (!this.tails.has(chat.id)) continue
           const text = String(msg.suggestion ?? '').trim()
           if (text) chat.suggestion = redact(text).slice(0, 300)
           answered.resolve()
@@ -1162,6 +1208,9 @@ export class Runner {
       if (signal.aborted && !finished && !turn.checkpoint && chat.events.includes(turn))
         turn.checkpoint = 'unsent:' + randomUUID()
       answered.resolve()
+      clearTimeout(closing)
+      delete chat.background
+      delete chat.resting
       for (const item of this.approvals.values())
         if (item.chat === chat) item.complete({ action: 'cancel' })
       chat.status = status
