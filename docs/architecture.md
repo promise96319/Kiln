@@ -20,7 +20,7 @@ docs/            Documentation and README images
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `main.mjs`          | App start-up, the window, the IPC actions the interface calls, notifications and settings.                                                                              |
 | `preload.cjs`       | Exposes the `window.desktop` bridge: `call(action, …args)` plus event subscriptions.                                                                                    |
-| `agent.mjs`         | Runs Claude through the Claude Agent SDK and turns SDK events into conversation items. It also handles permission requests, questions, queued messages and Bot turns.   |
+| `agent.mjs`         | Runs Claude through the Claude Agent SDK and turns SDK events into conversation items. It also handles permission requests, questions, queued messages, background tasks and Bot turns.   |
 | `store.mjs`         | Persists sessions, projects, Bots and preferences in SQLite (`node:sqlite`).                                                                                            |
 | `files.mjs`         | Project tree, file reading, name and content search, Git branch and changes. Every path is kept inside the open project.                                                |
 | `pages.mjs`         | The project's HTML pages, live in the file panel: an address per project, cut off from Kiln's window, serving only what pages are made of.                              |
