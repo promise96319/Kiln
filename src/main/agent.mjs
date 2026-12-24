@@ -1,4 +1,4 @@
-import { query, getSessionMessages } from '@anthropic-ai/claude-agent-sdk'
+import { query, getSessionInfo, getSessionMessages } from '@anthropic-ai/claude-agent-sdk'
 import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { readdir, rm } from 'node:fs/promises'
@@ -84,6 +84,23 @@ export async function recover(chat) {
   if (chat.provider !== 'local' || !chat.session || chat.branch) return false
   if (!chat.events.some((e) => e.kind === 'user' && !e.checkpoint)) return false
   return backfill(chat, await getSessionMessages(chat.session))
+}
+
+// What a conversation is called until it has a better name: the start of its first message.
+const opening = (text) => text.split('\n')[0].slice(0, 36)
+// Claude Code names a session by itself, from its first message and soon after it. Takes that name
+// over, unless the user has given the conversation one. Says whether the title changed.
+export async function entitle(chat, info = getSessionInfo) {
+  const first = chat.events.find((e) => e.kind === 'user')
+  const unnamed = () =>
+    !chat.named &&
+    (opening(first.text) ? chat.title === opening(first.text) : either(chat.title, '图片')) // i18n: zh
+  if (!chat.session || !first || !unnamed()) return false
+  const title = (await info(chat.session).catch(() => undefined))?.customTitle?.trim().slice(0, 100)
+  // It may have been renamed meanwhile.
+  if (!title || title === chat.title || !unnamed()) return false
+  chat.title = title
+  return true
 }
 
 export function endpoint(value) {
@@ -539,9 +556,10 @@ export class Runner {
   tails = new Map()
   // The open input of each running chat, for messages sent while it runs.
   inputs = new Map()
-  constructor(notify, invoke = query) {
+  constructor(notify, invoke = query, info = getSessionInfo) {
     this.notify = notify
     this.invoke = invoke
+    this.info = info
   }
   stop(id) {
     this.active.get(id)?.abort()
@@ -672,8 +690,7 @@ export class Runner {
     this.teams.set(chat.id, team)
     this.active.set(chat.id, controller)
     // i18n: zh, the default title in either language
-    if (!chat.events.length && either(chat.title, '新对话'))
-      chat.title = prompt.split('\n')[0].slice(0, 36) || t('图片')
+    if (!chat.events.length && either(chat.title, '新对话')) chat.title = opening(prompt) || t('图片')
     const history = chat.events.slice()
     const carry = pending(history)
     // Pin parallel branches to the pre-send SDK message, never to a moving head.
@@ -723,28 +740,32 @@ export class Runner {
         child.model = ''
         child.actualModel = undefined
       }
-      const worker = new Runner((c, partial) => {
-        const [first, ...rest] = c.events
-        run.state = c.status
-        run.model = first.bot?.model || run.model
-        chunks[i] = rest.map((e) => ({
-          ...e,
-          author: { name: bot.name, id: bot.id, avatar: bot.avatar },
-        }))
-        if (!separate) {
-          if (c.session) {
-            chat.session = c.session
-            delete chat.branch
-            delete chat.at
+      const worker = new Runner(
+        (c, partial) => {
+          const [first, ...rest] = c.events
+          run.state = c.status
+          run.model = first.bot?.model || run.model
+          chunks[i] = rest.map((e) => ({
+            ...e,
+            author: { name: bot.name, id: bot.id, avatar: bot.avatar },
+          }))
+          if (!separate) {
+            if (c.session) {
+              chat.session = c.session
+              delete chat.branch
+              delete chat.at
+            }
+            turn.checkpoint ??= first.checkpoint
+            if (first.tail) turn.tail = first.tail
+            if (c.context) chat.context = c.context
+            if (first.todos) turn.todos = first.todos
+            if (c.actualModel) chat.actualModel = c.actualModel
           }
-          turn.checkpoint ??= first.checkpoint
-          if (first.tail) turn.tail = first.tail
-          if (c.context) chat.context = c.context
-          if (first.todos) turn.todos = first.todos
-          if (c.actualModel) chat.actualModel = c.actualModel
-        }
-        update(partial)
-      }, this.invoke)
+          update(partial)
+        },
+        this.invoke,
+        this.info,
+      )
       team.set(worker, child)
       const stop = () => worker.stop(child.id)
       controller.signal.addEventListener('abort', stop, { once: true })
@@ -792,6 +813,7 @@ export class Runner {
           await execute(i)
           if (runs[i].state !== 'done') break
         }
+      await entitle(chat, this.info)
     } finally {
       for (const run of runs) if (run.state === 'queued') run.state = 'skipped'
       const outside = chunks.flatMap((items, i) => (detached[i] ? items : []))
@@ -818,8 +840,7 @@ export class Runner {
     const { signal } = controller
     this.active.set(chat.id, controller)
     // i18n: zh, the default title in either language
-    if (!chat.events.length && either(chat.title, '新对话'))
-      chat.title = prompt.split('\n')[0].slice(0, 36) || t('图片')
+    if (!chat.events.length && either(chat.title, '新对话')) chat.title = opening(prompt) || t('图片')
     const turn = {
       kind: 'user',
       text: prompt,
@@ -1184,8 +1205,10 @@ export class Runner {
           if (text) chat.suggestion = redact(text).slice(0, 300)
           answered.resolve()
         } else continue
+        await entitle(chat, this.info)
         this.notify(chat)
       }
+      await entitle(chat, this.info)
       if (!finished) throw Error(t('连接意外中断'))
       chat.status = 'done'
     } catch (e) {

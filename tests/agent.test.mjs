@@ -21,6 +21,7 @@ import {
   forget,
   backfill,
   delta,
+  entitle,
   proposal,
   usageWindows,
 } from '../src/main/agent.mjs'
@@ -1418,4 +1419,55 @@ test('a page gets what it is made of, nothing else of the project, and is loaded
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
+})
+
+test('a conversation takes over the name Claude Code gives its session, unless the user named it', async () => {
+  const long = '帮我看一下这个项目里的登录页面为什么会一直转圈，怎么点都进不去，然后把它修好'
+  let title
+  const seen = []
+  const runner = new Runner(
+    () => {},
+    async function* ({ prompt }) {
+      await prompt.next()
+      yield { type: 'system', subtype: 'init', session_id: 'own', model: 'm' }
+      seen.push(chat.title)
+      // The name is there before the answer is.
+      title = '登录页一直转圈'
+      yield { type: 'assistant', uuid: 'a', message: { content: [{ type: 'text', text: 'ok' }] } }
+      seen.push(chat.title)
+      yield { type: 'result', subtype: 'success' }
+      yield { type: 'prompt_suggestion', suggestion: '' }
+    },
+    async (session) => ({ summary: long, customTitle: session === 'own' ? title : undefined }),
+  )
+  const chat = { ...sample('named'), title: '新对话', events: [] }
+  await runner.run(chat, long, cfg)
+  assert.deepEqual(seen, [long.slice(0, 36), '登录页一直转圈'])
+
+  const of = (patch) => ({ session: 's', events: [{ kind: 'user', text: long }], ...patch })
+  const info = async () => ({ customTitle: '自动的名字' })
+  const after = async (chat, get = info) => (await entitle(chat, get), chat.title)
+  // Conversations from before this are renamed too, those without a text as well.
+  assert.equal(await after(of({ title: long.slice(0, 36) })), '自动的名字')
+  assert.equal(await after(of({ title: '图片', events: [{ kind: 'user', text: '' }] })), '自动的名字')
+  // Not one the user named, be it after its first message, nor a fork.
+  assert.equal(await after(of({ title: '我起的' })), '我起的')
+  assert.equal(await after(of({ title: long.slice(0, 36), named: true })), long.slice(0, 36))
+  assert.equal(
+    await after(of({ title: long.slice(0, 36) + '（分叉）' })),
+    long.slice(0, 36) + '（分叉）',
+  )
+  // Without a name of its own, or without a record, a session keeps the first sentence.
+  assert.equal(
+    await after(of({ title: long.slice(0, 36) }), async () => ({ summary: long })),
+    long.slice(0, 36),
+  )
+  assert.equal(
+    await after(of({ title: long.slice(0, 36) }), async () => Promise.reject(Error())),
+    long.slice(0, 36),
+  )
+  // Renamed while the name was being read.
+  const chat2 = of({ title: long.slice(0, 36) })
+  const slow = async () => ((chat2.title = '刚改的'), { customTitle: '自动的名字' })
+  assert.equal(await after(chat2, slow), '刚改的')
 })
