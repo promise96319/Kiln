@@ -5,6 +5,7 @@ import {
   Minimize2,
   RefreshCw,
   FolderOpen,
+  Globe,
   X,
   Eye,
   Code2,
@@ -35,7 +36,8 @@ import {
 import Worker from 'monaco-editor/esm/vs/editor/editor.worker.js?worker'
 import { editor, paint } from './colorize'
 import { useLook } from './theme'
-import { Lines, Mark } from './Cards'
+import { Mark } from './Markdown'
+import { Lines } from './Tools'
 import { FileIcon } from './FileIcon'
 import { call, basename, report, saved, save, tabId, type Entry, type Tab } from './types'
 import { t } from './i18n'
@@ -411,26 +413,111 @@ function placesOf(
     }
   })
 }
+const isPage = (file: string) => /\.html?$/i.test(file)
+const nothing: Data = {}
+// A page of the project, running as in a browser. It is loaded again when a file it uses has changed,
+// and stays as it is, with what was typed or scrolled in it, when none has.
+function Page({
+  id,
+  path,
+  fresh,
+  revision,
+}: {
+  id: string
+  path: string
+  fresh: string
+  revision: number
+}) {
+  const [url, set] = useState('')
+  const [load, again] = useState(0)
+  const [error, fail] = useState('')
+  // The source file the page asked for, which no browser runs as it is.
+  const [source, need] = useState('')
+  // The last press of the refresh button that was answered: a new one loads the page in any case.
+  const answered = useRef<number>(undefined)
+  useEffect(() => {
+    let live = true
+    call('page', id, path, answered.current !== revision).then(
+      (page: { url: string; stale: boolean }) => {
+        if (!live) return
+        answered.current = revision
+        fail('')
+        set(page.url)
+        if (page.stale) {
+          need('')
+          again((n) => n + 1)
+        }
+      },
+      (e) => live && fail(e.message),
+    )
+    return () => {
+      live = false
+    }
+  }, [id, path, fresh, revision])
+  if (error) return hint(error)
+  if (!url) return <Spin className="hint" />
+  // The page is on an address of its own, so its scripts reach neither Kiln's window nor its bridge.
+  return (
+    <>
+      {source && (
+        <Typography.Text type="secondary" className="fragments">
+          {t(
+            '这个页面还没有构建：它要用的 {file} 浏览器不能直接运行，所以页面可能是空白的。请打开构建后生成的页面。',
+            { file: source },
+          )}
+        </Typography.Text>
+      )}
+      <iframe
+        key={load}
+        className="page"
+        title={path}
+        src={url}
+        sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+        allow="clipboard-write"
+        onLoad={() =>
+          call('page', id, path).then(
+            (page: { source?: string }) => need(page.source ?? ''),
+            () => {},
+          )
+        }
+      />
+    </>
+  )
+}
 function Preview({
+  id,
   tab,
   data,
+  error,
+  fresh,
+  revision,
   quote,
+  browse,
   reveal,
 }: {
+  id: string
   tab: Tab
   data: Data
+  // Why the source cannot be shown; the page itself may still be.
+  error: string
+  fresh: string
+  revision: number
   quote: (value: string) => void
+  browse: () => void
   reveal: () => void
 }) {
   const container = useRef<HTMLDivElement>(null)
   const { palette } = useLook()
   const [inline, setInline] = useState(saved('diffInline', true))
-  // Markdown opens as the document it describes; a page opens as its source.
-  const [source, setSource] = useState(!/\.md$/i.test(tab.path))
+  // Markdown opens as the document it describes, and HTML as the page it is, unless a line is asked for.
+  const [source, setSource] = useState(!/\.md$/i.test(tab.path) && !(isPage(tab.path) && !tab.line))
+  useEffect(() => {
+    if (tab.line && isPage(tab.path)) setSource(true)
+  }, [tab])
   const [selection, select] = useState('')
   const ext = tab.path.split('.').pop()!.toLowerCase()
   const md = ext === 'md' && !tab.diff
-  const html = /^html?$/.test(ext) && !tab.diff
+  const html = isPage(tab.path) && !tab.diff
   const image = data.current?.image || data.previous?.image
   const value = data.current?.text || ''
   const before = data.previous?.text || ''
@@ -665,6 +752,15 @@ function Preview({
         >
           {selection ? t('引用选段') : null}
         </Button>
+        {isPage(tab.path) && (
+          <Button
+            type="text"
+            size="small"
+            title={t('在浏览器中打开')}
+            icon={<Globe />}
+            onClick={browse}
+          />
+        )}
         <Button
           type="text"
           size="small"
@@ -700,8 +796,9 @@ function Preview({
           <Mark text={value} />
         </div>
       ) : html && !source ? (
-        // Shown as a static page: scripts stay off, so a project file cannot act inside the app.
-        <iframe className="page" sandbox="" srcDoc={value} title={tab.path} />
+        <Page id={id} path={tab.path} fresh={fresh} revision={revision} />
+      ) : error ? (
+        hint(error)
       ) : (
         <div
           className="editing"
@@ -867,15 +964,19 @@ export default function Files({
     if (innerWidth < 980) close()
   }
   const content = term.startsWith('?') || term.startsWith('？') // i18n: zh — a full-width question mark typed with a Chinese keyboard
+  const browse = (path: string) => call('browse', id, path).catch(report)
   const actions: [string, (path: string) => void][] = [
     [t('作为上下文附加'), (path) => attach('@' + path)],
     [t('复制路径'), (path) => navigator.clipboard.writeText(path).catch(report)],
+    ...(spot && isPage(spot.path) ? [[t('在浏览器中打开'), browse] as [string, typeof browse]] : []),
     [
       mac ? t('在访达中显示') : t('在资源管理器中显示'),
       (path) => call('reveal', id, path).catch(report),
     ],
   ]
   const current = tab?.path
+  // A page is shown even when its source is too large to be.
+  const page = !!tab && !tab.diff && isPage(tab.path)
   return (
     <aside ref={panel} className={'files ' + (wide ? 'wide' : '')} style={{ width }}>
       <div
@@ -971,16 +1072,21 @@ export default function Files({
                   </>
                 }
               />
-            ) : error ? (
+            ) : error && !page ? (
               hint(error)
-            ) : !data ? (
+            ) : !data && !error ? (
               <Spin className="hint" />
             ) : (
               <Preview
                 key={tab.path + tab.diff + (tab.turn?.last ?? '')}
-                data={data}
+                id={id}
+                data={data ?? nothing}
+                error={error}
                 tab={tab}
+                fresh={fresh}
+                revision={revision}
                 quote={attach}
+                browse={() => browse(tab.path)}
                 reveal={() => call('reveal', id, tab.path).catch(report)}
               />
             )}

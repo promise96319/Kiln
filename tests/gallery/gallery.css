@@ -1,0 +1,106 @@
+.g {
+  display: grid;
+  grid-template-columns: 208px minmax(0, 1fr);
+  height: 100vh;
+  background: var(--e-window);
+  color: var(--e-text);
+}
+.g-nav {
+  overflow: auto;
+  padding: 16px 10px;
+  background: var(--e-sidebar);
+  font-size: 13px;
+}
+.g-nav b {
+  display: block;
+  margin: 14px 8px 4px;
+  color: var(--e-secondary);
+  font-weight: 500;
+}
+.g-nav a {
+  display: flex;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  color: var(--e-text);
+  text-decoration: none;
+}
+.g-nav a:hover {
+  background: var(--e-hover);
+}
+.g-nav a.noted::after {
+  content: '●';
+  margin-left: auto;
+  color: var(--e-send);
+}
+.g-nav i,
+.g-title i {
+  color: var(--e-secondary);
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+.g-main {
+  overflow: auto;
+}
+.g-bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 24px;
+  border-bottom: 1px solid var(--e-rule);
+  background: var(--e-window);
+}
+.g-part {
+  max-width: var(--g-width);
+  margin: 48px auto 0;
+  padding: 0 24px;
+  font-size: 20px;
+  font-weight: 600;
+}
+.g-item {
+  max-width: var(--g-width);
+  margin: 0 auto;
+  padding: 24px 24px 28px;
+  border-bottom: 1px dashed var(--e-rule);
+  scroll-margin-top: 54px;
+}
+.g-title {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.g-about {
+  margin-top: 2px;
+  color: var(--e-secondary);
+  font-size: 12px;
+}
+.g-found {
+  margin: 8px 0 0;
+  padding: 8px 12px 8px 28px;
+  border-radius: 8px;
+  background: var(--e-waiting-bg);
+  color: var(--e-warning);
+  font-size: 13px;
+  line-height: 1.6;
+}
+:root[data-theme='light'] .g-found {
+  background: #f9eeda;
+}
+.g-found .main {
+  font-weight: 600;
+}
+.g.plain .g-found {
+  display: none;
+}
+.g-note {
+  margin-top: 4px;
+}
+/* The app hides these until the pointer is over a message; one sample keeps them in view. */
+.g-show .stream article > .actions {
+  opacity: 1;
+}

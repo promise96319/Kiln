@@ -30,8 +30,8 @@ import {
   Tag,
   Typography,
 } from 'antd'
-import { Mark } from './Cards'
-import { call, type Chat, type Item, type BotProfile } from './types'
+import { Mark } from './Markdown'
+import { call, pretty, type Chat, type Item, type BotProfile } from './types'
 import { t } from './i18n'
 
 // The prompts become the Bot's persona, which Claude reads, so they stay Chinese in every language.
@@ -98,8 +98,10 @@ export function RunHeader({
   return (
     <Byline>
       <BotBadge {...bot} />
-      <Typography.Text type="secondary">{run?.model}</Typography.Text>
-      <Typography.Text type="secondary">{states[run?.state || '']}</Typography.Text>
+      <Typography.Text type="secondary">{pretty(run?.model) || run?.model}</Typography.Text>
+      <Typography.Text type={run?.state === 'error' ? 'danger' : 'secondary'}>
+        {states[run?.state || '']}
+      </Typography.Text>
     </Byline>
   )
 }

@@ -115,7 +115,7 @@ function member(id: string, name: string, family: Family, base: Base, own: Parti
     bubble: mix(base.window, base.text, dark ? 0.06 : 0.05),
     block: mix(base.window, ink, dark ? 0.06 : 0.035),
     blockEdge: mix(base.window, ink, dark ? 0.13 : 0.11),
-    inline: mix(base.window, ink, dark ? 0.1 : 0.065),
+    inline: alpha(ink, dark ? 0.1 : 0.065), // see-through, as it also stands on cards and bubbles
     chip: mix(base.raised, base.text, dark ? 0.08 : 0.07),
     raisedHover: mix(base.raised, base.text, 0.1),
     strong: ink,
@@ -212,26 +212,48 @@ const emberDark = member(
   },
 )
 // Ember's light look is its own: warm paper, the same orange send button.
-const emberLight = member('ember-light', t('Ember 亮色'), 'ember', {
-  mode: 'light',
-  window: '#faf9f5',
-  sidebar: '#f2f0e8',
-  popup: '#ffffff',
-  raised: '#ffffff',
-  card: '#ffffff',
-  code: '#f3f1ea',
-  text: '#1f1e1d',
-  secondary: '#6b6a65',
-  line: '#dcdad1',
-  rule: '#e6e4dc',
-  pick: '#2c84db',
-  check: '#2c84db',
-  send: '#d97757',
-  onSend: '#ffffff',
-  danger: '#c0453a',
-  warning: '#a8620b',
-  success: '#2f7d4a',
-})
+const emberLight = member(
+  'ember-light',
+  t('Ember 亮色'),
+  'ember',
+  {
+    mode: 'light',
+    window: '#faf9f5',
+    sidebar: '#f2f0e8',
+    popup: '#ffffff',
+    raised: '#ffffff',
+    card: '#ffffff',
+    code: '#f3f1ea',
+    text: '#1f1e1d',
+    secondary: '#6b6a65',
+    line: '#dcdad1',
+    rule: '#e6e4dc',
+    pick: '#2c84db',
+    check: '#1f6fc0',
+    send: '#d97757',
+    onSend: '#ffffff',
+    danger: '#c0453a',
+    warning: '#a8620b',
+    success: '#2f7d4a',
+    // Monaco's own light colours are pure blue and green, louder than anything else on the paper.
+    syntax: {
+      comment: '#767469',
+      keyword: '#94397f',
+      string: '#3d7336',
+      number: '#9a5a08',
+      type: '#1f6a82',
+      func: '#2a62a6',
+      variable: '#1f1e1d',
+      tag: '#a8402f',
+      attr: '#85560a',
+      regexp: '#a8402f',
+    },
+  },
+  {
+    quiet: '#706f69',
+    faint: '#797871',
+  },
+)
 // The palette for the system's light or dark appearance.
 export const resolve = (systemDark: boolean) => (systemDark ? emberDark : emberLight)
 

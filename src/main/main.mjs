@@ -1,4 +1,14 @@
-import { app, BrowserWindow, dialog, ipcMain, Notification, safeStorage, shell } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  net,
+  Notification,
+  protocol,
+  safeStorage,
+  shell,
+} from 'electron'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import fs from 'node:fs/promises'
@@ -13,6 +23,7 @@ import {
 } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { execFile, spawn } from 'node:child_process'
+import { promisify } from 'node:util'
 import { Store, blank, place, rebase, truncate } from './store.mjs'
 import { snapshot, seal, edited, putBack } from './undo.mjs'
 import { resources, prepareBot, parseServers, selectedServers } from './bot-resources.mjs'
@@ -49,6 +60,7 @@ import {
   fragments,
   scratch,
 } from './files.mjs'
+import { Pages, isPage, scheme } from './pages.mjs'
 
 const usageCache = { value: undefined, pending: undefined }
 app.setName('Kiln')
@@ -58,6 +70,10 @@ app.setName('Kiln')
 if (!app.commandLine.hasSwitch('user-data-dir'))
   app.setPath('userData', path.join(app.getPath('appData'), 'Ember'))
 if (!app.requestSingleInstanceLock()) app.quit()
+// Has to be said before the app is ready.
+protocol.registerSchemesAsPrivileged([
+  { scheme, privileges: { standard: true, secure: true, stream: true } },
+])
 const base = path.dirname(fileURLToPath(import.meta.url))
 const data = path.join(app.getPath('userData'), 'workspace')
 app
@@ -240,7 +256,7 @@ app
         ...Object.fromEntries(['session', 'at', 'branch', 'context'].map((k) => [k, c[k]])),
       }
       truncate(c, index)
-      if (warning) c.events.push({ kind: 'notice', text: warning })
+      if (warning) c.events.push({ kind: 'notice', tone: 'warn', text: warning })
     }
     // Messages sent during a run wait here. They go out one by one after each successful turn;
     // after a stop, an error or a restart they are held until the user sends one.
@@ -832,6 +848,7 @@ app
         if (c.events.length)
           c.events.push({
             kind: 'notice',
+            tone: 'info',
             text: root
               ? t('已移到项目 {name}。Claude 记得上面的对话，之后在 {folder} 中工作。', {
                   name: path.basename(root),
@@ -852,7 +869,24 @@ app
         })
         shell.showItemInFolder(full)
       },
+      page: (id, file, force) => pages.open(store.find(id).root, file, force),
+      // The program for web addresses, not the one for .html files, which may be an editor.
+      async browse(id, file) {
+        if (typeof file !== 'string' || !isPage(file)) throw Error(t('只能预览 HTML 文件'))
+        const full = await resolveFile(store.find(id).root, file)
+        const browser = await app.getApplicationInfoForProtocol('https://').catch(() => {})
+        if (process.platform === 'darwin' && browser?.path)
+          return void (await promisify(execFile)('open', ['-a', browser.path, full]))
+        const failed = await shell.openPath(full)
+        if (failed) throw Error(failed)
+      },
     })
+    const pages = new Pages()
+    protocol.handle(scheme, (request) =>
+      pages.serve(request, (url, init) =>
+        net.fetch(url, { ...init, bypassCustomProtocolHandlers: true }),
+      ),
+    )
     ipcMain.handle('workspace', async (event, op, ...args) => {
       if (event.senderFrame !== win.webContents.mainFrame || !Object.hasOwn(actions, op))
         throw Error(t('未知请求'))
@@ -889,8 +923,20 @@ app
       win.on('enter-full-screen', () => full(true))
       win.on('leave-full-screen', () => full(false))
       win.webContents.on('did-finish-load', () => full(win.isFullScreen()))
-      win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+      // A web or mail address in a reply opens outside, in the program the system has for it.
+      win.webContents.setWindowOpenHandler(({ url }) => {
+        if (/^(https?|mailto):/i.test(url)) shell.openExternal(url).catch(() => {})
+        return { action: 'deny' }
+      })
       win.webContents.on('will-navigate', (e) => e.preventDefault())
+      // A page in the file panel moves between the project's pages; its links to the web open outside.
+      // index.html lets frames go to the web only so that such a link gets as far as here.
+      win.webContents.on('will-frame-navigate', (e) => {
+        if (e.isMainFrame || e.frame?.parent !== win.webContents.mainFrame) return
+        if (e.url.startsWith(scheme + ':')) return
+        e.preventDefault()
+        if (/^(https?|mailto):/i.test(e.url)) shell.openExternal(e.url).catch(() => {})
+      })
       // Only writing to the clipboard is allowed; everything else a page can ask for is refused.
       win.webContents.session.setPermissionRequestHandler((_wc, permission, done) =>
         done(permission === 'clipboard-sanitized-write'),

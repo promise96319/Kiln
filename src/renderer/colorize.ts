@@ -18,6 +18,16 @@ import 'monaco-editor/esm/vs/basic-languages/xml/xml.contribution.js'
 import 'monaco-editor/esm/vs/basic-languages/cpp/cpp.contribution.js'
 import 'monaco-editor/esm/vs/basic-languages/csharp/csharp.contribution.js'
 import 'monaco-editor/esm/vs/basic-languages/bat/bat.contribution.js'
+import 'monaco-editor/esm/vs/basic-languages/swift/swift.contribution.js'
+import 'monaco-editor/esm/vs/basic-languages/kotlin/kotlin.contribution.js'
+import 'monaco-editor/esm/vs/basic-languages/ruby/ruby.contribution.js'
+import 'monaco-editor/esm/vs/basic-languages/php/php.contribution.js'
+import 'monaco-editor/esm/vs/basic-languages/ini/ini.contribution.js'
+import 'monaco-editor/esm/vs/basic-languages/dockerfile/dockerfile.contribution.js'
+import 'monaco-editor/esm/vs/basic-languages/scss/scss.contribution.js'
+import 'monaco-editor/esm/vs/basic-languages/less/less.contribution.js'
+import 'monaco-editor/esm/vs/basic-languages/graphql/graphql.contribution.js'
+import 'monaco-editor/esm/vs/basic-languages/lua/lua.contribution.js'
 
 import { monacoTheme, type Palette } from './themes'
 
@@ -62,6 +72,11 @@ const names: Record<string, string> = {
   h: 'cpp',
   hpp: 'cpp',
   cmd: 'bat',
+  kt: 'kotlin',
+  rb: 'ruby',
+  toml: 'ini',
+  docker: 'dockerfile',
+  gql: 'graphql',
 }
 // Coloured HTML for a piece of code, or '' when the language is unknown. The HTML names colours by
 // the theme in use, so it is made again when the theme changes.

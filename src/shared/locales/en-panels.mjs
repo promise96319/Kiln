@@ -2,6 +2,8 @@
 // Keys are the Chinese source texts.
 /** @type {Record<string, string | ((v: Record<string, any>) => string)>} */
 export default {
+  '这个页面还没有构建：它要用的 {file} 浏览器不能直接运行，所以页面可能是空白的。请打开构建后生成的页面。':
+    'This page has not been built: it needs {file}, which a browser cannot run as it is, so it may be blank. Open the page the build produces.',
   // Error fallbacks (Guard.tsx)
   界面出错了: 'Something went wrong',
   这里出错了: 'This part ran into an error',

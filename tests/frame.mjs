@@ -415,7 +415,17 @@ try {
   await card.getByRole('button', { name: '拒绝', exact: true }).click()
   await card.waitFor({ state: 'hidden', timeout: 20000 })
   await idle()
-  await stream.locator('.tools').filter({ hasText: '已拒绝' }).last().waitFor()
+  const tried = stream.locator('.tools').filter({ hasText: '已拒绝' }).last()
+  await tried.waitFor()
+  // The line opens to what was asked for, without the raw arguments, and folds again.
+  const line = tried.locator('.line').first()
+  await line.click()
+  await tried.locator('.toolblock .where').getByText('refused.txt').waitFor()
+  await tried.locator('.toolblock .diff code').first().waitFor()
+  assert.doesNotMatch(await tried.locator('.toolblock').innerText(), /file_path/)
+  await snap('tool-open')
+  await line.click()
+  await tried.locator('.toolblock').waitFor({ state: 'detached' })
   await assert.rejects(access(refused))
   await modeTo('接受编辑')
 
@@ -515,6 +525,82 @@ try {
   // Its tab stays and says so.
   await panel.getByText('找不到文件', { exact: true }).waitFor()
   await snap('file-gone')
+
+  step('an HTML page runs in the file panel, apart from Kiln, and opens in the browser')
+  await writeFile(
+    path.join(project, 'site.html'),
+    `<link rel="stylesheet" href="site.css"><h1>页面</h1><input>
+    <a href="https://example.com/out">外面</a> <a href="site.html?two">里面</a>
+    <script>
+      document.querySelector('h1').textContent = '脚本已运行'
+      let reach = 'none'
+      try { reach = String(parent.document.title) } catch { reach = 'refused' }
+      document.body.dataset.reach = reach + ' ' + typeof window.desktop
+      fetch('example.ts').then(() => 'read', () => 'refused').then((v) => (document.body.dataset.fetch = v))
+    </script>`,
+  )
+  await writeFile(path.join(project, 'site.css'), 'h1 { color: rgb(1, 2, 3) }')
+  const refocus = () => page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await refocus()
+  await nodes.filter({ hasText: 'site.html' }).click()
+  const inside = page.frameLocator('.files iframe.page')
+  await inside.getByRole('heading', { name: '脚本已运行' }).waitFor()
+  const colour = () => inside.locator('h1').evaluate((e) => getComputedStyle(e).color)
+  assert.equal(await colour(), 'rgb(1, 2, 3)')
+  await inside.locator('body[data-fetch]').waitFor()
+  assert.deepEqual(await inside.locator('body').evaluate((e) => ({ ...e.dataset })), {
+    reach: 'refused undefined',
+    fetch: 'refused',
+  })
+  await snap('page')
+  // Coming back to the window leaves the page alone until a file it uses has changed.
+  await inside.locator('input').fill('还在')
+  await refocus()
+  await page.waitForTimeout(400)
+  assert.equal(await inside.locator('input').inputValue(), '还在')
+  await writeFile(path.join(project, 'site.css'), 'h1 { color: rgb(4, 5, 6) }')
+  await refocus()
+  await page.waitForTimeout(600)
+  await inside.getByRole('heading', { name: '脚本已运行' }).waitFor()
+  assert.equal(await colour(), 'rgb(4, 5, 6)')
+  // Links: to the web outside, to the project inside. The browser is not really started.
+  await app.evaluate(({ app, shell }) => {
+    globalThis.outside = []
+    const { openExternal } = shell
+    globalThis.restore = () => (shell.openExternal = openExternal)
+    shell.openExternal = async (url) => void globalThis.outside.push(url)
+    shell.openPath = async (file) => (globalThis.outside.push(file), '')
+    app.getApplicationInfoForProtocol = async () => ({})
+  })
+  await inside.getByRole('link', { name: '外面' }).click()
+  await inside.getByRole('link', { name: '里面' }).click()
+  await page.waitForTimeout(400)
+  await inside.getByRole('heading', { name: '脚本已运行' }).waitFor()
+  await panel.getByTitle('在浏览器中打开').click()
+  await nodes.filter({ hasText: 'site.html' }).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '在浏览器中打开' }).click()
+  await page.waitForFunction(() => !document.querySelector('.ant-dropdown:not(.ant-dropdown-hidden)'))
+  await page.waitForTimeout(200)
+  const real = path.join(await realpath(project), 'site.html')
+  assert.deepEqual(await app.evaluate(() => globalThis.outside), ['https://example.com/out', real, real])
+  await app.evaluate(() => globalThis.restore())
+  assert.equal(await panel.getByText('这个页面还没有构建').count(), 0)
+  // A page that is still source would be blank without a word.
+  await writeFile(path.join(project, 'raw.html'), '<script type="module" src="./main.tsx"></script>')
+  await writeFile(path.join(project, 'main.tsx'), 'export {}')
+  await refocus()
+  await nodes.filter({ hasText: 'raw.html' }).click()
+  await panel.getByText('它要用的 main.tsx 浏览器不能直接运行').waitFor()
+  await snap('page-unbuilt')
+  await rm(path.join(project, 'raw.html'))
+  await rm(path.join(project, 'main.tsx'))
+  await nodes.filter({ hasText: 'site.html' }).click()
+  await panel.getByTitle('源码').click()
+  await panel.locator('.monaco-editor').first().waitFor()
+  await rm(path.join(project, 'site.html'))
+  await rm(path.join(project, 'site.css'))
+  await refocus()
+  await nodes.filter({ hasText: 'site.html' }).waitFor({ state: 'detached' })
   await nodes.filter({ hasText: 'example.ts' }).click()
   await page.locator('.monaco-editor').first().waitFor()
   // The list stays when a file is picked, also beside the conversation, where the panel is narrow.
@@ -842,6 +928,19 @@ try {
   await idle()
   await page.locator('.stream .markdown h2').scrollIntoViewIfNeeded()
   await snap('markdown')
+  // Web addresses open in the browser, and one written as it is ends where the sentence goes on.
+  await app.evaluate(({ shell }) => {
+    globalThis.opened = []
+    shell.openExternal = async (url) => void globalThis.opened.push(url)
+  })
+  const reply = page.locator('.stream .markdown').filter({ has: page.locator('h2') })
+  await reply.getByRole('link', { name: '官网', exact: true }).click()
+  await reply.getByRole('link', { name: 'https://example.com/pool', exact: true }).click()
+  assert.deepEqual(await app.evaluate(() => globalThis.opened), [
+    'https://example.com/times?q=a',
+    'https://example.com/pool',
+  ])
+  assert.equal(app.windows().length, 1)
 
   step('what a message offers under the pointer')
   const asked = page.locator('.stream article.user').last()
@@ -862,14 +961,31 @@ try {
   await asked.getByRole('button', { name: '复制' }).click()
   await hint.getByText('已复制', { exact: true }).waitFor()
   // A code block's button too: it says so, and what was copied is the code alone.
-  const code = page.locator('.stream .codeblock').last()
+  const code = page.locator('.stream .codeblock').filter({ hasText: 'const open' }).last()
   await code.getByRole('button', { name: '复制代码' }).hover()
   await hint.getByText('复制代码', { exact: true }).waitFor()
   await code.getByRole('button', { name: '复制代码' }).click()
   await hint.getByText('已复制', { exact: true }).waitFor()
-  assert.equal((await app.evaluate(({ clipboard }) => clipboard.readText())).trim(), 'const open = true')
+  assert.equal(
+    (await app.evaluate(({ clipboard }) => clipboard.readText())).trim(),
+    'const open = true\nexport default open',
+  )
   // The block names its language and stands out from the page.
   assert.match(await code.locator('.top').innerText(), /TypeScript/)
+  // A Mermaid block is drawn, as a picture, and its source is a click away.
+  const diagram = page.locator('.stream .codeblock.diagram').last()
+  await diagram.waitFor()
+  await diagram.scrollIntoViewIfNeeded()
+  await page.waitForFunction((e) => e.naturalWidth > 100, await diagram.locator('img').elementHandle())
+  await snap('diagram')
+  await diagram.getByRole('button', { name: '显示源码' }).click()
+  const flow = page.locator('.stream .codeblock').filter({ hasText: 'flowchart LR' }).last()
+  await flow.getByRole('button', { name: '显示图' }).click()
+  await diagram.waitFor()
+  // A single line needs no heading: the button alone, beside it.
+  const short = page.locator('.stream .codeblock').filter({ hasText: 'npm test' }).last()
+  assert.equal(await short.locator('.top').count(), 0)
+  assert.equal(await short.getByRole('button', { name: '复制代码' }).count(), 1)
   const ground = (l) => l.evaluate((e) => getComputedStyle(e).backgroundColor)
   assert.notEqual(await ground(code), await ground(page.locator('body')))
   // A message's buttons, pressed with the pointer, still go away with the pointer.

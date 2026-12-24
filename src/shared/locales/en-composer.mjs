@@ -89,6 +89,7 @@ export default {
   在访达中显示: 'Reveal in Finder',
   在资源管理器中显示: 'Show in Explorer',
   复制路径: 'Copy path',
+  在浏览器中打开: 'Open in browser',
   更改项目: 'Change project',
   选择项目: 'Choose project',
   无项目: 'No project',

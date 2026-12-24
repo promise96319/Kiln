@@ -25,6 +25,7 @@ import { resetsAt, windowName, type Window } from './Usage'
 import { t } from './i18n'
 import {
   basename,
+  pretty,
   call,
   report,
   running,
@@ -92,18 +93,6 @@ type Row = {
 }
 // The folder menu names the system file manager.
 const mac = navigator.platform.startsWith('Mac')
-// claude-opus-5-5 → Opus 5.5, claude-sonnet-4-5-20250929 → Sonnet 4.5, claude-opus-4-6[1m] → Opus 4.6 1M.
-// Anything that is not a Claude model ID (a gateway's own name) reads as nothing, so the caller falls back.
-export function pretty(id?: string) {
-  const m = id
-    ?.trim()
-    .match(
-      /^(?:anthropic\.|us\.anthropic\.)?claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(?:-v\d+(?::\d+)?)?(\[1m\])?$/i,
-    )
-  if (!m) return ''
-  const family = m[1][0].toUpperCase() + m[1].slice(1).toLowerCase()
-  return family + ' ' + m[2] + (m[3] ? '.' + m[3] : '') + (m[4] ? ' 1M' : '')
-}
 const mention = /(?:^|[\s，。；：？！、])@([^\s@]*)$/u
 type Props = {
   chat: Chat

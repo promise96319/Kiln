@@ -76,6 +76,7 @@ export default {
   没有可以撤销的回退: 'There’s no rewind to undo.',
   图片已不存在: 'Image no longer available',
   找不到文件: 'File not found',
+  '只能预览 HTML 文件': 'Only HTML files can be previewed',
   '一次最多发送 20 张图片': 'You can send up to 20 images at a time.',
   '仅支持 PNG、JPEG、GIF 和 WebP 图片': 'Unsupported file type. Use a PNG, JPEG, GIF or WebP image.',
   '单张图片不能超过 5 MB': 'Each image must be 5 MB or smaller.',
