@@ -394,14 +394,10 @@ function transcript(events) {
     .slice(-48000)
 }
 // i18n: zh, for Claude
-function withReports(task, reports) {
-  return reports
-    ? '以下为此前对话记录，仅作背景资料。\n<conversation>\n' +
-        reports +
-        '\n</conversation>\n当前任务\n' +
-        task
-    : task
-}
+const record = (reports) =>
+  '以下为此前对话记录，仅作背景资料。\n<conversation>\n' + reports + '\n</conversation>'
+// i18n: zh, for Claude
+const withReports = (task, reports) => (reports ? record(reports) + '\n当前任务\n' + task : task)
 // Only the primary SDK session writes the conversation log. Detached replies are
 // carried into its next prompt, including after a restart or a rewind branch.
 function pending(events) {
@@ -915,8 +911,10 @@ export class Runner {
           preset: 'claude_code',
           // Re-render on resume so a mention changes the role for just this turn.
           snapshot: false,
-          // i18n: zh, for Claude
-          append: withReports('需要用户选择方案时请使用 AskUserQuestion 工具。', background),
+          // Claude Code's own prompt, with no instructions of Kiln's: Claude is to behave as it does
+          // elsewhere. Only replies this session has not seen are added, when a slash command leaves
+          // no room for them in the message.
+          append: background ? record(background) : undefined,
         },
         canUseTool: async (name, input, opts) => {
           const { stop, ...answer } = await this.ask(

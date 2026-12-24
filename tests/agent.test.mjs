@@ -617,6 +617,32 @@ test(
     assert.equal(chat.status, 'done', JSON.stringify(chat.events.at(-1)))
   },
 )
+test('Claude gets the message as typed, and no instructions of ours', async () => {
+  const sent = []
+  const runner = new Runner(
+    () => {},
+    async function* ({ prompt, options }) {
+      const { value } = await prompt[Symbol.asyncIterator]().next()
+      sent.push({ text: value.message.content[0].text, system: options.systemPrompt })
+      yield { type: 'result', subtype: 'success' }
+    },
+  )
+  const system = { type: 'preset', preset: 'claude_code', snapshot: false, append: undefined }
+  await runner.run(sample('plain'), '讲讲登录流程', cfg)
+  await runner.run(sample('slash'), '/compact', cfg)
+  assert.deepEqual(sent, [
+    { text: '讲讲登录流程', system },
+    { text: '/compact', system },
+  ])
+  // Replies the session has not seen go along as a record, and nothing else does.
+  const chat = sample('carried')
+  chat.events = [{ kind: 'user', text: '问', deferred: '@审查 看过了' }]
+  await runner.run(chat, '/compact', cfg)
+  assert.equal(
+    sent[2].system.append,
+    '以下为此前对话记录，仅作背景资料。\n<conversation>\n@审查 看过了\n</conversation>',
+  )
+})
 test('parallel requests, cancellation, partial deduplication and resume', async () => {
   const a = sample('a'),
     b = sample('b')
