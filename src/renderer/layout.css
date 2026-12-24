@@ -329,6 +329,75 @@ body {
   scrollbar-width: thin;
   scrollbar-color: var(--e-thumb) transparent;
 }
+/* The terminal under the conversation, dragged taller or shorter by its upper edge. */
+.shellpane {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 120px;
+  max-height: 70%;
+  border-top: 1px solid var(--e-edge);
+  background: var(--e-panel);
+}
+.shellpane .grip {
+  position: absolute;
+  inset: -4px 0 auto;
+  z-index: 2;
+  height: 7px;
+  cursor: row-resize;
+}
+.shellpane .grip:hover {
+  background: var(--ant-color-border);
+}
+.shellpane .bar {
+  flex: none;
+  height: 34px;
+  padding: 0 8px;
+}
+/* The tabs stand on the lower edge of the row, against the terminal. */
+.shellpane .ant-tabs {
+  align-self: flex-end;
+  min-width: 0;
+}
+.shellpane .ant-tabs-nav {
+  margin: 0;
+}
+.shellpane .ant-tabs-nav::before {
+  border: 0;
+}
+/* The tab shown is one with the terminal below it. */
+.shellpane .ant-tabs-card .ant-tabs-tab-active {
+  background: var(--shell) !important;
+  border-bottom-color: var(--shell) !important;
+}
+.shellpane .bar .name {
+  display: block;
+  max-width: 180px;
+  font-size: 12px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.shellpane .screen {
+  flex: 1;
+  min-height: 0;
+  background: var(--shell);
+}
+.shellpane .findbar {
+  top: 42px;
+}
+/* xterm.css paints this black, which would show around the text. */
+.shellpane .xterm .xterm-viewport {
+  background: none;
+}
+.shellpane .host {
+  height: 100%;
+}
+.shellpane .xterm {
+  height: 100%;
+  padding: 8px 4px 8px 16px;
+}
 /* A conversation without messages puts the greeting and the composer in the middle. */
 .column.fresh {
   justify-content: center;

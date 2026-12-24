@@ -98,6 +98,8 @@ export default {
     'Moved out of its project. Claude remembers the conversation above and now works in {folder}.',
   未知请求: 'Unknown request.',
   关闭窗口会停止所有正在运行的对话: 'Closing the window stops every running session',
+  关闭窗口会停止终端里正在运行的命令: 'Closing the window stops the command running in the terminal',
+  关闭这个终端会停止里面正在运行的命令: 'Closing this terminal stops the command running in it',
   继续运行: 'Keep running',
   停止并关闭: 'Stop and close',
 
@@ -151,5 +153,6 @@ export default {
   请先添加项目: 'Add the project first.',
   新对话: 'New session',
   '{title}（分叉）': '{title} (fork)',
+  '找不到文件夹：{folder}': 'Couldn’t find the folder: {folder}',
   找不到对话: 'Couldn’t find this session.',
 }

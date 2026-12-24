@@ -10,6 +10,7 @@ English · [简体中文](guide.zh-CN.md)
 | Search sessions                    | ⌘K          | Ctrl K      |
 | Show or hide the sidebar           | ⌘B          | Ctrl B      |
 | Show or hide the file panel        | ⌥\          | Alt \       |
+| Show or hide the terminal          | ⌃`          | Ctrl `      |
 | Find in the conversation           | ⌘F          | Ctrl F      |
 | Send                               | Enter       | Enter       |
 | New line                           | Shift Enter | Shift Enter |
@@ -31,6 +32,31 @@ context, but files changed before the move can no longer be restored from that s
 
 The dot beside a session shows its state: pulsing grey while Claude works, amber when it is waiting for
 you, blue when it has finished and you have not looked yet, and red if it failed.
+
+## Terminal
+
+<kbd>Ctrl</kbd> <kbd>&#96;</kbd> opens a terminal under the conversation, in the project's folder. Sessions in the same project share
+its terminals, and what runs in them goes on while they are hidden or another session is open. A terminal
+ends when you type `exit`, close its tab or quit Kiln, which asks first if a command is still running.
+
+A tab is named after the command running in it, or else the folder it is in. A new tab starts in the folder
+of the one you are in.
+
+While you are typing in the terminal:
+
+| Action               | macOS      | Windows           |
+| -------------------- | ---------- | ----------------- |
+| New tab              | ⌘T         | Ctrl Shift T      |
+| Close the tab        | ⌘W         | Ctrl Shift W      |
+| Previous or next tab | ⇧⌘[ or ⇧⌘] | Ctrl Shift [ or ] |
+| Find in the terminal | ⌘F         | Ctrl Shift F      |
+| Clear                | ⌘K         | Ctrl Shift K      |
+
+- Select some output and choose **Add to session** to put it in your message.
+- Click a project file named in the output, such as `src/main.tsx:42`, to open it in the file panel at that line.
+
+It runs your own shell with your own settings. If you use Hyper, it takes Hyper's fonts, and
+Hyper's colours when they suit the system's light or dark look; otherwise Kiln's own. On Windows, tabs do not follow the command or folder, and closing one does not ask first.
 
 ## Permission modes
 

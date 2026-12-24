@@ -7,6 +7,7 @@ import {
   Bot,
   Search,
   SquarePen,
+  SquareTerminal,
   ChevronRight,
   Plus,
   Ellipsis,
@@ -85,10 +86,12 @@ import {
   type Tab,
   type BotProfile,
   tabId,
+  terminalKey,
 } from './types'
 import './layout.css'
 import './antd.css'
 const Files = lazy(() => import('./Files'))
+const Terminal = lazy(() => import('./Terminal'))
 
 const states: Record<string, string> = {
   busy: t('执行中'),
@@ -241,6 +244,40 @@ function Conversation({ chat, shared }: { chat: Chat; shared: Shared }) {
   useEffect(() => {
     if (chat.unread) patch({ read: true })
   }, [])
+  // The terminals belong to the folder, and so does whether they show: conversations working in the
+  // same one show the same, and one moved to another project shows what that project has.
+  const terminal = !!sessionStorage.getItem(terminalKey(chat.root))
+  const [, redraw] = useState(0)
+  const wanted = useRef(false)
+  function showTerminal(on: boolean) {
+    if (on) sessionStorage.setItem(terminalKey(chat.root), '1')
+    else sessionStorage.removeItem(terminalKey(chat.root))
+    redraw((n) => n + 1)
+  }
+  // A conversation outside any project gets its folder with its first message: the panel stays open.
+  const before = useRef(chat)
+  useLayoutEffect(() => {
+    const { root, loose } = before.current
+    before.current = chat
+    if (root === chat.root || !loose || !chat.loose || !sessionStorage.getItem(terminalKey(root))) return
+    sessionStorage.removeItem(terminalKey(root))
+    showTerminal(true)
+  }, [chat])
+  function toggleTerminal(on = !terminal) {
+    wanted.current = on
+    showTerminal(on)
+    if (!on) input.current?.focus()
+  }
+  // The end of the conversation stays in view when the terminal takes room from it.
+  useEffect(() => {
+    const el = scroll.current
+    if (!el) return
+    const watch = new ResizeObserver(() => {
+      if (near.current && !finding) el.scrollTop = el.scrollHeight
+    })
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [empty, finding])
   const toggleFiles = () => change({ panel: pane.panel === 'files' ? '' : 'files' })
   useEffect(() => {
     function keys(e: KeyboardEvent) {
@@ -249,6 +286,12 @@ function Conversation({ chat, shared }: { chat: Chat; shared: Shared }) {
       if (e.altKey && e.code === 'Backslash' && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
         e.preventDefault()
         if (!e.repeat) toggleFiles()
+        return
+      }
+      // Shift too, as the key is often called Ctrl ~.
+      if (e.ctrlKey && e.code === 'Backquote' && !e.altKey && !e.metaKey) {
+        e.preventDefault()
+        if (!e.repeat) toggleTerminal()
         return
       }
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return
@@ -345,6 +388,13 @@ function Conversation({ chat, shared }: { chat: Chat; shared: Shared }) {
               onClick={(e) => shared.menu(e, id)}
             />
             <span className="grow" />
+            <Button
+              type="text"
+              title={terminal ? t('收起终端') : t('显示终端')}
+              aria-expanded={terminal}
+              icon={<SquareTerminal />}
+              onClick={() => toggleTerminal()}
+            />
             <Button
               type="text"
               title={pane.panel === 'files' ? t('收起文件面板') : t('显示文件面板')}
@@ -498,6 +548,29 @@ function Conversation({ chat, shared }: { chat: Chat; shared: Shared }) {
               )}
             </div>
           </div>
+          {terminal && (
+            <Guard key={chat.root}>
+              <Suspense fallback={null}>
+                <Terminal
+                  id={id}
+                  root={chat.root}
+                  name={place(chat) || chat.events.length ? basename(chat.root) : '~'}
+                  wanted={wanted}
+                  close={() => toggleTerminal(false)}
+                  open={open}
+                  quote={(text) => {
+                    // A fence longer than any in the text.
+                    const fence = '`'.repeat(
+                      Math.max(3, ...(text.match(/`+/g) ?? []).map((s) => s.length + 1)),
+                    )
+                    const block = [t('终端输出：'), fence, text, fence, ''].join('\n')
+                    setDraft(draft + (draft ? '\n' : '') + block)
+                    input.current?.focus()
+                  }}
+                />
+              </Suspense>
+            </Guard>
+          )}
         </div>
         {pane.panel === 'files' && (
           <div className="filepane">

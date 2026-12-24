@@ -42,6 +42,9 @@ All notable changes to Kiln are recorded here. The format follows
 - The plan's usage is one ring at the foot of the sidebar: the arc above is what is left of the five-hour
   limit, the one below of the weekly limit. Hover for each limit and when it resets. Settings moved down beside it.
   It turns yellow above 70% used, red above 80% and crimson above 90%.
+- Terminals under the conversation: Ctrl + ` shows or hides them. They run your own shell in the project's
+  folder, take the fonts and colours of your Hyper if you have it, and keep running while hidden. There are tabs, find, output that
+  goes to your message, and file names in the output that open in the file panel.
 - Option + \ (Alt + \ on Windows) shows or hides the file panel, in place of ⌘P, which only opened it.
 - In the sidebar, the grey dot of a session at work is easier to see, and the dot of one that has finished
   is blue instead of orange.
