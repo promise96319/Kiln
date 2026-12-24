@@ -6,6 +6,11 @@ All notable changes to Kiln are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A pipeline whose first program has ended, such as `true | sleep 20`, no longer breaks the terminal's tab name
+  and the question asked before a tab or the window closes. The tab names what is still running.
+
 ## [0.2.0] - 2026-12-24
 
 ### Added

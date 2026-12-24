@@ -144,6 +144,12 @@ test(
     assert.equal(shells.busy(), true)
     shells.write('two', '\x03')
     await until(() => !shells.list(root)[1].command, 'and its end')
+    // The first program of a pipeline ends while the rest go on.
+    shells.write('two', 'true | sleep 20\r')
+    await until(() => shells.list(root)[1].command === 'sleep 20', 'names what is left of a pipeline')
+    assert.equal(shells.busy('two'), true)
+    shells.write('two', '\x03')
+    await until(() => !shells.list(root)[1].command, 'and the end of that')
     shells.close('two')
     assert.equal(shells.list(root).length, 1)
     assert.deepEqual(shells.list('elsewhere'), [])
