@@ -1,6 +1,6 @@
 import React, { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { t, either } from './i18n'
+import { t, either, switched } from './i18n'
 import {
   PanelLeft,
   PanelRight,
@@ -727,7 +727,7 @@ function App() {
   const [chats, setChats] = useState<Chat[]>([])
   const [bots, setBots] = useState<BotProfile[]>([])
   // The right side shows a conversation, or the Bot area: its list, or one Bot being edited.
-  const [area, show] = useState<'chat' | 'bots' | 'settings'>('chat')
+  const [area, show] = useState<'chat' | 'bots' | 'settings'>(switched ? 'settings' : 'chat')
   const [botEditor, editBot] = useState<BotProfile | null>()
   const [projects, setProjects] = useState<string[]>([])
   const [settings, configure] = useState<Settings>()

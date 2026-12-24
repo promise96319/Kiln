@@ -3,6 +3,7 @@ import {
   BrowserWindow,
   dialog,
   ipcMain,
+  nativeTheme,
   net,
   Notification,
   protocol,
@@ -30,6 +31,7 @@ import { snapshot, seal, edited, putBack } from './undo.mjs'
 import { resources, prepareBot, parseServers, selectedServers } from './bot-resources.mjs'
 import { routeBot } from '../shared/bots.mjs'
 import { setLanguage, t } from '../shared/i18n.mjs'
+import { looks, grounds } from '../shared/look.mjs'
 // An error that other code recognises by its code rather than by its text, which is translated.
 const coded = (code, message) => Object.assign(Error(message), { code })
 import {
@@ -83,6 +85,10 @@ app
   .then(async () => {
     await fs.mkdir(data, { recursive: true })
     const store = new Store(path.join(data, 'client.db'))
+    // Light or dark as chosen in Settings. The page, the menus and the dialogs all follow this, and the
+    // window's own colour is kept in step, so it does not flash white before the page is drawn.
+    nativeTheme.themeSource = store.get('prefs')?.look ?? 'system'
+    const ground = () => grounds[nativeTheme.shouldUseDarkColors ? 'dark' : 'light']
     store.lobby = path.join(data, 'lobby')
     mkdirSync(store.lobby, { recursive: true })
     // The folder of a conversation outside any project: Documents/Kiln/<date>/<name>.
@@ -109,6 +115,9 @@ app
     }
     const timers = new Map()
     let win
+    nativeTheme.on('updated', () => {
+      if (win && !win.isDestroyed()) win.setBackgroundColor(ground())
+    })
     const terminals = new Terminals((key, event) => {
       if (win && !win.isDestroyed()) win.webContents.send('shell', key, event)
     })
@@ -192,6 +201,7 @@ app
         hasKey: !!gateway,
         bypass: !!store.get('prefs')?.bypass,
         quiet: !!store.get('prefs')?.quiet,
+        look: store.get('prefs')?.look ?? 'system',
       }
     }
     const modes = () => [
@@ -611,6 +621,7 @@ app
         const now = { ...store.get('prefs') }
         for (const key of ['bypass', 'quiet'])
           if (typeof patch?.[key] === 'boolean') now[key] = patch[key]
+        if (looks.includes(patch?.look)) nativeTheme.themeSource = now.look = patch.look
         store.set('prefs', now)
         return settings()
       },
@@ -952,6 +963,7 @@ app
         height: 890,
         minWidth: 760,
         minHeight: 550,
+        backgroundColor: ground(),
         autoHideMenuBar: true,
         // On macOS the sidebar runs up to the top edge, with the window's buttons on its first row
         // (46px high, see layout.css). Windows keeps its own title bar.

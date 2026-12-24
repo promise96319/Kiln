@@ -97,8 +97,11 @@ const size = (n, least) => Math.max(least, Math.min(1000, Math.floor(Number(n)) 
 
 const run = promisify(execFile)
 const nameOf = (program) => path.basename(program).replace(/^-/, '')
+// The program that has the terminal. Unknown once the first program of a pipeline has ended, though the
+// rest go on, and for a moment as the shell itself ends.
+const inFront = (s) => s.process.process && nameOf(s.process.process)
 // Windows does not say which program has a terminal, nor in which folder a shell is.
-const running = (s) => !windows && !s.names.has(nameOf(s.process.process))
+const running = (s) => !windows && !s.names.has(inFront(s))
 
 // The folder a process is in.
 async function folderOf(pid) {
@@ -112,20 +115,25 @@ async function folderOf(pid) {
     return stdout.match(/^n(\/.*)$/m)?.[1]
   } catch {}
 }
-// The command that has the terminal, as it was given: "npm run dev" says more than "node". None when it
-// is the shell itself under another name, as macOS runs bash for sh.
+// The command that has the terminal, as it was given: "npm run dev" says more than "node". In a pipeline
+// it is the first still running. None when it is the shell itself under another name, as macOS runs bash
+// for sh.
 async function commandOf(s) {
   try {
-    const { stdout } = await run('ps', ['-ww', '-o', 'pid=,tpgid=,command=', '-t', s.process.ptsName], {
+    const { stdout } = await run('ps', ['-ww', '-o', 'pgid=,tpgid=,command=', '-t', s.process.ptsName], {
       timeout: 3000,
     })
     for (const line of stdout.split('\n')) {
-      const [, pid, front, command] = line.match(/^\s*(\d+)\s+(\d+)\s+(.+)$/) ?? []
-      if (Number(front) === s.process.pid) return void s.names.add(nameOf(s.process.process))
-      if (pid && pid === front) return command.replace(/^\S*\//, '').slice(0, 200)
+      const [, group, front, command] = line.match(/^\s*(\d+)\s+(\d+)\s+(.+)$/) ?? []
+      if (Number(front) === s.process.pid) {
+        const name = inFront(s)
+        if (name) s.names.add(name)
+        return
+      }
+      if (group && group === front) return command.replace(/^\S*\//, '').slice(0, 200)
     }
   } catch {}
-  return nameOf(s.process.process)
+  return inFront(s)
 }
 
 export class Terminals {
