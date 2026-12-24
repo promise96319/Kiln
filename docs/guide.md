@@ -21,6 +21,20 @@ English · [简体中文](guide.zh-CN.md)
 Type `/` for commands and skills, and `@` to reference a file. In the middle of a message, `/` lists skills only.
 The skills you use most come first. In the file panel's search box, start with `?` to search inside files.
 
+The filters over **Files** and **Changes** take the same signs:
+
+| Type                  | To find                                                   |
+| --------------------- | --------------------------------------------------------- |
+| `main`                | Files with “main” in the path, or its letters in the name |
+| `*.ts`, `src/**`      | Files that fit the pattern; `./src/**` only from the top  |
+| `*.{ts,tsx}`, `a?.md` | A choice of endings; `?` is any one letter                |
+| `!test`, `!*.md`      | Everything but these                                      |
+| `src/** *.ts`         | Files that fit both                                       |
+| `*.ts, docs`          | Files that fit either                                     |
+
+While you search inside files, the box below takes the same signs to say in which. In **Changes**, the button beside
+the filter hides tests, lock files and generated files. It stays on until you turn it off, and the list says how many are hidden.
+
 ## Projects and sessions
 
 A new session starts without a project. Choose one below the message box, or use the + beside a project

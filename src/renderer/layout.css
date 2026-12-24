@@ -551,12 +551,18 @@ body {
 .files .panes.stacked > .fileTree > .split {
   display: none;
 }
-.files .fileTree > .ant-segmented,
-.files .fileTree > .ant-input-affix-wrapper {
+.files .fileTree > :is(.ant-segmented, .filter) {
   margin: 0 10px;
   width: auto;
 }
-.files .fileTree > .ant-input-affix-wrapper {
+.files .filter .ant-btn {
+  flex: none;
+}
+.files .tree .within {
+  margin: 0 4px 2px;
+  width: calc(100% - 8px);
+}
+.files .fileTree :is(.filter > .ant-input-affix-wrapper, .within) {
   border-color: var(--e-edge);
   border-radius: 7px;
   background: var(--e-bubble);
@@ -646,6 +652,10 @@ body {
   background: none;
   color: var(--ant-color-primary);
   font-weight: 600;
+}
+/* The selected row is blue itself. */
+.files .ant-tree-node-selected mark {
+  color: color-mix(in srgb, var(--ant-color-primary) 45%, var(--ant-color-text));
 }
 .files .tree .hit {
   font-family: var(--ant-font-family-code);

@@ -295,12 +295,13 @@ async function shoot(language) {
   const app = await electron.launch({
     args: ['--user-data-dir=' + path.join(tmp, 'profile'), '.'],
     env: { ...process.env, KILN_TEST_GATEWAY: 'http://127.0.0.1:' + server.address().port },
+    colorScheme: 'dark', // Playwright's own default, light, would win over the app's
   })
   try {
     await app.evaluate(
       ({ app, ipcMain, nativeTheme, BrowserWindow }, documents) => {
         app.setPath('documents', documents)
-        nativeTheme.themeSource = 'light'
+        nativeTheme.themeSource = 'dark'
         // The mock account has no plan, so the usage ring gets sample numbers.
         const windows = [
           { key: 'five_hour', used: 35, resets: new Date(Date.now() + 2 * 3600e3).toISOString() },

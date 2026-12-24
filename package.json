@@ -34,7 +34,7 @@
     "typecheck": "tsc --noEmit",
     "format": "prettier --write src tests scripts",
     "format:check": "prettier --check src tests scripts",
-    "test": "node --test tests/agent.test.mjs tests/i18n.test.mjs tests/terminals.test.mjs",
+    "test": "node --test tests/agent.test.mjs tests/i18n.test.mjs tests/terminals.test.mjs tests/filter.test.mjs",
     "test:ui": "node tests/frame.mjs && node tests/terminal.mjs",
     "i18n:check": "node tests/i18n-check.mjs",
     "screenshots": "npm run build && node scripts/screenshots.mjs"
