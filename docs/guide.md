@@ -49,7 +49,8 @@ Bypass permissions is hidden until you allow it in Settings.
 
 The ring at the foot of the sidebar shows what is left of your Claude plan: the upper arc is the
 five-hour limit and the lower one the weekly limit. Hover to see the numbers and when each resets. An
-arc turns amber once 75% is used and red at 85%. Above 95%, Kiln stops sending until the limit resets.
+arc turns yellow above 70% used, red above 80%, and crimson above 90%, when the dot in the middle turns too.
+Above 95%, Kiln stops sending until the limit resets.
 
 ## Settings
 

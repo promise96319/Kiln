@@ -41,6 +41,10 @@ type Base = {
   danger: string
   warning: string
   success: string
+  // The plan's usage as it runs out: yellow, red, then a deeper red that leans to crimson.
+  usageWarm: string
+  usageHot: string
+  usageCritical: string
   syntax?: Syntax // none: Monaco's own vs / vs-dark colours
 }
 // Roles worked out from the base unless a member gives them.
@@ -175,6 +179,9 @@ const emberDark = member(
     danger: '#fa9793',
     warning: '#efad50',
     success: '#96d9b5',
+    usageWarm: '#f0c04a',
+    usageHot: '#ff5c47',
+    usageCritical: '#ff2e55',
   },
   {
     field: '#202020',
@@ -235,6 +242,9 @@ const emberLight = member(
     danger: '#c0453a',
     warning: '#a8620b',
     success: '#2f7d4a',
+    usageWarm: '#c48a00',
+    usageHot: '#dc4a2f',
+    usageCritical: '#a50d3a',
     // Monaco's own light colours are pure blue and green, louder than anything else on the paper.
     syntax: {
       comment: '#767469',

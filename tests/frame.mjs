@@ -200,6 +200,7 @@ try {
       { key: 'five_hour', used: 20, resets: new Date(Date.now() + 3600e3).toISOString() },
       { key: 'seven_day', used: 80, resets: new Date(Date.now() + 2 * 86400e3).toISOString() },
     ]
+    globalThis.sampleUsage = windows
     ipcMain.removeHandler('workspace')
     ipcMain.handle('workspace', (e, op, ...args) =>
       op === 'usage' ? { value: { available: true, windows } } : real(e, op, ...args),
@@ -228,6 +229,24 @@ try {
     (await arc('five_hour').first().boundingBox()).y < (await arc('seven_day').first().boundingBox()).y,
   )
   await snap('usage')
+  // Yellow above 70% used, red above 80%, critical above 90%, when the dot in the middle turns as well.
+  const used = async (...figures) => {
+    await app.evaluate((_, figures) => {
+      globalThis.sampleUsage.forEach((w, i) => (w.used = figures[i]))
+    }, figures)
+    await page.reload()
+    await arc('five_hour').first().waitFor()
+    return page
+      .locator('.side .usage')
+      .evaluate((e) => [
+        ...[...e.querySelectorAll('[data-level]')].map((g) => g.dataset.level),
+        !!e.querySelector('circle').style.fill,
+      ])
+  }
+  assert.deepEqual(await used(70, 71), ['', 'warm', false])
+  assert.deepEqual(await used(81, 90), ['hot', 'hot', false])
+  assert.deepEqual(await used(91, 20), ['critical', '', true])
+  assert.deepEqual(await used(20, 80), ['', 'warm', false])
   await page.locator('header.head').hover()
   if (process.platform === 'darwin') {
     // The first button clears the window's own three, whether the sidebar is open or not.
