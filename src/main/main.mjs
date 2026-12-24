@@ -49,6 +49,7 @@ import {
   forget,
   home,
   recover,
+  entitle,
   toolInputs,
 } from './agent.mjs'
 import {
@@ -190,6 +191,7 @@ app
       recover(chat)
         .then((changed) => changed && !runner.active.has(chat.id) && broadcast(chat))
         .catch(() => {})
+    for (const chat of store.chats) void entitle(chat).then((changed) => changed && broadcast(chat))
     const restoring = new Set()
     // Kiln runs the local Claude Code. Only the automated tests set KILN_TEST_GATEWAY, which sends
     // new conversations to a mock Anthropic API instead, so they never reach the real service.
@@ -530,8 +532,10 @@ app
       },
       update(id, patch) {
         const c = store.find(id)
-        if (typeof patch.title === 'string' && patch.title.trim())
+        if (typeof patch.title === 'string' && patch.title.trim()) {
           c.title = patch.title.trim().slice(0, 100)
+          c.named = true
+        }
         for (const k of ['pinned']) if (typeof patch[k] === 'boolean') c[k] = patch[k]
         if (!runner.active.has(id)) {
           // Set by hand from the sidebar; a finished run counts as unread through its status instead.

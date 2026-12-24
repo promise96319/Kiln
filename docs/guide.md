@@ -41,6 +41,9 @@ A new session starts without a project. Choose one below the message box, or use
 in the sidebar to start there. A session that stays without a project gets its own folder,
 `Documents/Kiln/<date>/<name>`, with its first message.
 
+A session is first called by the start of your first message, and moments later by the short name Claude Code gives
+it. A very short message may not get one. Double-click a session to name it yourself; that name stays.
+
 To move a session, drag it onto a project or choose **Move to project** in its menu. Claude keeps the
 context, but files changed before the move can no longer be restored from that session.
 
