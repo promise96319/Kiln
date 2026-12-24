@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, type RefObject, type KeyboardEvent, type MouseEvent } from 'react'
-import { Button, Dropdown, Flex, Input, Segmented, Tag, Tooltip, Typography, type MenuProps } from 'antd'
+import { Button, Dropdown, Flex, Input, Segmented, Tag, Typography, type MenuProps } from 'antd'
 import {
   Plus,
   ArrowUp,
@@ -21,7 +21,6 @@ import {
 import { routeBot, fileReference } from '../shared/bots.mjs'
 import { findCommands, skillsIn, slashAt } from '../shared/commands.mjs'
 import { FileIcon } from './FileIcon'
-import { Marked, folder as folderOf } from './Marked'
 import { intake, limits, Pictures } from './Attach'
 import { resetsAt, windowName, type Window } from './Usage'
 import { t } from './i18n'
@@ -72,15 +71,11 @@ const titles = {
   mode: t('权限模式'),
   effort: t('思考强度'),
   more: t('更多模型'),
-  commands: t('所有命令'),
-  skills: t('所有 Skills'),
   slash: t('斜杠命令'),
   plus: t('添加'),
   rewind: t('回退到提问之前'),
 }
 type Screen = keyof typeof titles | 'refs'
-// The full lists behind the / menu, which keep the letters typed after the /.
-const lists: (Screen | '')[] = ['commands', 'skills']
 type Row = {
   label: string
   Icon?: LucideIcon
@@ -89,19 +84,13 @@ type Row = {
   // A badge that warns, such as the extra usage of the highest effort.
   warn?: boolean
   detail?: string
-  // A line above the row that starts a new part of the menu, and the name of the part.
+  // A line above the row that starts a new part of the menu.
   cut?: boolean
-  head?: string
-  // The typed letters to mark in the label, and small print after it.
-  mark?: string
-  aside?: string
   file?: Entry
-  // What a command does, beside the menu while its row is highlighted.
+  // What a command does, on its line.
   about?: string
-  usage?: string
   // The typed letters are the whole name.
   exact?: boolean
-  faint?: boolean
   desc?: string
   checked?: boolean
   child?: Screen
@@ -187,7 +176,10 @@ export function Composer({
   const inline = asked === 'slash' && !!slashed?.inline
   const found =
     asked === 'slash'
-      ? findCommands(commands, query, saved('skillUses', {})).filter((m) => !inline || m.command.skill)
+      ? findCommands(commands, query, saved('skillUses', {})).filter(
+          ({ command: c }) =>
+            (!inline || c.skill) && !c.terminal && !chat.terminalCommands?.includes(c.name),
+        )
       : []
   // A / in running text, such as a path, that no skill answers to is left alone.
   const menu = inline && commands.length && !found.length ? '' : asked
@@ -284,12 +276,6 @@ export function Composer({
   function move(pos: number) {
     at(pos)
     requestAnimationFrame(() => input.current?.setSelectionRange(pos, pos))
-  }
-  // Takes the typed / and its letters out again, for a row that is not a command.
-  function strip() {
-    if (!slashed) return
-    setDraft(draft.slice(0, slashed.from) + draft.slice(cursor))
-    move(slashed.from)
   }
   function chooseModel(value: string) {
     if (busy) return note(t('执行结束后才能切换模型'))
@@ -464,7 +450,7 @@ export function Composer({
   // Models and commands are read from the SDK the first time a menu needs them.
   useEffect(() => {
     let live = true
-    const wants = ['model', 'more', 'effort', 'slash', ...lists].includes(level)
+    const wants = ['model', 'more', 'effort', 'slash'].includes(level)
     if (!wants) return
     const remote = !local && ['model', 'more', 'effort'].includes(level)
     if (remote ? remoteModels : (chat.models && chat.commands) || catalog) return
@@ -495,7 +481,7 @@ export function Composer({
     seek(true)
     const t = setTimeout(
       () =>
-        call('search', chat.id, token)
+        call('mentions', chat.id, token)
           .then((v) => live && suggest(v.slice(0, 20)))
           .catch(report)
           .finally(() => live && seek(false)),
@@ -543,52 +529,6 @@ export function Composer({
     checked,
     detail,
   })
-  const commandRow = ({ command: c, aliases, alias }: (typeof found)[number]): Row => {
-    const terminal = c.terminal || chat.terminalCommands?.includes(c.name)
-    return {
-      label: c.name,
-      mark: query,
-      aside: alias && '(' + alias + ')',
-      about: c.description,
-      usage: c.argumentHint,
-      value: terminal ? t('仅终端') : undefined,
-      disabled: terminal,
-      exact: !!query && [c.name, ...aliases].some((name) => name.toLowerCase() === query),
-      action: (tab) => execute(c, tab),
-    }
-  }
-  const skillsFound = found.filter((m) => m.command.skill),
-    commandsFound = found.filter((m) => !m.command.skill)
-  const skillRows = skillsFound.map(commandRow),
-    commandRows = commandsFound.map(commandRow)
-  // The first few rows of a part of the / menu, and a branch to all of them.
-  const part = (head: string, rows: Row[], size: number, all: Row): Row[] =>
-    (rows.length <= size + 1 ? rows : [...rows.slice(0, size), { ...all, faint: true }]).map((r, i) =>
-      i ? r : { ...r, head, cut: true },
-    )
-  function slashRows(): Row[] {
-    if (inline) return part('Skills', skillRows, Infinity, branch('skills'))
-    if (query) {
-      const both = !!skillRows.length && !!commandRows.length
-      const size = both ? 4 : Infinity
-      const all = (name: 'commands' | 'skills', label: string) => ({ ...branch(name), label })
-      const parts = [
-        part(t('命令'), commandRows, size, all('commands', t('所有匹配的命令'))),
-        part('Skills', skillRows, size, all('skills', t('所有匹配的 Skills'))),
-      ]
-      // The part with the better match comes first.
-      return (both && skillsFound[0].score < commandsFound[0].score ? parts.reverse() : parts).flat()
-    }
-    const compact = commandRows.find((r) => r.label === 'compact')
-    const skills = !commands.length && loading ? [{ label: t('正在读取…'), disabled: true }] : skillRows
-    return [
-      ...part('Skills', skills, 3, branch('skills')),
-      { ...branch('model', modelName), cut: true },
-      branch('mode', modeName),
-      ...(compact && chat.events.length ? [{ ...compact, label: t('压缩会话') }] : []),
-      { ...branch('commands'), cut: true, faint: true },
-    ]
-  }
   // As in the preview, the menu lists models and marks the one the local or API setting resolves to
   // as Default. Picking that one makes the conversation follow the setting again.
   const fallback = local ? models.find((m) => m.value === 'default')?.resolvedModel : settings.model
@@ -640,16 +580,19 @@ export function Composer({
         action: () => complete('@' + b.name),
       })),
       ...entries.filter(fits).map((f) => ({
-        label: basename(f.path),
-        mark: token,
-        aside: folderOf(f.path) || undefined,
+        label: f.path,
         file: f,
         action: () => complete(fileReference(f.path, bots)),
       })),
     ],
-    slash: menu === 'slash' ? slashRows() : [],
-    commands: commandRows,
-    skills: query ? skillRows : [...skillRows].sort((a, b) => a.label.localeCompare(b.label)),
+    // One list, as in Claude Code in a terminal: the name as it is typed, and what it does.
+    slash: found.map(({ command: c, aliases, alias }) => ({
+      label: '/' + c.name + (alias ? ' (' + alias + ')' : ''),
+      about: c.description,
+      desc: c.description,
+      exact: !!query && [c.name, ...aliases].some((name) => name.toLowerCase() === query),
+      action: (tab) => execute(c, tab),
+    })),
     plus: [
       {
         label: t('添加文件或照片'),
@@ -702,13 +645,10 @@ export function Composer({
   function pick(r?: Row, tab = false) {
     if (!r || r.disabled) return
     if (r.child) {
-      const leave = menu === 'slash' && !lists.includes(r.child)
-      if (leave) strip()
-      if (child || leave) open(r.child)
+      if (child) open(r.child)
       else sub(r.child)
     } else {
       close()
-      if (menu === 'slash' && child && !lists.includes(child)) strip()
       r.action?.(tab)
     }
   }
@@ -834,11 +774,21 @@ export function Composer({
   type MenuItem = NonNullable<MenuProps['items']>[number]
   function entry(kind: Screen, r: Row, i: number, nested: boolean): MenuItem {
     const lit = kind === level && i === index && !r.disabled
-    const row = (
+    const label = r.file ? (
+      // A path too long for the menu loses the start, never the name.
+      <span className="path">
+        <span>{r.label.slice(0, r.label.length - basename(r.label).length)}</span>
+        <span>{basename(r.label) + (r.file.dir ? '/' : '')}</span>
+      </span>
+    ) : kind === 'slash' ? (
+      <span className="command">
+        <span>{r.label}</span>
+        <span>{r.about}</span>
+      </span>
+    ) : (
       <span className="row">
-        <span className={r.mark === undefined ? undefined : 'found'}>
-          {r.mark ? <Marked text={r.label} term={r.mark} /> : r.label}
-          {r.aside && <span className="aside">{r.aside}</span>}
+        <span>
+          {r.label}
           {r.badge && (
             <Tag bordered={false} className={r.warn ? 'warn' : undefined}>
               {r.warn && <TriangleAlert />}
@@ -853,26 +803,6 @@ export function Composer({
         )}
       </span>
     )
-    const label =
-      lit && (r.about || r.usage) ? (
-        <Tooltip
-          open
-          arrow={false}
-          placement="rightTop"
-          align={{ offset: [22, -5] }}
-          rootClassName="commandAbout"
-          title={
-            <>
-              {r.about && <div className="does">{r.about}</div>}
-              {r.usage && <code>{r.usage}</code>}
-            </>
-          }
-        >
-          {row}
-        </Tooltip>
-      ) : (
-        row
-      )
     const base = {
       key: kind + ':' + i,
       label,
@@ -893,7 +823,7 @@ export function Composer({
       return {
         ...base,
         label: (
-          <span className={'branch' + (r.faint ? ' faint' : '')}>
+          <span className="branch">
             {r.label}
             {r.value !== undefined && <span className="value">{r.value}</span>}
           </span>
@@ -904,17 +834,11 @@ export function Composer({
     return { ...base, extra: r.checked ? <Check /> : r.value }
   }
   function items(kind: Screen, nested = false): MenuItem[] {
-    // Rows that start a new part of the menu get a line above them, and its name if it has one.
-    const rows: MenuItem[] = []
-    let into = rows
-    screens[kind].forEach((r, i) => {
-      if (r.cut) into = rows
-      if (r.cut && i > 0) rows.push({ type: 'divider', key: kind + ':cut' + i })
-      if (r.head) {
-        into = []
-        rows.push({ type: 'group', key: kind + ':head' + i, label: r.head, children: into })
-      }
-      into.push(entry(kind, r, i, nested))
+    // Rows that start a new part of the menu get a line above them.
+    const rows = screens[kind].flatMap((r, i): MenuItem[] => {
+      const row = entry(kind, r, i, nested)
+      const line: MenuItem[] = r.cut && i > 0 ? [{ type: 'divider', key: kind + ':cut' + i }] : []
+      return [...line, row]
     })
     if (!rows.length)
       rows.push({
@@ -1033,6 +957,10 @@ export function Composer({
       trigger={[]}
       placement={((fresh ? 'bottom' : 'top') + (right ? 'Right' : 'Left')) as 'topLeft'}
       rootClassName={'options ' + menu}
+      // The lists opened by typing are as wide as the box, whatever their rows hold.
+      styles={
+        ['slash', 'refs'].includes(menu) ? { root: { width: root.current?.offsetWidth } } : undefined
+      }
       popupRender={(node) => (
         <div onMouseDown={(e) => e.preventDefault()} onMouseMove={hover}>
           {node}

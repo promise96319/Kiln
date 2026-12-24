@@ -294,32 +294,35 @@ try {
   await area.fill('/rew')
   const slashMenu = page.locator('.options.slash')
   const lit = page.locator('.options .lit')
-  await slashMenu.getByText('rewind', { exact: true }).waitFor({ timeout: 30000 })
-  await page.locator('.commandAbout').getByText('从检查点恢复对话或文件').waitFor()
-  assert.equal((await lit.locator('mark').allInnerTexts()).join(''), 'rew')
+  await slashMenu.getByText('/rewind', { exact: true }).waitFor({ timeout: 30000 })
+  assert.match(await lit.innerText(), /从检查点恢复对话或文件/)
   await snap('commands')
 
-  step('the / menu: skills, settings and all commands; typing narrows it to two parts')
+  step('the / menu is one list of commands with what they do; /model still opens the models')
   await area.fill('/')
-  await slashMenu.getByText('所有 Skills').waitFor()
-  await slashMenu.getByText('所有命令').waitFor()
+  await slashMenu.getByText('/code-review', { exact: true }).waitFor()
+  const slashNames = await slashMenu.locator('.command > :first-child').allInnerTexts()
+  assert.ok(slashNames.length > 10 && slashNames.every((name) => name.startsWith('/')))
+  assert.equal(await slashMenu.locator('[role=menuitem]').count(), slashNames.length)
+  assert.equal(
+    await slashMenu.locator('.ant-dropdown-menu-submenu, .ant-dropdown-menu-item-group').count(),
+    0,
+  )
+  // As wide as the box, so what a command does has room.
+  const wide = async (at) => Math.round((await at.boundingBox()).width)
+  assert.equal(
+    await wide(slashMenu.locator('.ant-dropdown-menu')),
+    await wide(page.locator('.composer')),
+  )
   await snap('slash')
-  // Down to the branch with the full list, and into it with the right arrow.
-  await area.press('ArrowUp')
-  assert.match(await lit.innerText(), /所有命令/)
-  await area.press('ArrowRight')
-  await page.locator('.options.commands').getByText('rewind', { exact: true }).waitFor()
-  await snap('slash-all')
-  await area.press('ArrowLeft')
-  // The model is a branch too; choosing it takes the / out of the box.
-  await slashMenu.locator('.ant-dropdown-menu-submenu-title').filter({ hasText: '模型' }).click()
+  await area.fill('/model')
+  await slashMenu.getByText('/model', { exact: true }).waitFor()
+  await area.press('Enter')
   await page.locator('.options.model').waitFor()
-  await page.keyboard.press('Escape')
+  assert.equal(await area.inputValue(), '')
   await page.keyboard.press('Escape')
   await area.fill('/co')
-  await slashMenu.locator('.ant-dropdown-menu-item-group-title').getByText('命令').waitFor()
-  await slashMenu.locator('.ant-dropdown-menu-item-group-title').getByText('Skills').waitFor()
-  await snap('slash-filter')
+  await slashMenu.getByText('/compact', { exact: true }).waitFor()
   // Escape closes the menu, and more letters of the same word do not open it again.
   await area.press('Escape')
   await area.pressSequentially('d')
@@ -331,7 +334,7 @@ try {
   await area.fill('先用 /code-rev 看看')
   for (let i = 0; i < 3; i++) await area.press('ArrowLeft')
   await area.press('Backspace')
-  await slashMenu.getByText('code-review', { exact: true }).waitFor()
+  await slashMenu.getByText('/code-review', { exact: true }).waitFor()
   await snap('slash-inline')
   await area.press('Enter')
   assert.equal(await area.inputValue(), '先用 /code-review 看看')
@@ -1017,7 +1020,7 @@ try {
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done))))
   await area.fill('@review 检查 @exa')
   await page.locator('.options.refs .lit .fileIcon').waitFor()
-  assert.equal((await page.locator('.options.refs .lit mark').allInnerTexts()).join(''), 'exa')
+  assert.equal(await page.locator('.options.refs .lit .path').innerText(), 'example.ts')
   await snap('refs')
   await page.locator('.options.refs').getByText('example.ts').click()
   assert.equal(await area.inputValue(), '@review 检查 @example.ts ')

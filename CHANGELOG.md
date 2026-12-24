@@ -6,6 +6,12 @@ All notable changes to Kiln are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The `/` menu is one list, as in Claude Code in a terminal: each command with what it does on the same line. It no
+  longer has parts, settings or a panel beside it; `/model` still opens the models. The skills you use most come first.
+- The `@` menu shows each file's whole path, and leaves out files Git ignores unless nothing else fits.
+
 ## [0.3.0] - 2026-12-24
 
 ### Added

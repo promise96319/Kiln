@@ -25,7 +25,7 @@ import {
   usageWindows,
 } from '../src/main/agent.mjs'
 import { query } from '@anthropic-ai/claude-agent-sdk'
-import { read, changes, tree, keep, versions, scratch } from '../src/main/files.mjs'
+import { read, changes, tree, keep, versions, scratch, mentions } from '../src/main/files.mjs'
 import { Pages } from '../src/main/pages.mjs'
 import { setLanguage } from '../src/shared/i18n.mjs'
 
@@ -519,6 +519,29 @@ test('a / opens the menu at the start of a word, and knows whether text comes be
   for (const text of ['src/co', 'and/or', '/Users/me', '/co ', 'https://a'])
     assert.equal(at(text), undefined)
 })
+test('an @ finds files by name or path, and those Git ignores only when nothing else fits', async (t) => {
+  const root = await temp(t)
+  execFileSync('git', ['init', '-q'], { cwd: root })
+  for (const dir of ['src/parts', 'out']) await mkdir(path.join(root, dir), { recursive: true })
+  await writeFile(path.join(root, '.gitignore'), 'out\n')
+  for (const file of [
+    'src/parts/Composer.tsx',
+    'src/图 表.md',
+    'src/gone.ts',
+    'out/composer.js',
+    'out/only.js',
+  ])
+    await writeFile(path.join(root, file), '')
+  execFileSync('git', ['add', '.'], { cwd: root })
+  await rm(path.join(root, 'src/gone.ts'))
+  const paths = async (term) => (await mentions(root, term)).map((f) => f.path + (f.dir ? '/' : ''))
+  assert.deepEqual(await paths('comp'), ['src/parts/Composer.tsx'])
+  assert.deepEqual(await paths('src/pa'), ['src/parts/', 'src/parts/Composer.tsx'])
+  assert.deepEqual(await paths('图'), ['src/图 表.md'])
+  assert.deepEqual(await paths('gone'), [])
+  assert.deepEqual(await paths('only'), ['out/only.js'])
+  assert.ok((await paths('')).includes('src/'))
+})
 test('the / menu ranks names before descriptions and other names, and counts use', () => {
   const list = [
     { name: 'security-review', description: '', skill: true },
@@ -535,7 +558,14 @@ test('the / menu ranks names before descriptions and other names, and counts use
   assert.deepEqual(names('rewrite'), ['claude-api'])
   assert.deepEqual(names('re', { review: 2 }), ['review', 'rewind', 'security-review'])
   assert.deepEqual(names('nothing'), [])
-  assert.equal(names('').length, 5)
+  // With nothing typed: what was used most, then the rest by name.
+  assert.deepEqual(names('', { review: 2, rewind: 1 }), [
+    'review',
+    'rewind',
+    'claude-api',
+    'clear',
+    'security-review',
+  ])
   const [match] = findCommands(list, 'ne')
   assert.deepEqual([match.command.name, match.alias], ['clear', 'new'])
   assert.deepEqual(skillsIn('先 /review，再 /clear 和 src/review', list), ['review'])

@@ -3,7 +3,7 @@
 /**
  * @typedef {{ name: string, description: string, argumentHint?: string, builtin?: boolean,
  *   aliasOf?: string, terminal?: boolean, skill?: boolean }} Command
- * @typedef {{ command: Command, aliases: string[], alias?: string, score: number }} Match
+ * @typedef {{ command: Command, aliases: string[], alias?: string }} Match
  */
 
 // The / being typed at the cursor: where it stands, the letters after it, and whether text comes before
@@ -19,7 +19,7 @@ export function slashAt(/** @type {string} */ draft, /** @type {number} */ curso
 
 // Commands and skills for the typed letters, best first: the whole name, its start, the start of a word
 // in it, anywhere in it, then the same for its other names. Descriptions only count when no name matches.
-// Equal ones go by how often they were used.
+// Equal ones go by how often they were used, then by name. With no letters, the five used most come first.
 /** @returns {Match[]} */
 export function findCommands(
   /** @type {Command[]} */ commands,
@@ -33,6 +33,15 @@ export function findCommands(
     // Names that start with __ are Claude Code's own plumbing.
     .filter((c) => !c.aliasOf && !c.name.startsWith('__'))
     .map((command) => ({ command, aliases: others.get(command.name) ?? [] }))
+    .sort((a, b) => a.command.name.localeCompare(b.command.name))
+  const used = (/** @type {{ command: Command }} */ row) => uses[row.command.name] ?? 0
+  if (!term) {
+    const often = rows
+      .filter(used)
+      .sort((a, b) => used(b) - used(a))
+      .slice(0, 5)
+    return [...often, ...rows.filter((row) => !often.includes(row))]
+  }
   const rank = (/** @type {string} */ name) => {
     const at = name.toLowerCase().indexOf(term)
     if (at < 0) return Infinity
@@ -42,7 +51,7 @@ export function findCommands(
   const scored = rows.map((row) => {
     let score = rank(row.command.name)
     let alias
-    for (const name of term ? row.aliases : []) {
+    for (const name of row.aliases) {
       // A whole alias counts like a whole name; a partial one comes after any name.
       const other = rank(name) && rank(name) + 3
       if (other < score) [score, alias] = [other, name]
@@ -53,7 +62,6 @@ export function findCommands(
   const found = named.length
     ? named
     : scored.filter((s) => (s.command.description ?? '').toLowerCase().includes(term))
-  const used = (/** @type {Match} */ row) => uses[row.command.name] ?? 0
   // Not the difference of the scores: two infinite ones have none.
   return found.sort((a, b) => (a.score === b.score ? used(b) - used(a) : a.score - b.score))
 }
