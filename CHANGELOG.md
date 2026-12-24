@@ -18,6 +18,9 @@ All notable changes to Kiln are recorded here. The format follows
   A page that has to be built first says so instead of staying blank.
 - Mermaid diagrams in replies and Markdown files are drawn, in the colours of the theme. Click one to enlarge it;
   its source is a button away.
+- The changed files in the file panel can be filtered, and a button hides tests, lock files and generated files.
+- The filters in the file panel take patterns such as `*.ts`, `src/**` and `{a,b}`, `!` to leave files out, and
+  commas between alternatives. A search inside files can be kept to some of them the same way.
 - The right arrow, as well as Tab, takes the suggested next prompt when the message box is empty.
 
 ### Changed

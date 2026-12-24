@@ -4,6 +4,7 @@ import path from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { t } from '../shared/i18n.mjs'
+import { isComplex, matcher } from '../shared/filter.mjs'
 
 const run = promisify(execFile)
 const mb = 1024 * 1024
@@ -63,8 +64,10 @@ async function walk(root, visit, includeDirs = false) {
   }
 }
 // Files whose name the typed letters pick out. A run of letters beats scattered ones, and a match
-// in the name beats one that needs the folders.
+// in the name beats one that needs the folders. Several words and patterns are read as shared/filter.mjs
+// says, and find files only.
 export async function search(root, term) {
+  const picks = isComplex(term) && matcher(term)
   const want = term.toLowerCase().replace(/\s+/g, '')
   // Nothing typed yet: what lies at the top of the project, hidden files last.
   if (!want) {
@@ -80,6 +83,10 @@ export async function search(root, term) {
   await walk(
     root,
     (f) => {
+      if (picks) {
+        if (!f.dir && picks(f.path)) found.push({ ...f, rank: 0 })
+        return found.length < 2000
+      }
       const name = f.name.toLowerCase()
       const rank = name.startsWith(want)
         ? 0
@@ -100,9 +107,15 @@ export async function search(root, term) {
     .slice(0, 100)
     .map(({ rank, ...f }) => f)
 }
-// Lines that contain the text, grouped by file. Stops early on a large project and says so.
-export async function grep(root, text, { exact = false, word = false, regex = false } = {}) {
+// Lines that contain the text, grouped by file; within: only in the files this filter picks. Stops early on
+// a large project and says so.
+export async function grep(
+  root,
+  text,
+  { exact = false, word = false, regex = false, within = '' } = {},
+) {
   if (typeof text !== 'string' || !text) return { files: [], total: 0, capped: false }
+  const picks = matcher(within)
   let pattern
   try {
     const source = regex ? text : text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -116,7 +129,7 @@ export async function grep(root, text, { exact = false, word = false, regex = fa
   const until = Date.now() + 4000
   await walk(root, async (f) => {
     if (Date.now() > until || total >= 200 || files.length >= 60) return ((capped = true), false)
-    if (imageType(f.name)) return
+    if (imageType(f.name) || !picks(f.path)) return
     let content
     try {
       const full = await resolveFile(root, f.path)

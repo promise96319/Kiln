@@ -225,6 +225,13 @@ export default {
   '改名##change': 'Renamed',
   '冲突##change': 'Conflict',
   '筛选，或输入 ? 搜索': 'Filter, or type ? to search',
+  '可用 *.ts、src/**、{a,b}；! 开头为排除；空格表示同时满足，逗号表示任意一个':
+    'Takes *.ts, src/** and {a,b}. ! leaves out; a space asks for both, a comma for either.',
+  '在哪些文件里找，如 src/**/*.ts': 'Only in, such as src/**/*.ts',
+  隐藏测试和生成的文件: 'Hide tests and generated files',
+  显示测试和生成的文件: 'Show tests and generated files',
+  '已隐藏 {count} 个测试或生成的文件': '{count} tests or generated files hidden',
+  显示: 'Show',
   保存: 'Save',
   // Where a skill or server comes from, as sent by the desktop process
   // Where a skill or MCP server comes from (src/main/bot-resources.mjs keeps these Chinese as ids).

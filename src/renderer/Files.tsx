@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import {
   Maximize2,
   Minimize2,
@@ -17,6 +17,7 @@ import {
   ChevronDown,
   Rows2,
   Columns2,
+  FlaskConicalOff,
 } from 'lucide-react'
 import {
   Button,
@@ -39,6 +40,7 @@ import { useLook } from './theme'
 import { Mark } from './Markdown'
 import { Lines } from './Tools'
 import { FileIcon } from './FileIcon'
+import { isSide, matcher, plainWords } from '../shared/filter.mjs'
 import { Marked, folder } from './Marked'
 import { call, basename, report, saved, save, tabId, type Entry, type Tab } from './types'
 import { t } from './i18n'
@@ -137,6 +139,8 @@ function FolderTree({
   )
 }
 
+// What the filter boxes take (shared/filter.mjs).
+const syntax = t('可用 *.ts、src/**、{a,b}；! 开头为排除；空格表示同时满足，逗号表示任意一个')
 // How a changed file differs from the last commit; an ordinary edit needs no word beside its counts.
 const kinds: Record<string, [string, 'success' | 'danger' | 'warning' | 'secondary']> = {
   added: [t('新增##change'), 'success'],
@@ -150,6 +154,8 @@ function FileList({
   fresh,
   term,
   diff,
+  brief = false,
+  whole,
   current,
   open,
   menu,
@@ -160,43 +166,61 @@ function FileList({
   fresh: string
   term: string
   diff: boolean
+  // Leaves out tests and generated files, and says how many; whole brings them back.
+  brief?: boolean
+  whole?: () => void
   current?: string
   open: Open
   menu: (spot: Spot) => void
   // Told what Enter in the filter box would open.
   first: (path?: string) => void
 }) {
+  // The changed files are all read, and narrowed down here as the filter is typed.
+  const asked = diff ? '' : term
   const [items, set] = useState<Entry[]>()
   const [error, fail] = useState('')
   const shown = useRef('')
   useEffect(() => {
     let live = true
-    const wanted = JSON.stringify([id, term, diff])
+    const wanted = JSON.stringify([id, asked, diff])
     if (shown.current !== wanted) {
       shown.current = wanted
       set(undefined)
       fail('')
-      first()
     }
     const timer = setTimeout(
       () =>
-        call(diff ? 'changes' : 'search', id, term)
+        call(diff ? 'changes' : 'search', id, asked)
           .then((v: Entry[]) => {
             if (!live) return
             set(v)
             fail('')
-            if (term) first(v[0]?.path)
           })
           .catch((e) => {
             if (live) fail(diff ? t('更改功能需要 Git 仓库') : e.message)
           }),
-      term ? 180 : 0,
+      asked ? 180 : 0,
     )
     return () => {
       live = false
       clearTimeout(timer)
     }
-  }, [id, term, diff, fresh])
+  }, [id, asked, diff, fresh])
+  const matching = useMemo(() => {
+    const picks = matcher(term)
+    return diff ? items?.filter((f) => picks(f.path)) : items
+  }, [diff, items, term])
+  const rows = useMemo(
+    () => (brief ? matching?.filter((f) => !isSide(f.path)) : matching),
+    [brief, matching],
+  )
+  const hidden = (matching?.length ?? 0) - (rows?.length ?? 0)
+  useEffect(() => {
+    first(term ? rows?.[0]?.path : undefined)
+  }, [rows, term])
+  // What to mark in a text: of several words, the first that is there.
+  const words = plainWords(term)
+  const mark = (text: string) => words.find((w) => text.toLowerCase().includes(w.toLowerCase()))
   // The open one stays in view, also when opening it left the list less room.
   const list = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -204,15 +228,27 @@ function FileList({
       list.current?.querySelector('.ant-tree-treenode-selected')?.scrollIntoView({ block: 'nearest' }),
     )
     return () => cancelAnimationFrame(frame)
-  }, [current, items])
-  if (error || !items?.length)
-    return hint(error || (!items ? t('正在读取…') : diff ? t('工作区没有变更') : t('找不到匹配文件')))
+  }, [current, rows])
+  const left = hidden > 0 && (
+    <Typography.Text type="secondary" className="hint">
+      {t('已隐藏 {count} 个测试或生成的文件', { count: hidden })}{' '}
+      <Typography.Link onClick={whole}>{t('显示')}</Typography.Link>
+    </Typography.Text>
+  )
+  if (error || !rows?.length)
+    return (
+      (!error && left) ||
+      hint(
+        error ||
+          (!rows ? t('正在读取…') : diff && !items?.length ? t('工作区没有变更') : t('找不到匹配文件')),
+      )
+    )
   return (
     <div ref={list}>
       <Tree
         blockNode
         className="flat"
-        treeData={items.map((f) => ({ key: f.path, isLeaf: true, title: f.path, entry: f }))}
+        treeData={rows.map((f) => ({ key: f.path, isLeaf: true, title: f.path, entry: f }))}
         selectedKeys={current ? [current] : []}
         titleRender={(n) => {
           // A row that left the list (a file committed or reverted) is still drawn while it folds
@@ -228,10 +264,10 @@ function FileList({
             >
               <FileIcon path={f.path} />
               <span className="name">
-                <Marked text={basename(f.path)} term={term} />
+                <Marked text={basename(f.path)} term={mark(basename(f.path)) ?? words[0] ?? ''} />
               </span>
               <Typography.Text type="secondary" ellipsis className="folder">
-                {folder(f.path)}
+                <Marked text={folder(f.path)} term={mark(folder(f.path)) ?? ''} />
               </Typography.Text>
               {word && (
                 <Typography.Text type={tone} className="kind">
@@ -246,6 +282,7 @@ function FileList({
         onDoubleClick={(_, node) => open(String(node.key), diff)}
         {...rightClick(menu)}
       />
+      {left}
     </div>
   )
 }
@@ -255,13 +292,14 @@ function Matches({ id, text, open }: { id: string; text: string; open: Open }) {
   const [found, set] = useState<Found>()
   const [error, fail] = useState('')
   const [options, choose] = useState({ exact: false, word: false, regex: false })
+  const [within, limit] = useState('')
   useEffect(() => {
     let live = true
     fail('')
     if (!text) return set(undefined)
     const timer = setTimeout(
       () =>
-        call('grep', id, text, options)
+        call('grep', id, text, { ...options, within })
           .then((v) => {
             if (live) set(v)
           })
@@ -274,7 +312,7 @@ function Matches({ id, text, open }: { id: string; text: string; open: Open }) {
       live = false
       clearTimeout(timer)
     }
-  }, [id, text, options])
+  }, [id, text, options, within])
   const switches: [keyof typeof options, string, string][] = [
     ['exact', 'Aa', t('区分大小写')],
     ['word', 'ab', t('全词匹配')],
@@ -322,6 +360,21 @@ function Matches({ id, text, open }: { id: string; text: string; open: Open }) {
     })) ?? []
   return (
     <>
+      <Input
+        allowClear
+        size="small"
+        className="within"
+        placeholder={t('在哪些文件里找，如 src/**/*.ts')}
+        title={syntax}
+        value={within}
+        onChange={(e) => limit(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key !== 'Escape' || !within || e.nativeEvent.isComposing) return
+          limit('')
+          e.preventDefault()
+          e.stopPropagation()
+        }}
+      />
       <Flex align="center" gap={2} className="found">
         <Typography.Text type="secondary" ellipsis className="grow">
           {error ||
@@ -347,7 +400,7 @@ function Matches({ id, text, open }: { id: string; text: string; open: Open }) {
       </Flex>
       {!!nodes.length && (
         <Tree
-          key={JSON.stringify([text, options, found?.total])}
+          key={JSON.stringify([text, options, within, found?.total])}
           blockNode
           defaultExpandAll
           treeData={nodes}
@@ -858,7 +911,16 @@ export default function Files({
 }) {
   const [tree, showTree] = useState(saved('tree', true))
   const [diff, setDiff] = useState(!!tab?.diff && !tab.turn)
-  const [term, search] = useState('')
+  // Files and changes are filtered apart: opening one or the other switches the list.
+  const [terms, setTerms] = useState({ files: '', changes: '' })
+  const term = terms[diff ? 'changes' : 'files']
+  const search = (text: string) => setTerms((old) => ({ ...old, [diff ? 'changes' : 'files']: text }))
+  // For all projects, as what is worth a review differs little between them.
+  const [brief, setBrief] = useState(saved('briefChanges', false))
+  function shorten(on: boolean) {
+    setBrief(on)
+    save('briefChanges', on)
+  }
   const [revision, reload] = useState(0)
   const [data, set] = useState<Data>()
   const [error, fail] = useState('')
@@ -935,7 +997,7 @@ export default function Files({
   }, [tab, fresh, id])
   useEffect(() => {
     if (listRequest) {
-      search('')
+      setTerms({ files: '', changes: '' })
       showTree(true)
       showEmptyTree(true)
       setDiff(listRequest.diff)
@@ -948,7 +1010,7 @@ export default function Files({
     max(false)
     if (innerWidth < 980) close()
   }
-  const content = term.startsWith('?') || term.startsWith('？') // i18n: zh — a full-width question mark typed with a Chinese keyboard
+  const content = !diff && (term.startsWith('?') || term.startsWith('？')) // i18n: zh — a full-width question mark typed with a Chinese keyboard
   const browse = (path: string) => call('browse', id, path).catch(report)
   const actions: [string, (path: string) => void][] = [
     [t('作为上下文附加'), (path) => attach('@' + path)],
@@ -1100,33 +1162,48 @@ export default function Files({
                 { value: 'changes', label: t('变更') },
               ]}
             />
-            {!diff && (
+            <Flex gap={4} align="center" className="filter">
               <Input
                 allowClear
                 prefix={<Search />}
-                placeholder={t('筛选，或输入 ? 搜索')}
+                placeholder={diff ? '*.ts, !test' : t('筛选，或输入 ? 搜索')}
+                title={syntax}
                 value={term}
                 onChange={(e) => search(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.nativeEvent.isComposing || e.keyCode === 229) return
                   if (e.key === 'Escape' && term) search('')
-                  else if (e.key === 'Enter' && !content && first.current)
-                    open(first.current, false, undefined, true)
+                  else if (e.key === 'Enter' && term && !content && first.current)
+                    open(first.current, diff, undefined, true)
                   else return
                   e.preventDefault()
                   e.stopPropagation()
                 }}
               />
-            )}
+              {diff && (
+                <Tooltip title={brief ? t('显示测试和生成的文件') : t('隐藏测试和生成的文件')}>
+                  <Button
+                    color={brief ? 'primary' : 'default'}
+                    variant={brief ? 'filled' : 'text'}
+                    aria-label={t('隐藏测试和生成的文件')}
+                    aria-pressed={brief}
+                    icon={<FlaskConicalOff />}
+                    onClick={() => shorten(!brief)}
+                  />
+                </Tooltip>
+              )}
+            </Flex>
             <div className="scroll tree">
-              {content && !diff ? (
+              {content ? (
                 <Matches id={id} text={term.slice(1).trim()} open={open} />
               ) : diff || term.trim() ? (
                 <FileList
                   id={id}
                   fresh={fresh}
-                  term={diff ? '' : term.trim()}
+                  term={term.trim()}
                   diff={diff}
+                  brief={diff && brief}
+                  whole={() => shorten(false)}
                   current={current}
                   open={open}
                   menu={menu}
