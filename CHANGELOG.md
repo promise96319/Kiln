@@ -6,6 +6,8 @@ All notable changes to Kiln are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-24
+
 ### Added
 
 - Settings has **Appearance**: light, dark, or the same as the system.
@@ -132,6 +134,7 @@ First public release.
 - English and Simplified Chinese interface, and light and dark appearance that follows the system.
 - macOS and Windows packaging.
 
-[Unreleased]: https://github.com/promise96319/Kiln/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/promise96319/Kiln/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/promise96319/Kiln/releases/tag/v0.3.0
 [0.2.0]: https://github.com/promise96319/Kiln/releases/tag/v0.2.0
 [0.1.0]: https://github.com/promise96319/Kiln/releases/tag/v0.1.0
