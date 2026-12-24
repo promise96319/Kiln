@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Popover } from 'antd'
 import { call, running, type Chat } from './types'
 import { useLook } from './theme'
-import type { Palette } from './themes'
+import { alpha, type Palette } from './themes'
 import { t, locale } from './i18n'
 
 export type Window = { key: string; model?: string; used: number; resets: string | null }
@@ -16,9 +16,16 @@ export const windowName = (w: Window) =>
     : w.key === 'seven_day'
       ? t('每周额度')
       : t('每周 · {model}', { model: w.model ?? w.key })
-// Above 75% amber, above 85% red; above 95% the composer stops taking messages.
+// Above 70% yellow, above 80% red, above 90% critical; above 95% the composer stops taking messages.
 const blocking = 95
-const tone = (used: number, p: Palette) => (used > 85 ? p.danger : used > 75 ? p.warning : p.quiet)
+type Level = '' | 'warm' | 'hot' | 'critical'
+// By the figure as it is shown, so that the colour never contradicts the number beside it.
+function level(used: number): Level {
+  const n = Math.round(used)
+  return n > 90 ? 'critical' : n > 80 ? 'hot' : n > 70 ? 'warm' : ''
+}
+const tone = (level: Level, p: Palette) =>
+  ({ '': p.quiet, warm: p.usageWarm, hot: p.usageHot, critical: p.usageCritical })[level]
 
 export function resetsAt(iso: string | null) {
   if (!iso) return ''
@@ -81,12 +88,19 @@ export function Usage({ usage }: { usage: ReturnType<typeof usePlanUsage> }) {
   const { windows } = usage
   if (!windows.some(main)) return null
   const left = (w: Window) => Math.max(0, 100 - Math.round(w.used))
-  const line = (w: Window) => windowName(w) + ' · ' + t('剩余 {percent}%', { percent: left(w) })
+  const rest = (w: Window) => t('剩余 {percent}%', { percent: left(w) })
+  const shown = windows.filter(main)
+  // The arc is what is left, so it is shortest when it matters most. From yellow on, the empty part takes
+  // the colour too, and in the last stretch so does the dot in the middle.
+  const critical = shown.some((w) => level(w.used) === 'critical')
   return (
     <Popover
       content={windows.map((w) => (
         <div key={w.key} className="limit">
-          <span>{line(w)}</span>
+          <span>
+            {windowName(w)} ·{' '}
+            <span style={{ color: level(w.used) && tone(level(w.used), palette) }}>{rest(w)}</span>
+          </span>
           <span className="resets">{resetsAt(w.resets)}</span>
         </div>
       ))}
@@ -95,7 +109,12 @@ export function Usage({ usage }: { usage: ReturnType<typeof usePlanUsage> }) {
       rootClassName="usageDetail"
       onOpenChange={(open) => open && usage.refresh()}
     >
-      <span className="usage" role="img" tabIndex={0} aria-label={windows.map(line).join(', ')}>
+      <span
+        className="usage"
+        role="img"
+        tabIndex={0}
+        aria-label={windows.map((w) => windowName(w) + ' · ' + rest(w)).join(', ')}
+      >
         <svg
           viewBox="0 0 24 24"
           width={24}
@@ -104,20 +123,23 @@ export function Usage({ usage }: { usage: ReturnType<typeof usePlanUsage> }) {
           strokeWidth={2}
           strokeLinecap="round"
         >
-          {windows.filter(main).map((w) => (
-            <g key={w.key} data-limit={w.key}>
-              <path d={arcs[w.key]} stroke={palette.track} />
+          {shown.map((w) => (
+            <g key={w.key} data-limit={w.key} data-level={level(w.used)}>
+              <path
+                d={arcs[w.key]}
+                stroke={level(w.used) ? alpha(tone(level(w.used), palette), 0.3) : palette.track}
+              />
               {left(w) > 0 && (
                 <path
                   d={arcs[w.key]}
-                  stroke={tone(w.used, palette)}
+                  stroke={tone(level(w.used), palette)}
                   pathLength={100}
                   strokeDasharray={left(w) + ' 200'}
                 />
               )}
             </g>
           ))}
-          <circle cx={12} cy={12} r={4} />
+          <circle cx={12} cy={12} r={4} style={{ fill: critical ? palette.usageCritical : undefined }} />
         </svg>
       </span>
     </Popover>

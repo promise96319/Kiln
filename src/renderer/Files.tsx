@@ -39,6 +39,7 @@ import { useLook } from './theme'
 import { Mark } from './Markdown'
 import { Lines } from './Tools'
 import { FileIcon } from './FileIcon'
+import { Marked, folder } from './Marked'
 import { call, basename, report, saved, save, tabId, type Entry, type Tab } from './types'
 import { t } from './i18n'
 const mac = navigator.platform.startsWith('Mac')
@@ -64,22 +65,6 @@ const hint = (text: string) => (
     {text}
   </Typography.Text>
 )
-// The letters of the filter, in order, wherever the name has them.
-function Marked({ text, term }: { text: string; term: string }) {
-  const want = term.toLowerCase().replace(/\s+/g, '')
-  const at = text.toLowerCase().indexOf(want)
-  const picked = new Set<number>()
-  if (at >= 0) for (let i = 0; i < want.length; i++) picked.add(at + i)
-  else
-    for (let i = 0, from = 0; i < want.length; i++) {
-      const next = text.toLowerCase().indexOf(want[i], from)
-      if (next < 0) break
-      picked.add(next)
-      from = next + 1
-    }
-  return <>{[...text].map((letter, i) => (picked.has(i) ? <mark key={i}>{letter}</mark> : letter))}</>
-}
-const folder = (file: string) => file.split('/').slice(0, -1).join('/')
 // A right click on a file asks for its menu.
 const rightClick = (menu: (spot: Spot) => void) => ({
   onRightClick: ({ event, node }: { event: React.MouseEvent; node: TreeDataNode }) => {

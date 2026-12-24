@@ -22,6 +22,10 @@ All notable changes to Kiln are recorded here. The format follows
 
 ### Changed
 
+- The `/` menu keeps skills and commands apart, lists the skills you use most first, and says what the highlighted
+  one does. Typing searches names, not descriptions, and marks the letters found. It also opens in the middle of
+  a message, with skills only.
+- The `@` menu puts the file name first and its folder after it, with an icon for the file's type.
 - Under a reply that asks yes or no, the buttons are larger and **Yes** is solid.
 - Shortcuts in the composer and on permission cards read as the system writes them: ⌘↵ on macOS, Ctrl Enter on Windows.
 - The conversation has one look throughout: the same corners, hairline borders, spacing and icon sizes, and one
@@ -37,7 +41,15 @@ All notable changes to Kiln are recorded here. The format follows
   more room around them. A code block names its language and keeps its copy button in view.
 - The plan's usage is one ring at the foot of the sidebar: the arc above is what is left of the five-hour
   limit, the one below of the weekly limit. Hover for each limit and when it resets. Settings moved down beside it.
+  It turns yellow above 70% used, red above 80% and crimson above 90%.
+- Terminals under the conversation: Ctrl + ` shows or hides them. They run your own shell in the project's
+  folder, take the fonts and colours of your Hyper if you have it, and keep running while hidden. There are tabs, find, output that
+  goes to your message, and file names in the output that open in the file panel.
+- Option + \ (Alt + \ on Windows) shows or hides the file panel, in place of ⌘P, which only opened it.
+- In the sidebar, the grey dot of a session at work is easier to see, and the dot of one that has finished
+  is blue instead of orange.
 - On macOS the window has no title bar: the sidebar and the conversation run up to the top edge.
+- The button for the file panel is the sidebar's, mirrored, and says whether it shows or hides the panel.
 - Files and folders in the file panel carry icons by type, from the File Icons set.
 - The actions under a message are quieter: small grey icons that light up one at a time and name themselves,
   clear of the text that follows.

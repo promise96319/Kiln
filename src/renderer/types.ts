@@ -61,6 +61,7 @@ export type Command = {
   builtin?: boolean
   aliasOf?: string
   terminal?: boolean
+  skill?: boolean
 }
 export type Model = {
   value: string
@@ -149,6 +150,13 @@ export type Tab = {
 }
 // Tells open tabs apart: a file and its changes are two, and so are the changes of two turns.
 export const tabId = (tab: Tab) => JSON.stringify([tab.path, tab.diff, tab.turn?.last])
+// Where a shell is, the name of that folder, and the command running there.
+export type ShellAbout = { cwd?: string; name?: string; command?: string }
+// From a shell: what it printed and where that stands in all it has printed, that it has ended, or
+// what is new about it.
+export type Shell = { at: number; data: string } | { exit: number; early: boolean } | ShellAbout
+// Where the page notes, until Kiln quits, that a folder's terminals are showing.
+export const terminalKey = (root: string) => 'terminal:' + root
 declare global {
   interface Window {
     desktop: {
@@ -156,6 +164,7 @@ declare global {
       pathFor: (file: File) => string
       subscribe: (cb: (chat: Chat) => void) => () => void
       opened: (cb: (id: string) => void) => () => void
+      shell: (cb: (key: string, event: Shell) => void) => () => void
     }
   }
 }

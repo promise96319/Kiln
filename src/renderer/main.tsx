@@ -3,9 +3,11 @@ import { createRoot } from 'react-dom/client'
 import { t, either } from './i18n'
 import {
   PanelLeft,
+  PanelRight,
   Bot,
   Search,
   SquarePen,
+  SquareTerminal,
   ChevronRight,
   Plus,
   Ellipsis,
@@ -84,10 +86,12 @@ import {
   type Tab,
   type BotProfile,
   tabId,
+  terminalKey,
 } from './types'
 import './layout.css'
 import './antd.css'
 const Files = lazy(() => import('./Files'))
+const Terminal = lazy(() => import('./Terminal'))
 
 const states: Record<string, string> = {
   busy: t('执行中'),
@@ -111,8 +115,8 @@ function Match({ value, term }: { value: string; term: string }) {
   )
 }
 const unread = (c: Chat) => c.status === 'done' || !!c.unread
-// The dot at the end of a sidebar row: grey while running, amber while waiting for an answer, the
-// accent colour once finished and red if it failed, until the conversation is opened.
+// The dot at the end of a sidebar row: grey while running, amber while waiting for an answer, blue once
+// finished and red if it failed, until the conversation is opened.
 const dot = (c: Chat) =>
   c.status === 'busy'
     ? 'busy'
@@ -240,15 +244,62 @@ function Conversation({ chat, shared }: { chat: Chat; shared: Shared }) {
   useEffect(() => {
     if (chat.unread) patch({ read: true })
   }, [])
+  // The terminals belong to the folder, and so does whether they show: conversations working in the
+  // same one show the same, and one moved to another project shows what that project has.
+  const terminal = !!sessionStorage.getItem(terminalKey(chat.root))
+  const [, redraw] = useState(0)
+  const wanted = useRef(false)
+  function showTerminal(on: boolean) {
+    if (on) sessionStorage.setItem(terminalKey(chat.root), '1')
+    else sessionStorage.removeItem(terminalKey(chat.root))
+    redraw((n) => n + 1)
+  }
+  // A conversation outside any project gets its folder with its first message: the panel stays open.
+  const before = useRef(chat)
+  useLayoutEffect(() => {
+    const { root, loose } = before.current
+    before.current = chat
+    if (root === chat.root || !loose || !chat.loose || !sessionStorage.getItem(terminalKey(root))) return
+    sessionStorage.removeItem(terminalKey(root))
+    showTerminal(true)
+  }, [chat])
+  function toggleTerminal(on = !terminal) {
+    wanted.current = on
+    showTerminal(on)
+    if (!on) input.current?.focus()
+  }
+  // The end of the conversation stays in view when the terminal takes room from it.
+  useEffect(() => {
+    const el = scroll.current
+    if (!el) return
+    const watch = new ResizeObserver(() => {
+      if (near.current && !finding) el.scrollTop = el.scrollHeight
+    })
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [empty, finding])
+  const toggleFiles = () => change({ panel: pane.panel === 'files' ? '' : 'files' })
   useEffect(() => {
     function keys(e: KeyboardEvent) {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey || modalOpen()) return
+      if (modalOpen()) return
+      // By the key's place: with Option held, macOS reports the character it types («) instead.
+      if (e.altKey && e.code === 'Backslash' && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        e.preventDefault()
+        if (!e.repeat) toggleFiles()
+        return
+      }
+      // Shift too, as the key is often called Ctrl ~.
+      if (e.ctrlKey && e.code === 'Backquote' && !e.altKey && !e.metaKey) {
+        e.preventDefault()
+        if (!e.repeat) toggleTerminal()
+        return
+      }
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return
       const k = e.key.toLowerCase()
       if (k === 'f' && !(e.target as HTMLElement).closest?.('.files')) {
         find(true)
         requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.findbar input')?.select())
-      } else if (k === 'p') change({ panel: 'files' })
-      else return
+      } else return
       e.preventDefault()
     }
     window.addEventListener('keydown', keys)
@@ -338,10 +389,18 @@ function Conversation({ chat, shared }: { chat: Chat; shared: Shared }) {
             />
             <span className="grow" />
             <Button
-              type={pane.panel === 'files' ? 'default' : 'text'}
-              title={t('文件')}
-              icon={<Folder />}
-              onClick={() => change({ panel: pane.panel === 'files' ? '' : 'files' })}
+              type="text"
+              title={terminal ? t('收起终端') : t('显示终端')}
+              aria-expanded={terminal}
+              icon={<SquareTerminal />}
+              onClick={() => toggleTerminal()}
+            />
+            <Button
+              type="text"
+              title={pane.panel === 'files' ? t('收起文件面板') : t('显示文件面板')}
+              aria-expanded={pane.panel === 'files'}
+              icon={<PanelRight />}
+              onClick={toggleFiles}
             />
           </Flex>
           <div className="body">
@@ -489,6 +548,29 @@ function Conversation({ chat, shared }: { chat: Chat; shared: Shared }) {
               )}
             </div>
           </div>
+          {terminal && (
+            <Guard key={chat.root}>
+              <Suspense fallback={null}>
+                <Terminal
+                  id={id}
+                  root={chat.root}
+                  name={place(chat) || chat.events.length ? basename(chat.root) : '~'}
+                  wanted={wanted}
+                  close={() => toggleTerminal(false)}
+                  open={open}
+                  quote={(text) => {
+                    // A fence longer than any in the text.
+                    const fence = '`'.repeat(
+                      Math.max(3, ...(text.match(/`+/g) ?? []).map((s) => s.length + 1)),
+                    )
+                    const block = [t('终端输出：'), fence, text, fence, ''].join('\n')
+                    setDraft(draft + (draft ? '\n' : '') + block)
+                    input.current?.focus()
+                  }}
+                />
+              </Suspense>
+            </Guard>
+          )}
         </div>
         {pane.panel === 'files' && (
           <div className="filepane">

@@ -10,6 +10,7 @@ import {
   shell,
 } from 'electron'
 import { fileURLToPath } from 'node:url'
+import os from 'node:os'
 import path from 'node:path'
 import fs from 'node:fs/promises'
 import {
@@ -61,6 +62,7 @@ import {
   scratch,
 } from './files.mjs'
 import { Pages, isPage, scheme } from './pages.mjs'
+import { Terminals, hyper } from './terminals.mjs'
 
 const usageCache = { value: undefined, pending: undefined }
 app.setName('Kiln')
@@ -107,6 +109,10 @@ app
     }
     const timers = new Map()
     let win
+    const terminals = new Terminals((key, event) => {
+      if (win && !win.isDestroyed()) win.webContents.send('shell', key, event)
+    })
+    let inTerminal = false // whether a terminal has the focus
     app.on('second-instance', () => {
       if (win?.isMinimized()) win.restore()
       win?.focus()
@@ -828,6 +834,35 @@ app
         child.on('error', () => {})
         child.unref()
       },
+      // The terminals under the conversation, kept for each folder. A conversation that has no folder of
+      // its own yet stands in Kiln's own one, which is nothing to show the user: home it is.
+      terminalLook: () => hyper(),
+      terminalList: (id) => terminals.list(store.find(id).root),
+      terminalOpen(id, key, cols, rows, from) {
+        const root = store.find(id).root
+        const cwd = root === store.lobby ? os.homedir() : root
+        if (!existsSync(cwd)) throw Error(t('找不到文件夹：{folder}', { folder: cwd }))
+        return terminals.open(key, { root, cwd, from, cols, rows, locale: app.getLocale() })
+      },
+      terminalWrite: (key, data) => terminals.write(key, data),
+      terminalResize: (key, cols, rows) => terminals.resize(key, cols, rows),
+      terminalDrawn: (key, length) => terminals.drawn(key, length),
+      terminalClear: (key) => terminals.clear(key),
+      terminalFiles: (key, names) => terminals.files(key, names),
+      terminalFocus: (on) => void (inTerminal = !!on),
+      // Whether it was closed: a command still running there is asked about first.
+      async terminalClose(key) {
+        if (terminals.busy(key)) {
+          const { response } = await dialog.showMessageBox(win, {
+            message: t('关闭这个终端会停止里面正在运行的命令'),
+            buttons: [t('继续运行'), t('停止并关闭')],
+            cancelId: 0,
+          })
+          if (response === 0) return false
+        }
+        terminals.close(key)
+        return true
+      },
       // Moves the conversation to another project, or out of any when root is empty. The other blank
       // conversations found there are named too: moving a blank one would leave two side by side.
       async move(id, root) {
@@ -929,6 +964,17 @@ app
         return { action: 'deny' }
       })
       win.webContents.on('will-navigate', (e) => e.preventDefault())
+      win.webContents.on('did-start-navigation', (e) => {
+        if (!e.isMainFrame || e.isSameDocument) return
+        inTerminal = false
+        terminals.detach()
+      })
+      // In a terminal ⌘W closes the tab; the menu macOS gives every app would close the window.
+      win.webContents.on('before-input-event', (_e, input) =>
+        win.webContents.setIgnoreMenuShortcuts(
+          inTerminal && input.meta && input.key.toLowerCase() === 'w',
+        ),
+      )
       // A page in the file panel moves between the project's pages; its links to the web open outside.
       // index.html lets frames go to the web only so that such a link gets as far as here.
       win.webContents.on('will-frame-navigate', (e) => {
@@ -943,9 +989,11 @@ app
       )
       win.on('close', (e) => {
         if (
-          runner.active.size &&
+          (runner.active.size || terminals.busy()) &&
           dialog.showMessageBoxSync(win, {
-            message: t('关闭窗口会停止所有正在运行的对话'),
+            message: runner.active.size
+              ? t('关闭窗口会停止所有正在运行的对话')
+              : t('关闭窗口会停止终端里正在运行的命令'),
             buttons: [t('继续运行'), t('停止并关闭')],
             cancelId: 0,
           }) === 0
@@ -956,6 +1004,7 @@ app
     }
     app.on('window-all-closed', () => app.quit())
     app.on('will-quit', () => {
+      terminals.stop()
       for (const id of [...runner.active.keys(), ...runner.tails.keys()]) runner.stop(id)
     })
     open()

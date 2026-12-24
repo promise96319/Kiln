@@ -1,4 +1,4 @@
-import { cp, readFile, writeFile, mkdir, rename, rm, readdir, utimes } from 'node:fs/promises'
+import { chmod, cp, readFile, writeFile, mkdir, rename, rm, readdir, utimes } from 'node:fs/promises'
 import path from 'node:path'
 import { existsSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
@@ -128,6 +128,17 @@ async function app(dest) {
       await include(next, key)
   }
   await include('@anthropic-ai/claude-agent-sdk')
+  // node-pty: what runs on this machine, without its sources and the builds for other systems.
+  const pty = path.join('node_modules', 'node-pty')
+  const build = path.join('prebuilds', process.platform + '-' + process.arch)
+  if (!existsSync(path.join(pty, build))) throw Error('node-pty has no build for ' + build)
+  for (const part of ['package.json', 'LICENSE', 'lib', build])
+    await cp(path.join(pty, part), path.join(dest, pty, part), {
+      recursive: true,
+      filter: (file) => !/\.(pdb|map)$|\.test\.js$/.test(file),
+    })
+  // It is published with its helper not executable, and the signed app is better left unchanged later.
+  if (mac) await chmod(path.join(dest, pty, build, 'spawn-helper'), 0o755)
 }
 
 console.log(mac ? await macos() : await windows())

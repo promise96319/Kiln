@@ -200,6 +200,7 @@ try {
       { key: 'five_hour', used: 20, resets: new Date(Date.now() + 3600e3).toISOString() },
       { key: 'seven_day', used: 80, resets: new Date(Date.now() + 2 * 86400e3).toISOString() },
     ]
+    globalThis.sampleUsage = windows
     ipcMain.removeHandler('workspace')
     ipcMain.handle('workspace', (e, op, ...args) =>
       op === 'usage' ? { value: { available: true, windows } } : real(e, op, ...args),
@@ -228,6 +229,24 @@ try {
     (await arc('five_hour').first().boundingBox()).y < (await arc('seven_day').first().boundingBox()).y,
   )
   await snap('usage')
+  // Yellow above 70% used, red above 80%, critical above 90%, when the dot in the middle turns as well.
+  const used = async (...figures) => {
+    await app.evaluate((_, figures) => {
+      globalThis.sampleUsage.forEach((w, i) => (w.used = figures[i]))
+    }, figures)
+    await page.reload()
+    await arc('five_hour').first().waitFor()
+    return page
+      .locator('.side .usage')
+      .evaluate((e) => [
+        ...[...e.querySelectorAll('[data-level]')].map((g) => g.dataset.level),
+        !!e.querySelector('circle').style.fill,
+      ])
+  }
+  assert.deepEqual(await used(70, 71), ['', 'warm', false])
+  assert.deepEqual(await used(81, 90), ['hot', 'hot', false])
+  assert.deepEqual(await used(91, 20), ['critical', '', true])
+  assert.deepEqual(await used(20, 80), ['', 'warm', false])
   await page.locator('header.head').hover()
   if (process.platform === 'darwin') {
     // The first button clears the window's own three, whether the sidebar is open or not.
@@ -276,8 +295,49 @@ try {
 
   step('commands come from the SDK')
   await area.fill('/rew')
-  await page.locator('.options.slash').getByText('/rewind', { exact: true }).waitFor({ timeout: 30000 })
+  const slashMenu = page.locator('.options.slash')
+  const lit = page.locator('.options .lit')
+  await slashMenu.getByText('rewind', { exact: true }).waitFor({ timeout: 30000 })
+  await page.locator('.commandAbout').getByText('从检查点恢复对话或文件').waitFor()
+  assert.equal((await lit.locator('mark').allInnerTexts()).join(''), 'rew')
   await snap('commands')
+
+  step('the / menu: skills, settings and all commands; typing narrows it to two parts')
+  await area.fill('/')
+  await slashMenu.getByText('所有 Skills').waitFor()
+  await slashMenu.getByText('所有命令').waitFor()
+  await snap('slash')
+  // Down to the branch with the full list, and into it with the right arrow.
+  await area.press('ArrowUp')
+  assert.match(await lit.innerText(), /所有命令/)
+  await area.press('ArrowRight')
+  await page.locator('.options.commands').getByText('rewind', { exact: true }).waitFor()
+  await snap('slash-all')
+  await area.press('ArrowLeft')
+  // The model is a branch too; choosing it takes the / out of the box.
+  await slashMenu.locator('.ant-dropdown-menu-submenu-title').filter({ hasText: '模型' }).click()
+  await page.locator('.options.model').waitFor()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await area.fill('/co')
+  await slashMenu.locator('.ant-dropdown-menu-item-group-title').getByText('命令').waitFor()
+  await slashMenu.locator('.ant-dropdown-menu-item-group-title').getByText('Skills').waitFor()
+  await snap('slash-filter')
+  // Escape closes the menu, and more letters of the same word do not open it again.
+  await area.press('Escape')
+  await area.pressSequentially('d')
+  assert.equal(await slashMenu.count(), 0)
+
+  step('a / within the text offers skills and leaves the rest of the text alone')
+  await area.fill('先用 /clear')
+  assert.equal(await slashMenu.count(), 0)
+  await area.fill('先用 /code-rev 看看')
+  for (let i = 0; i < 3; i++) await area.press('ArrowLeft')
+  await area.press('Backspace')
+  await slashMenu.getByText('code-review', { exact: true }).waitFor()
+  await snap('slash-inline')
+  await area.press('Enter')
+  assert.equal(await area.inputValue(), '先用 /code-review 看看')
   await area.fill('')
 
   step('answer a question card')
@@ -477,8 +537,20 @@ try {
   await area.fill('')
 
   step('the file panel: tree, name filter, content search, changes')
-  await actions.getByTitle('文件').click()
+  await actions.getByTitle('显示文件面板').click()
   const panel = page.locator('.files')
+  // Its button is the sidebar's, mirrored: the same press puts the panel away again.
+  await panel.waitFor()
+  await actions.getByTitle('收起文件面板').click()
+  await panel.waitFor({ state: 'hidden' })
+  // Option + \ does the same while typing, and leaves no character behind.
+  await area.focus()
+  await page.keyboard.press('Alt+Backslash')
+  await panel.waitFor()
+  await page.keyboard.press('Alt+Backslash')
+  await panel.waitFor({ state: 'hidden' })
+  assert.equal(await area.inputValue(), '')
+  await actions.getByTitle('显示文件面板').click()
   const nodes = panel.locator('.tree .ant-tree-node-content-wrapper')
   // Files carry the icon of their type, drawn from a font that has loaded.
   const badge = (name) =>
@@ -869,6 +941,9 @@ try {
   // The cursor is put after the name one frame later, which would undo the selection fill() types over.
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done))))
   await area.fill('@review 检查 @exa')
+  await page.locator('.options.refs .lit .fileIcon').waitFor()
+  assert.equal((await page.locator('.options.refs .lit mark').allInnerTexts()).join(''), 'exa')
+  await snap('refs')
   await page.locator('.options.refs').getByText('example.ts').click()
   assert.equal(await area.inputValue(), '@review 检查 @example.ts ')
   await page

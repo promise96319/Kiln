@@ -7,7 +7,7 @@ import { mix, type Palette } from './themes'
 // desktop uses: San Francisco and PingFang on macOS, Segoe UI and Microsoft YaHei on Windows.
 const font =
   '-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif'
-const mono = '"SF Mono", Menlo, Consolas, monospace'
+export const mono = '"SF Mono", Menlo, Consolas, monospace'
 
 export const config = (look: Palette): ThemeConfig => ({
   algorithm: look.mode === 'dark' ? theme.darkAlgorithm : theme.defaultAlgorithm,

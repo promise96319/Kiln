@@ -17,6 +17,12 @@ contextBridge.exposeInMainWorld('desktop', {
     ipcRenderer.on('opened', listener)
     return () => ipcRenderer.off('opened', listener)
   },
+  // What the shells print, where they are, and that they have ended (terminals.mjs).
+  shell(fn) {
+    const listener = (_event, key, data) => fn(key, data)
+    ipcRenderer.on('shell', listener)
+    return () => ipcRenderer.off('shell', listener)
+  },
   subscribe(fn) {
     const listener = (_event, chat) => fn(chat)
     ipcRenderer.on('changed', listener)
