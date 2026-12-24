@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { t, either } from './i18n'
 import {
   PanelLeft,
+  PanelRight,
   Bot,
   Search,
   SquarePen,
@@ -111,8 +112,8 @@ function Match({ value, term }: { value: string; term: string }) {
   )
 }
 const unread = (c: Chat) => c.status === 'done' || !!c.unread
-// The dot at the end of a sidebar row: grey while running, amber while waiting for an answer, the
-// accent colour once finished and red if it failed, until the conversation is opened.
+// The dot at the end of a sidebar row: grey while running, amber while waiting for an answer, blue once
+// finished and red if it failed, until the conversation is opened.
 const dot = (c: Chat) =>
   c.status === 'busy'
     ? 'busy'
@@ -240,15 +241,22 @@ function Conversation({ chat, shared }: { chat: Chat; shared: Shared }) {
   useEffect(() => {
     if (chat.unread) patch({ read: true })
   }, [])
+  const toggleFiles = () => change({ panel: pane.panel === 'files' ? '' : 'files' })
   useEffect(() => {
     function keys(e: KeyboardEvent) {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey || modalOpen()) return
+      if (modalOpen()) return
+      // By the key's place: with Option held, macOS reports the character it types («) instead.
+      if (e.altKey && e.code === 'Backslash' && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        e.preventDefault()
+        if (!e.repeat) toggleFiles()
+        return
+      }
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return
       const k = e.key.toLowerCase()
       if (k === 'f' && !(e.target as HTMLElement).closest?.('.files')) {
         find(true)
         requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.findbar input')?.select())
-      } else if (k === 'p') change({ panel: 'files' })
-      else return
+      } else return
       e.preventDefault()
     }
     window.addEventListener('keydown', keys)
@@ -338,10 +346,11 @@ function Conversation({ chat, shared }: { chat: Chat; shared: Shared }) {
             />
             <span className="grow" />
             <Button
-              type={pane.panel === 'files' ? 'default' : 'text'}
-              title={t('文件')}
-              icon={<Folder />}
-              onClick={() => change({ panel: pane.panel === 'files' ? '' : 'files' })}
+              type="text"
+              title={pane.panel === 'files' ? t('收起文件面板') : t('显示文件面板')}
+              aria-expanded={pane.panel === 'files'}
+              icon={<PanelRight />}
+              onClick={toggleFiles}
             />
           </Flex>
           <div className="body">

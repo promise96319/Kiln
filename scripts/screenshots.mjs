@@ -272,6 +272,7 @@ async function shoot(language) {
   // Both languages are shot at once and t() has one language at a time, so the names are read first.
   setLanguage(language)
   const label = {
+    panel: t('显示文件面板'),
     files: t('文件'),
     changes: t('变更'),
     maximise: t('最大化'),
@@ -391,7 +392,7 @@ async function shoot(language) {
     const list = panel.locator('.fileTree')
     const pick = (name) => panel.locator('.tree').getByText(name, { exact: true }).click()
     await size(1600, 940)
-    await page.locator('header.head').getByTitle(label.files, { exact: true }).click()
+    await page.locator('header.head').getByTitle(label.panel, { exact: true }).click()
     await list.getByText(label.changes, { exact: true }).click()
     await pick('tiles.ts')
     await panel.locator('.monaco-diff-editor').waitFor()

@@ -75,6 +75,7 @@ type Derived = {
   onPick: string
   sendHover: string
   error: string // the background of a dangerous button
+  waiting: string // the sidebar's dot for a conversation waiting for an answer
   waitingBg: string
   tagBg: string // the orange composer tag
   tagText: string
@@ -140,6 +141,7 @@ function member(id: string, name: string, family: Family, base: Base, own: Parti
     onPick: '#ffffff',
     sendHover: mix(base.send, ink, 0.12),
     error: base.danger,
+    waiting: base.warning,
     waitingBg: mix(base.window, base.warning, 0.1),
     tagBg: mix(base.window, base.warning, dark ? 0.22 : 0.14),
     tagText: base.warning,
@@ -262,6 +264,7 @@ const emberLight = member(
   {
     quiet: '#706f69',
     faint: '#797871',
+    waiting: '#c87400', // the warning colour is dark enough for text, and looks brown as a dot
   },
 )
 // The palette for the system's light or dark appearance.

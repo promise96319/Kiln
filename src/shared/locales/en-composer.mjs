@@ -106,6 +106,8 @@ export default {
   项目: 'Projects',
   显示侧栏: 'Show sidebar',
   收起侧栏: 'Hide sidebar',
+  显示文件面板: 'Show files',
+  收起文件面板: 'Hide files',
   隐藏侧边栏: 'Hide sidebar',
   返回: 'Back',
   新建会话: 'New session',

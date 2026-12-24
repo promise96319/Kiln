@@ -496,8 +496,20 @@ try {
   await area.fill('')
 
   step('the file panel: tree, name filter, content search, changes')
-  await actions.getByTitle('文件').click()
+  await actions.getByTitle('显示文件面板').click()
   const panel = page.locator('.files')
+  // Its button is the sidebar's, mirrored: the same press puts the panel away again.
+  await panel.waitFor()
+  await actions.getByTitle('收起文件面板').click()
+  await panel.waitFor({ state: 'hidden' })
+  // Option + \ does the same while typing, and leaves no character behind.
+  await area.focus()
+  await page.keyboard.press('Alt+Backslash')
+  await panel.waitFor()
+  await page.keyboard.press('Alt+Backslash')
+  await panel.waitFor({ state: 'hidden' })
+  assert.equal(await area.inputValue(), '')
+  await actions.getByTitle('显示文件面板').click()
   const nodes = panel.locator('.tree .ant-tree-node-content-wrapper')
   // Files carry the icon of their type, drawn from a font that has loaded.
   const badge = (name) =>

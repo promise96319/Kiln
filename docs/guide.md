@@ -9,7 +9,7 @@ English · [简体中文](guide.zh-CN.md)
 | New session                        | ⌘N          | Ctrl N      |
 | Search sessions                    | ⌘K          | Ctrl K      |
 | Show or hide the sidebar           | ⌘B          | Ctrl B      |
-| Open the file panel                | ⌘P          | Ctrl P      |
+| Show or hide the file panel        | ⌥\          | Alt \       |
 | Find in the conversation           | ⌘F          | Ctrl F      |
 | Send                               | Enter       | Enter       |
 | New line                           | Shift Enter | Shift Enter |
@@ -29,7 +29,7 @@ To move a session, drag it onto a project or choose **Move to project** in its m
 context, but files changed before the move can no longer be restored from that session.
 
 The dot beside a session shows its state: pulsing grey while Claude works, amber when it is waiting for
-you, and orange when it has finished and you have not looked yet.
+you, blue when it has finished and you have not looked yet, and red if it failed.
 
 ## Permission modes
 

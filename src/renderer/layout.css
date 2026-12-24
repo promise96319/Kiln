@@ -247,22 +247,26 @@ body {
   margin: 0 8px;
   border-radius: 50%;
 }
+/* Grey has no hue to catch the eye, so it is a little larger; the margin keeps it in line. */
 .threadDot.busy {
-  background: var(--ant-color-text-quaternary);
+  width: 8px;
+  height: 8px;
+  margin: 0 7.5px;
+  background: var(--e-muted);
   animation: pulse 1.6s ease-in-out infinite;
 }
 .threadDot.waiting {
-  background: var(--ant-color-warning);
+  background: var(--e-waiting);
 }
 .threadDot.done {
-  background: var(--e-send);
+  background: var(--e-check);
 }
 .threadDot.error {
   background: var(--ant-color-error);
 }
 @keyframes pulse {
   50% {
-    opacity: 0.35;
+    opacity: 0.5;
   }
 }
 .sectionRow {
@@ -1488,12 +1492,17 @@ body {
 .stream .line code {
   font-family: var(--ant-font-family-code);
   font-size: 12px;
+  /* Its own line height would push the words around it up. */
+  line-height: 1;
 }
+/* The size of the words, so that they stand on the same line. */
 .stream .line :is(.end, .lines) {
   flex: none;
+  font-size: inherit;
 }
-.stream .end {
-  font-size: 12px;
+/* The middle of the letters is a little below the middle of the line. */
+.stream :is(.line, .now) > .turn {
+  margin-top: 1px;
 }
 .stream .end.error {
   color: var(--e-danger);
