@@ -113,7 +113,14 @@ export function connection(chat, config) {
       CLAUDE_CONFIG_DIR: config.dir,
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
     })
-    return { env, model: chat.model || config.model, settingSources: [], strictMcpConfig: true }
+    return {
+      env,
+      model: chat.model || config.model,
+      // Set by the interface tests; without it the SDK runs its own copy, which the packaged app lacks.
+      pathToClaudeCodeExecutable: process.env.KILN_TEST_CLI,
+      settingSources: [],
+      strictMcpConfig: true,
+    }
   }
   if (chat.provider !== 'local') throw Error(t('未支持的 Agent'))
   if (!cli) throw Error(t('未找到本机 Claude Code，请安装原生 CLI 或选择自定义 API'))

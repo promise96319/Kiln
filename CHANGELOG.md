@@ -22,6 +22,8 @@ All notable changes to Kiln are recorded here. The format follows
 - The filters in the file panel take patterns such as `*.ts`, `src/**` and `{a,b}`, `!` to leave files out, and
   commas between alternatives. A search inside files can be kept to some of them the same way.
 - The right arrow, as well as Tab, takes the suggested next prompt when the message box is empty.
+- A disk image for Macs with Apple silicon, on the releases page. The app is some 300 MB smaller, because it no
+  longer carries a copy of Claude Code that it did not use.
 
 ### Changed
 

@@ -8,6 +8,8 @@ const mac = process.platform === 'darwin'
 if (process.platform !== 'win32' && !mac) throw Error('Please build on Windows or macOS')
 const { name, main, version } = require('../package.json')
 const release = path.resolve('release', 'Kiln-' + process.arch)
+// npm ci leaves the Electron runtime out; loading the package downloads it if it is missing.
+require('electron')
 // The Electron runtime folder; on macOS require('electron') points inside Electron.app.
 const runtime = path.join(path.dirname(require.resolve('electron')), 'dist')
 
@@ -110,6 +112,8 @@ async function app(dest) {
   const lock = JSON.parse(await readFile('package-lock.json', 'utf8'))
   const visited = new Set()
   async function include(pkg, parent = '') {
+    // The SDK's own copy of Claude Code: Kiln runs the one the user installed, and this one is 300 MB.
+    if (pkg.startsWith('@anthropic-ai/claude-agent-sdk-')) return
     let key
     for (;;) {
       key = (parent ? parent + '/' : '') + 'node_modules/' + pkg

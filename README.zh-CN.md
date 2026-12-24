@@ -46,10 +46,20 @@ Kiln 直接使用你电脑上已有的 Claude Code，登录、设置、权限规
 
 ## 安装
 
-目前还没有现成的安装包，需要在自己的电脑上构建。你需要：
+需要先安装并登录 [Claude Code](https://docs.anthropic.com/en/docs/claude-code/setup)。macOS 上请用官方安装脚本：从访达打开的应用读不到终端里的 `PATH`，Kiln 会到 `~/.local/bin` 里找它。
 
-- macOS 13 及以上（Apple 芯片或 Intel），或 Windows 10 及以上
-- 已安装并登录的 [Claude Code](https://docs.anthropic.com/en/docs/claude-code/setup)。macOS 上请用官方安装脚本：从访达打开的应用读不到终端里的 `PATH`，Kiln 会到 `~/.local/bin` 里找它。
+### 下载 Mac 版
+
+适用于 Apple 芯片、macOS 13 及以上：
+
+1. 从[最新版本](https://github.com/promise96319/Kiln/releases/latest)下载 `.dmg`，打开后把 Kiln 拖进「应用程序」。
+2. 打开 Kiln。因为还没有经过 Apple 公证，macOS 会提示无法验证，先关掉提示。
+3. 到「系统设置 → 隐私与安全性」，往下找到并点「仍要打开」。每次下载新版本后要做一次。
+
+### 自己构建
+
+Intel 芯片的 Mac，以及 Windows 10 及以上，需要在自己的电脑上构建。还需要：
+
 - Node.js 22.12 及以上，以及 npm
 
 ```bash
@@ -63,8 +73,6 @@ npm run package
 | ------- | ------------------------------------------------------------- |
 | macOS   | `release/Kiln-<芯片架构>/Kiln.app`，可以拖进「应用程序」      |
 | Windows | `release/Kiln-x64/Kiln.exe`，需要和同一文件夹里的文件放在一起 |
-
-macOS 版的签名只适用于构建它的那台 Mac。
 
 打开 Kiln，点「打开项目」，选一个你信任的文件夹，输入任务就可以开始。快捷键、权限模式和设置见[使用指南](docs/guide.zh-CN.md)。
 

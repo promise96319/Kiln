@@ -19,6 +19,7 @@ import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import assert from 'node:assert/strict'
 import { gateway } from './gateway.mjs'
+import { launchOptions } from './launch.mjs'
 import { t as english, setLanguage } from '../src/shared/i18n.mjs'
 
 // The checks below name things in Chinese, so the window is switched to Chinese after the first step
@@ -69,12 +70,8 @@ try {
   await mkdir('test-results', { recursive: true })
   execFileSync('git', ['init', '-q'], { cwd: project })
   await writeFile(path.join(project, 'example.ts'), 'export const example = 42\n')
-  app = await electron.launch({
-    args: ['--user-data-dir=' + path.join(tmp, 'profile'), '.'],
-    // New conversations go to the mock gateway, never to the real Claude service.
-    env: { ...process.env, KILN_TEST_GATEWAY: url },
-    timeout: 22000,
-  })
+  // New conversations go to the mock gateway, never to the real Claude service.
+  app = await electron.launch(launchOptions(path.join(tmp, 'profile'), { KILN_TEST_GATEWAY: url }))
   app.process().stderr.on('data', (s) => console.log(String(s).slice(0, 300)))
   await app.evaluate(({ app }, dir) => app.setPath('documents', dir), documents)
   page = await app.firstWindow()

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import assert from 'node:assert/strict'
 import { gateway } from './gateway.mjs'
+import { launchOptions } from './launch.mjs'
 
 const tmp = await realpath(await mkdtemp(path.join(tmpdir(), 'kiln-terminal-')))
 const project = path.join(tmp, 'notes-desktop')
@@ -20,11 +21,13 @@ try {
   await mkdir('test-results', { recursive: true })
   // A bare zsh: the user's own settings are slow to load, and their history is not for tests.
   await writeFile(path.join(tmp, '.zshrc'), "PS1='$ '\nunset HISTFILE\n")
-  app = await electron.launch({
-    args: ['--user-data-dir=' + path.join(tmp, 'profile'), '.'],
-    env: { ...process.env, KILN_TEST_GATEWAY: url, SHELL: '/bin/zsh', ZDOTDIR: tmp },
-    timeout: 22000,
-  })
+  app = await electron.launch(
+    launchOptions(path.join(tmp, 'profile'), {
+      KILN_TEST_GATEWAY: url,
+      SHELL: '/bin/zsh',
+      ZDOTDIR: tmp,
+    }),
+  )
   page = await app.firstWindow()
   page.setDefaultTimeout(15000)
   page.on('pageerror', (e) => errors.push(e.message))

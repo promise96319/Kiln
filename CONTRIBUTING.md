@@ -37,6 +37,21 @@ npm run dev
 5. Open a pull request that says what changed, why, and how you checked it. Add screenshots for
    interface changes.
 
+## Releasing
+
+Merging to `main` releases nothing. When enough has gathered there, a maintainer runs this on a Mac with
+Apple silicon, signed in to the [GitHub CLI](https://cli.github.com):
+
+```bash
+npm run release -- minor             # or patch, or major
+npm run release -- minor --dry-run   # everything but publishing; the disk image is left in release/
+```
+
+It takes a fresh clone of `main`, sets the version, dates what is under **Unreleased** in the changelog, then
+checks, packages and tests the app. Kiln windows open by themselves while it does. Only if all of it passes
+does it push the version tag and publish the disk image, with those changes as its notes. Local changes are
+neither needed nor touched.
+
 ## Code layout
 
 See [docs/architecture.md](docs/architecture.md).
