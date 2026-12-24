@@ -933,11 +933,11 @@ body {
   background: var(--e-raised) !important;
   box-shadow: 0 6px 20px var(--e-shadow) !important;
 }
-.options:is(.mode, .slash, .commands, .skills, .rewind) .ant-dropdown-menu {
+.options:is(.mode, .rewind) .ant-dropdown-menu {
   width: 348px;
 }
-.options.refs .ant-dropdown-menu {
-  width: min(520px, 90vw);
+.options:is(.slash, .refs) .ant-dropdown-menu {
+  width: 100%;
 }
 .options.model .ant-dropdown-menu {
   width: 224px;
@@ -951,79 +951,33 @@ body {
   background: var(--e-current) !important;
   color: var(--ant-color-text) !important;
 }
-/* The / and @ menus: the highlighted row is blue, and the typed letters stand out in every row. */
-.options:is(.slash, .commands, .skills, .refs) .lit.ant-dropdown-menu-item,
-.options:is(.slash, .commands, .skills, .refs)
-  .lit:not(.ant-dropdown-menu-submenu-open)
-  > .ant-dropdown-menu-submenu-title {
-  background: var(--e-pick) !important;
-}
-.options:is(.slash, .commands, .skills, .refs) .lit.ant-dropdown-menu-item,
-.options:is(.slash, .commands, .skills, .refs) .lit.ant-dropdown-menu-item :is(span, mark),
-.options:is(.slash, .commands, .skills, .refs)
-  .lit:not(.ant-dropdown-menu-submenu-open)
-  > .ant-dropdown-menu-submenu-title
-  :is(span, svg) {
-  color: #fff !important;
-}
-.options:is(.slash, .refs) .ant-dropdown-menu-item-group-list {
-  margin: 0 !important;
-}
-/* The pointer moves the highlight itself, so a row it merely rests on needs none of its own. */
-.options:is(.slash, .commands, .skills, .refs) .ant-dropdown-menu-item-active:not(.lit),
-.options:is(.slash, .commands, .skills, .refs)
-  .ant-dropdown-menu-submenu-active:not(.lit, .ant-dropdown-menu-submenu-open)
-  > .ant-dropdown-menu-submenu-title {
+/* The / and @ menus: one line a row, a command with what it does or a file's path. The pointer moves the
+   highlight itself, so a row it merely rests on needs none of its own. */
+.options:is(.slash, .refs) .ant-dropdown-menu-item-active:not(.lit) {
   background: none !important;
-}
-.options .faint {
-  color: var(--ant-color-text-secondary);
-}
-.options .found {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.options .found mark {
-  padding: 0;
-  background: none;
-  color: inherit;
-  font-weight: 650;
-}
-.options .aside {
-  margin-inline-start: 8px;
-  font-size: 12px;
-  color: var(--ant-color-text-secondary);
 }
 .options .ant-dropdown-menu-title-content {
   min-width: 0;
 }
-/* What the highlighted command does. */
-.commandAbout {
-  max-width: 320px;
-  pointer-events: none;
+.options :is(.command, .path) {
+  display: flex;
+  white-space: nowrap;
 }
-.commandAbout .ant-tooltip-container {
-  padding: 8px 11px;
-  border: 1px solid var(--ant-color-border);
-  color: var(--ant-color-text);
-  font-size: 12px;
-  line-height: 1.5;
-}
-.commandAbout .does {
-  display: -webkit-box;
+.options :is(.command, .path) > span {
   overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 8;
+  text-overflow: ellipsis;
 }
-.commandAbout code {
-  display: block;
-  margin-top: 4px;
-  overflow-wrap: anywhere;
+.options .command > :first-child {
+  flex: 0 0 36%;
+  padding-inline-end: 16px;
+}
+.options .command > :last-child {
+  flex: 1;
   color: var(--ant-color-text-secondary);
 }
-.commandAbout code:first-child {
-  margin-top: 0;
+.options .path > :last-child {
+  flex: 0 0 auto;
+  max-width: 100%;
 }
 .options .lucide-check {
   color: var(--e-check);

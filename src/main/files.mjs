@@ -63,6 +63,17 @@ async function walk(root, visit, includeDirs = false) {
     }
   }
 }
+// How well a file answers to the typed letters, 0 the best and -1 not at all.
+function nameRank(f, want) {
+  const name = f.name.toLowerCase()
+  if (name.startsWith(want)) return 0
+  if (name.includes(want)) return 1
+  if (f.path.toLowerCase().includes(want)) return 2
+  let at = -1
+  for (const letter of want) if ((at = name.indexOf(letter, at + 1)) < 0) return -1
+  return 3
+}
+const byRank = (a, b) => a.rank - b.rank || a.path.length - b.path.length || a.path.localeCompare(b.path)
 // Files whose name the typed letters pick out. A run of letters beats scattered ones, and a match
 // in the name beats one that needs the folders. Several words and patterns are read as shared/filter.mjs
 // says, and find files only.
@@ -74,11 +85,6 @@ export async function search(root, term) {
     const hidden = (f) => Number(f.name.startsWith('.'))
     return (await tree(root)).sort((a, b) => hidden(a) - hidden(b)).slice(0, 100)
   }
-  const spread = (text) => {
-    let at = -1
-    for (const letter of want) if ((at = text.indexOf(letter, at + 1)) < 0) return false
-    return true
-  }
   const found = []
   await walk(
     root,
@@ -87,25 +93,50 @@ export async function search(root, term) {
         if (!f.dir && picks(f.path)) found.push({ ...f, rank: 0 })
         return found.length < 2000
       }
-      const name = f.name.toLowerCase()
-      const rank = name.startsWith(want)
-        ? 0
-        : name.includes(want)
-          ? 1
-          : f.path.toLowerCase().includes(want)
-            ? 2
-            : spread(name)
-              ? 3
-              : -1
+      const rank = nameRank(f, want)
       if (rank >= 0) found.push({ ...f, rank })
       return found.length < 2000
     },
     true,
   )
   return found
-    .sort((a, b) => a.rank - b.rank || a.path.length - b.path.length || a.path.localeCompare(b.path))
+    .sort(byRank)
     .slice(0, 100)
     .map(({ rank, ...f }) => f)
+}
+// What an @ in a message may name: as search, but files Git ignores (builds, test output) only count when
+// nothing else fits. Without Git it is the same as search.
+export async function mentions(root, term) {
+  const want = term.toLowerCase()
+  const listed =
+    want && (await git(root, 'ls-files', '-coz', '--exclude-standard').catch(() => undefined))
+  if (!listed) return search(root, term)
+  const all = new Map()
+  for (const line of listed.toString().split('\0').filter(Boolean)) {
+    // A repository inside this one is listed as its folder.
+    const parts = line.replace(/\/$/, '').split('/')
+    for (let i = parts.length; i > 0; i--) {
+      const file = parts.slice(0, i).join('/')
+      if (all.has(file)) break
+      all.set(file, { path: file, name: parts[i - 1], dir: i < parts.length || line.endsWith('/') })
+    }
+  }
+  const found = [...all.values()]
+    .map((f) => ({ ...f, rank: nameRank(f, want) }))
+    .filter((f) => f.rank >= 0)
+    .sort(byRank)
+    .slice(0, 40)
+  // Git still lists files deleted since the last commit.
+  const there = await Promise.all(
+    found.map((f) =>
+      fs.access(path.join(root, f.path)).then(
+        () => true,
+        () => false,
+      ),
+    ),
+  )
+  const left = found.filter((_, i) => there[i]).map(({ rank, ...f }) => f)
+  return left.length ? left : search(root, term)
 }
 // Lines that contain the text, grouped by file; within: only in the files this filter picks. Stops early on
 // a large project and says so.
