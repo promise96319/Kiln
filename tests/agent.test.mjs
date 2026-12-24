@@ -953,6 +953,114 @@ test('a message sent while a turn runs joins that turn', { timeout: 45000 }, asy
   )
   assert.equal(runner.steer(chat, '太晚了'), false)
 })
+test(
+  'a turn that leaves a command running goes on when the command ends',
+  { timeout: 45000 },
+  async (t) => {
+    const root = await temp(t)
+    const { server, url } = await gateway(undefined, [])
+    t.after(() => {
+      server.close()
+      server.closeAllConnections()
+    })
+    const chat = { ...sample(), root }
+    const config = { ...cfg, url, model: 'claude-sonnet-4-6', dir: path.join(root, 'settings') }
+    let rested
+    const runner = new Runner((c) => {
+      const req = c.events.findLast((e) => e.kind === 'request' && !e.reply)
+      if (c.status === 'waiting' && req) runner.answer(c, req.id, { action: 'allow' })
+      if (c.resting && c.background.length) rested ??= structuredClone(c)
+    })
+    t.signal.addEventListener('abort', () => runner.stop(chat.id))
+    await runner.run(chat, '后台运行 2 秒', config)
+    assert.equal(rested.status, 'busy')
+    assert.equal(rested.events.at(-1).text, '命令已在后台运行')
+    assert.deepEqual(
+      rested.background.map((task) => [task.text, task.command]),
+      [['等一会儿', 'sleep 2']],
+    )
+    assert.equal(chat.status, 'done', JSON.stringify(chat.events).slice(-1000))
+    assert.equal(chat.events.at(-1).text, '后台命令已跑完')
+    assert.equal(chat.events.filter((e) => e.kind === 'user').length, 1)
+    assert.equal('background' in chat || 'resting' in chat, false)
+  },
+)
+test('while only background tasks run, a message starts Claude at once and a stop ends the turn', async () => {
+  const say = (text) => ({
+    type: 'assistant',
+    uuid: text,
+    message: { content: [{ type: 'text', text }] },
+  })
+  const init = { type: 'system', subtype: 'init', session_id: 's' }
+  const result = { type: 'result', subtype: 'success' }
+  const tasks = (...ids) => ({
+    type: 'system',
+    subtype: 'background_tasks_changed',
+    tasks: ids.map((id) => ({ task_id: id, description: id, ambient: id === 'watcher' })),
+  })
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 20))
+  const chat = sample('rest')
+  const runner = new Runner(
+    () => {},
+    async function* ({ options, prompt }) {
+      const first = await prompt.next()
+      yield* [init, { ...first.value, isReplay: true, uuid: 'u1' }]
+      yield* [tasks('server', 'watcher'), say('一'), result]
+      // A guess at the next prompt must not close the input under the task.
+      yield { type: 'prompt_suggestion', suggestion: '太早' }
+      const next = await prompt.next()
+      yield* [init, { ...next.value, isReplay: true, uuid: 'u2' }, say('二'), result]
+      await new Promise((resolve) =>
+        options.abortController.signal.addEventListener('abort', resolve, { once: true }),
+      )
+    },
+  )
+  const run = runner.run(chat, '开始', cfg)
+  await pause()
+  assert.equal(chat.resting, true)
+  assert.equal(chat.status, 'busy')
+  assert.deepEqual(
+    chat.background.map((task) => task.id),
+    ['server'],
+  )
+  assert.equal(chat.suggestion, undefined)
+  assert.equal(runner.steer(chat, '再来'), true)
+  assert.equal('resting' in chat, false)
+  await pause()
+  assert.equal(chat.events.at(-1).text, '二')
+  assert.equal(chat.resting, true)
+  runner.stop(chat.id)
+  await run
+  assert.equal(chat.status, 'done')
+  assert.equal(runner.active.has(chat.id), false)
+  assert.equal(chat.events.filter((e) => e.kind === 'notice').length, 0)
+
+  // A task that ends just as the turn does: Claude is told after the turn already read as done.
+  const late = sample('late')
+  const goOn = Promise.withResolvers()
+  const again = new Runner(
+    () => {},
+    async function* ({ prompt }) {
+      await prompt.next()
+      yield* [init, tasks('build'), tasks(), say('一'), result]
+      await goOn.promise
+      yield* [init, say('二')]
+      await pause()
+      yield* [result, { type: 'prompt_suggestion', suggestion: '继续' }]
+    },
+  )
+  const second = again.run(late, '开始', cfg)
+  await pause()
+  assert.equal(late.status, 'done')
+  goOn.resolve()
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  assert.equal(late.status, 'busy')
+  assert.equal(again.active.has(late.id), true)
+  await second
+  assert.equal(late.status, 'done')
+  assert.equal(late.events.at(-1).text, '二')
+  assert.equal(late.suggestion, '继续')
+})
 for (const provider of ['local', 'custom'])
   test(
     provider + ' roundtrip and resume against disposable local Messages API',

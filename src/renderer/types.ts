@@ -49,6 +49,8 @@ export type Item = {
   away?: boolean
   // On a prompt: its turn was stopped, refused or failed before it ran to its end.
   halted?: boolean
+  // On a prompt: when Claude last went on with its turn after waiting for background tasks.
+  woke?: number
   // On a notice: worth knowing, worth a look, or something that went wrong.
   tone?: 'info' | 'warn' | 'error'
 }
@@ -70,6 +72,7 @@ export type Model = {
   supportsEffort?: boolean
   supportedEffortLevels?: string[]
 }
+export type Task = { id: string; text: string; time: number; command?: string }
 export type Chat = {
   id: string
   // The folder Claude works in. A loose conversation belongs to no project and has a folder of its own.
@@ -97,6 +100,9 @@ export type Chat = {
   redo?: { uuid: string; scope?: string }
   // Set while the account is near or at its usage limit.
   limit?: { status: string; resets?: number; used?: number; type?: string }
+  // What Claude left running in the background, and whether its turn only waits for that.
+  background?: Task[]
+  resting?: boolean
   // What Claude Code guesses the user will ask next, after the last turn.
   suggestion?: string
   queue?: { id: string; text: string; parallel?: boolean; now?: boolean; images?: Picture[] }[]

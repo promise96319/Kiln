@@ -198,6 +198,8 @@ export default {
   '{m}分{s}秒': '{m}m {s}s',
   正在回复: 'Responding…',
   思考中: 'Thinking…',
+  后台运行中: 'Running in the background',
+  '{count} 个后台任务运行中': '{count} background tasks running',
   需要你的输入: 'Needs your input',
   // Quick replies under a yes-or-no question
   好的: 'Yes',

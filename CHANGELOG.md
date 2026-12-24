@@ -9,6 +9,9 @@ All notable changes to Kiln are recorded here. The format follows
 ### Added
 
 - Settings has **Appearance**: light, dark, or the same as the system.
+- Commands Claude leaves running in the background keep running after its reply, and Claude goes on by itself when
+  they end. A line under the conversation says what runs and for how long, opens to the command, and has a
+  stop button. Until now they were killed seconds after the reply, without a word.
 
 ### Fixed
 

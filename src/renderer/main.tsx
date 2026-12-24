@@ -33,6 +33,7 @@ import {
   Changes,
   changed,
   Todos,
+  Background,
   Working,
   Rewound,
   Restored,
@@ -504,10 +505,18 @@ function Conversation({ chat, shared }: { chat: Chat; shared: Shared }) {
                       {running(chat) && (
                         <div className="live">
                           {plan && <Todos list={plan} />}
-                          <Working
-                            events={turn ? chat.events.slice(chat.events.indexOf(turn)) : []}
-                            waiting={chat.status === 'waiting'}
-                          />
+                          {!(chat.resting && chat.background?.length) && (
+                            <Working
+                              events={turn ? chat.events.slice(chat.events.indexOf(turn)) : []}
+                              waiting={chat.status === 'waiting'}
+                            />
+                          )}
+                          {!!chat.background?.length && (
+                            <Background
+                              list={chat.background}
+                              stop={() => call('stop', id).catch(report)}
+                            />
+                          )}
                         </div>
                       )}
                     </div>
