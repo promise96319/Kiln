@@ -8,6 +8,8 @@ const mac = process.platform === 'darwin'
 if (process.platform !== 'win32' && !mac) throw Error('Please build on Windows or macOS')
 const { name, main, version } = require('../package.json')
 const release = path.resolve('release', 'Kiln-' + process.arch)
+// npm ci leaves the Electron runtime out; loading the package downloads it if it is missing.
+require('electron')
 // The Electron runtime folder; on macOS require('electron') points inside Electron.app.
 const runtime = path.join(path.dirname(require.resolve('electron')), 'dist')
 
