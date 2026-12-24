@@ -1,6 +1,6 @@
 {
   "name": "kiln",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "A desktop client for Claude Code: every project and session in one window, with files and diffs beside the conversation.",
   "keywords": [
     "claude-code",

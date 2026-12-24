@@ -131,6 +131,7 @@ export type Settings = {
   hasKey: boolean
   bypass?: boolean
   quiet?: boolean
+  look?: 'system' | 'light' | 'dark'
 }
 // normal: thinking and tools folded. thinking: thinking unfolded. verbose: tools unfolded as well.
 export type View = 'normal' | 'thinking' | 'verbose'

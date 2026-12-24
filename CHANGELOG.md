@@ -6,17 +6,27 @@ All notable changes to Kiln are recorded here. The format follows
 
 ## [Unreleased]
 
-### Added
-
-- Commands Claude leaves running in the background keep running after its reply, and Claude goes on by itself when
-  they end. A line under the conversation says what runs and for how long, opens to the command, and has a
-  stop button. Until now they were killed seconds after the reply, without a word.
-
 ### Changed
 
 - The `/` menu is one list, as in Claude Code in a terminal: each command with what it does on the same line. It no
   longer has parts, settings or a panel beside it; `/model` still opens the models. The skills you use most come first.
 - The `@` menu shows each file's whole path, and leaves out files Git ignores unless nothing else fits.
+
+## [0.3.0] - 2026-12-24
+
+### Added
+
+- Settings has **Appearance**: light, dark, or the same as the system.
+- Commands Claude leaves running in the background keep running after its reply, and Claude goes on by itself when
+  they end. A line under the conversation says what runs and for how long, opens to the command, and has a
+  stop button. Until now they were killed seconds after the reply, without a word.
+
+### Fixed
+
+- A pipeline whose first program has ended, such as `true | sleep 20`, no longer breaks the terminal's tab name
+  and the question asked before a tab or the window closes. The tab names what is still running.
+- Changing the language no longer flashes a white window, and leaves you in Settings. When light and dark change,
+  buttons and menus change together with the rest instead of fading after it.
 
 ## [0.2.0] - 2026-12-24
 
@@ -130,6 +140,7 @@ First public release.
 - English and Simplified Chinese interface, and light and dark appearance that follows the system.
 - macOS and Windows packaging.
 
-[Unreleased]: https://github.com/promise96319/Kiln/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/promise96319/Kiln/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/promise96319/Kiln/releases/tag/v0.3.0
 [0.2.0]: https://github.com/promise96319/Kiln/releases/tag/v0.2.0
 [0.1.0]: https://github.com/promise96319/Kiln/releases/tag/v0.1.0
