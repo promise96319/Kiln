@@ -39,15 +39,18 @@ npm run dev
 
 ## Releasing
 
-Maintainers release from an up-to-date `main` with no local changes:
+Merging to `main` releases nothing. When enough has gathered there, a maintainer runs this on a Mac with
+Apple silicon, signed in to the [GitHub CLI](https://cli.github.com):
 
 ```bash
-npm run release -- minor   # or patch, or major
+npm run release -- minor             # or patch, or major
+npm run release -- minor --dry-run   # everything but publishing; the disk image is left in release/
 ```
 
-This sets the version, dates what is under **Unreleased** in the changelog, and pushes the commit with a
-version tag. GitHub then tests and packages the Mac app and publishes it with those changes as its notes.
-If that run fails, nothing is published.
+It takes a fresh clone of `main`, sets the version, dates what is under **Unreleased** in the changelog, then
+checks, packages and tests the app. Kiln windows open by themselves while it does. Only if all of it passes
+does it push the version tag and publish the disk image, with those changes as its notes. Local changes are
+neither needed nor touched.
 
 ## Code layout
 

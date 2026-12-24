@@ -1,8 +1,4 @@
-// Reads and moves the sections of CHANGELOG.md. Run with a version, it prints that version's changes,
-// which become the text of the GitHub release.
-import { readFile } from 'node:fs/promises'
-import { pathToFileURL } from 'node:url'
-
+// Reads and moves the sections of CHANGELOG.md. A version's section becomes the text of its GitHub release.
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 // The text under one heading, up to the next version or the links at the end of the file.
@@ -27,6 +23,3 @@ export function stamp(text, version, date) {
         `[Unreleased]: ${repo}/compare/v${version}...HEAD\n[${version}]: ${repo}/releases/tag/v${version}`,
     )
 }
-
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
-  console.log(section(await readFile('CHANGELOG.md', 'utf8'), process.argv[2]))
