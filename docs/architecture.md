@@ -73,5 +73,11 @@ every `t()` has an English entry with matching placeholders, and that no Chinese
 
 `scripts/package.mjs` copies the Electron runtime, renames it to Kiln, places `src/main`,
 `src/shared`, the built `dist/` and the production dependencies in the app, swaps in the icon and
-signs the macOS bundle ad hoc. node-pty is native code: only its build for the current system is copied. The new bundle is built next to the old one and swapped in, so a
+signs the macOS bundle ad hoc. The SDK's own copy of Claude Code is left out, because Kiln runs the one the
+user installed. node-pty is native code: only its build for the current system is copied. The new bundle is built next to the old one and swapped in, so a
 running copy keeps working until it restarts.
+
+`scripts/dmg.mjs` puts the macOS app in a disk image. `scripts/release.mjs` starts a release by pushing a
+version tag, and `.github/workflows/release.yml` builds, tests and publishes it. To run the interface tests
+against a packaged app, give its executable in `KILN_TEST_APP`; the tests lend it the SDK's Claude Code
+through `KILN_TEST_CLI`.

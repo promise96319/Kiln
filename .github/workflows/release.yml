@@ -1,0 +1,54 @@
+name: Release
+
+# A version tag builds the Mac app and publishes it. Pull requests that touch the packaging build and
+# test the same app without publishing it.
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - .github/release-notes.md
+      - scripts/package.mjs
+      - scripts/dmg.mjs
+      - scripts/changelog.mjs
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    name: macOS (Apple silicon)
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Check that the tag is the version in package.json
+        if: github.event_name == 'push'
+        run: test "v$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
+      - run: npm ci
+      - run: npm test
+      - run: npm run package
+      - run: npm run dmg
+      - name: Walk the main flows in the packaged app
+        run: node tests/frame.mjs
+        env:
+          KILN_TEST_APP: release/Kiln-arm64/Kiln.app/Contents/MacOS/Kiln
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request'
+        with:
+          name: Kiln
+          path: release/*.dmg
+          retention-days: 7
+      - name: Publish
+        if: github.event_name == 'push'
+        run: |
+          { cat .github/release-notes.md; node scripts/changelog.mjs "${GITHUB_REF_NAME#v}"; } > notes.md
+          gh release create "$GITHUB_REF_NAME" release/*.dmg --verify-tag --title "Kiln ${GITHUB_REF_NAME#v}" --notes-file notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}

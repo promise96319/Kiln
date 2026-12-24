@@ -37,6 +37,18 @@ npm run dev
 5. Open a pull request that says what changed, why, and how you checked it. Add screenshots for
    interface changes.
 
+## Releasing
+
+Maintainers release from an up-to-date `main` with no local changes:
+
+```bash
+npm run release -- minor   # or patch, or major
+```
+
+This sets the version, dates what is under **Unreleased** in the changelog, and pushes the commit with a
+version tag. GitHub then tests and packages the Mac app and publishes it with those changes as its notes.
+If that run fails, nothing is published.
+
 ## Code layout
 
 See [docs/architecture.md](docs/architecture.md).

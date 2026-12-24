@@ -52,12 +52,25 @@ Browse the project tree, search files by name or content, and step through each 
 
 ## Install
 
-There are no ready-made installers yet, so you build Kiln on your own computer. You need:
+You need [Claude Code](https://docs.anthropic.com/en/docs/claude-code/setup), installed and signed in. On
+macOS, use the official install script: apps opened from Finder do not see your shell's `PATH`, so
+Kiln looks for it in `~/.local/bin`.
 
-- macOS 13 or later (Apple silicon or Intel), or Windows 10 or later
-- [Claude Code](https://docs.anthropic.com/en/docs/claude-code/setup), installed and signed in. On
-  macOS, use the official install script: apps opened from Finder do not see your shell's `PATH`, so
-  Kiln looks for it in `~/.local/bin`.
+### Download for Mac
+
+For Macs with Apple silicon and macOS 13 or later:
+
+1. Download the `.dmg` from the [latest release](https://github.com/promise96319/Kiln/releases/latest), open
+   it and drag Kiln into Applications.
+2. Open Kiln. macOS says it cannot verify the app, because Kiln is not notarised by Apple yet. Close the
+   message.
+3. Go to **System Settings → Privacy & Security**, scroll down and choose **Open Anyway**. This is needed
+   once per download.
+
+### Build it yourself
+
+On an Intel Mac or on Windows 10 or later, build Kiln on your own computer. You also need:
+
 - Node.js 22.12 or later, with npm
 
 ```bash
@@ -72,9 +85,7 @@ npm run package
 | macOS   | `release/Kiln-<arch>/Kiln.app`. Drag it into Applications to keep it. |
 | Windows | `release/Kiln-x64/Kiln.exe`. Keep it in its folder.                   |
 
-The macOS app is signed only for the Mac that built it.
-
-Open Kiln, choose **Open project**, pick a folder you trust and type a task. The
+Open Kiln, choose **Open folder**, pick a folder you trust and type a task. The
 [user guide](docs/guide.md) covers shortcuts, permission modes and settings.
 
 ## Privacy
