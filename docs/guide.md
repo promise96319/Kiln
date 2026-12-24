@@ -17,7 +17,8 @@ English · [简体中文](guide.zh-CN.md)
 | Change the permission mode         | Shift Tab   | Shift Tab   |
 | Stop Claude                        | Esc         | Esc         |
 
-Type `/` for commands and skills. In the file panel's search box, start with `?` to search inside files.
+Type `/` for commands and skills, and `@` to reference a file. In the middle of a message, `/` lists skills only.
+The skills you use most come first. In the file panel's search box, start with `?` to search inside files.
 
 ## Projects and sessions
 

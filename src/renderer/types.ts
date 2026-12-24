@@ -61,6 +61,7 @@ export type Command = {
   builtin?: boolean
   aliasOf?: string
   terminal?: boolean
+  skill?: boolean
 }
 export type Model = {
   value: string

@@ -154,12 +154,15 @@ async function control(chat, config, options, run) {
   }
 }
 
-// The SDK exposes file checkpointing as a control method, not a slash command.
-export function commandRows(query, commands, names = [], terminal = []) {
+// The SDK exposes file checkpointing as a control method, not a slash command. Claude Code names its own
+// skills in `skills`; whatever the user, a project or a plugin adds counts as one too, MCP prompts aside.
+export function commandRows(query, commands, names = [], terminal = [], skills = []) {
   const rows = new Map()
-  for (const c of commands) rows.set(c.name, { ...c, terminal: terminal.includes(c.name) })
+  const added = (c) => !c.builtin && !c.name.startsWith('mcp__') && !c.name.endsWith(' (MCP)')
+  const row = (c, skill) => ({ ...c, terminal: terminal.includes(c.name), skill })
+  for (const c of commands) rows.set(c.name, row(c, skills.includes(c.name) || added(c)))
   for (const name of names)
-    if (!rows.has(name)) rows.set(name, { name, description: '', terminal: terminal.includes(name) })
+    if (!rows.has(name)) rows.set(name, row({ name, description: '' }, skills.includes(name)))
   for (const c of commands)
     for (const alias of c.aliases ?? []) {
       if (!rows.has(alias)) rows.set(alias, { ...rows.get(c.name), name: alias, aliasOf: c.name })
@@ -226,8 +229,17 @@ export function usageWindows(data) {
 }
 export function catalog(chat, config) {
   return control(chat, config, { persistSession: false }, async (probe) => {
-    const [models, commands] = await Promise.all([probe.supportedModels(), probe.supportedCommands()])
-    return { models: chat.provider === 'local' ? models : [], commands: commandRows(probe, commands) }
+    const [models, commands, loaded] = await Promise.all([
+      probe.supportedModels(),
+      probe.supportedCommands(),
+      // Only this lists which of Claude Code's own commands are skills before a conversation starts.
+      probe.reloadSkills?.().catch(() => undefined),
+    ])
+    const skills = loaded?.skills.map((s) => s.name)
+    return {
+      models: chat.provider === 'local' ? models : [],
+      commands: commandRows(probe, commands, [], [], skills),
+    }
   })
 }
 
@@ -947,13 +959,15 @@ export class Runner {
             (await feed.supportedCommands?.().catch(() => [])) ?? [],
             msg.slash_commands,
             chat.terminalCommands,
+            msg.skills,
           )
           if (feed.supportedModels) {
             if (chat.provider === 'local')
               chat.models = await feed.supportedModels().catch(() => chat.models)
           }
         } else if (msg.type === 'system' && msg.subtype === 'commands_changed') {
-          chat.commands = commandRows(feed, msg.commands, [], chat.terminalCommands)
+          const skills = chat.commands?.filter((c) => c.skill).map((c) => c.name)
+          chat.commands = commandRows(feed, msg.commands, [], chat.terminalCommands, skills)
         } else if (msg.type === 'system' && msg.subtype === 'local_command_output') {
           if (msg.content)
             chat.events.push({ kind: 'assistant', text: redact(msg.content), time: Date.now() })

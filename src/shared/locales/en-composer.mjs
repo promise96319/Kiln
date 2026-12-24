@@ -27,12 +27,16 @@ export default {
   '思考强度越高，回复越详尽，但耗时更长，且会更快消耗您的用量限额。':
     'Higher effort gives more thorough replies, but takes longer and uses your limits faster.',
   // Menus
-  '提及 Bot 或引用文件': 'Mention a Bot or reference a file',
   模型: 'Model',
   权限模式: 'Permission mode',
   思考强度: 'Effort',
   更多模型: 'More models',
   所有命令: 'All commands',
+  '所有 Skills': 'All skills',
+  命令: 'Commands',
+  所有匹配的命令: 'All matching commands',
+  '所有匹配的 Skills': 'All matching skills',
+  压缩会话: 'Compact session',
   斜杠命令: 'Slash commands',
   添加: 'Add',
   回退到提问之前: 'Rewind to before a message',

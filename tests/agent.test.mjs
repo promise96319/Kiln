@@ -8,6 +8,7 @@ import { gateway } from './gateway.mjs'
 import { resources, prepareBot, parseServers } from '../src/main/bot-resources.mjs'
 import { Store, blank, rebase, truncate } from '../src/main/store.mjs'
 import { fileReference, routeBot } from '../src/shared/bots.mjs'
+import { findCommands, skillsIn, slashAt } from '../src/shared/commands.mjs'
 import {
   Runner,
   connection,
@@ -488,6 +489,56 @@ test('catalog preserves dynamic commands, aliases, init-only and terminal entrie
   assert.ok(rows.some((r) => r.name === 'extra'))
   assert.ok(rows.some((r) => r.name === 'rewind'))
   assert.deepEqual(commandRows({}, []), [])
+})
+test('commands and skills are told apart', () => {
+  const rows = commandRows(
+    {},
+    [
+      { name: 'clear', builtin: true },
+      { name: 'code-review', builtin: true },
+      { name: 'planning' },
+      { name: 'codex:status' },
+      { name: 'server:prompt (MCP)' },
+    ],
+    ['init-only'],
+    [],
+    ['code-review'],
+  )
+  assert.deepEqual(
+    rows.filter((r) => r.skill).map((r) => r.name),
+    ['code-review', 'planning', 'codex:status'],
+  )
+})
+test('a / opens the menu at the start of a word, and knows whether text comes before it', () => {
+  const at = (text) => slashAt(text, text.length)
+  assert.deepEqual(at('/Co'), { from: 0, term: 'co', inline: false })
+  assert.deepEqual(at('  /co'), { from: 2, term: 'co', inline: false })
+  assert.deepEqual(at('先看 /co'), { from: 3, term: 'co', inline: true })
+  assert.deepEqual(at('先看，/'), { from: 3, term: '', inline: true })
+  assert.deepEqual(slashAt('/co 之后的话', 3), { from: 0, term: 'co', inline: false })
+  for (const text of ['src/co', 'and/or', '/Users/me', '/co ', 'https://a'])
+    assert.equal(at(text), undefined)
+})
+test('the / menu ranks names before descriptions and other names, and counts use', () => {
+  const list = [
+    { name: 'security-review', description: '', skill: true },
+    { name: 'claude-api', description: 'rewrite prompts' },
+    { name: 'rewind', description: '' },
+    { name: 'review', description: '', skill: true },
+    { name: 'clear', description: '' },
+    { name: 'new', description: '', aliasOf: 'clear' },
+    { name: '__internal', description: '' },
+  ]
+  const names = (term, uses) => findCommands(list, term, uses).map((m) => m.command.name)
+  assert.deepEqual(names('rew'), ['rewind'])
+  assert.deepEqual(names('review'), ['review', 'security-review'])
+  assert.deepEqual(names('rewrite'), ['claude-api'])
+  assert.deepEqual(names('re', { review: 2 }), ['review', 'rewind', 'security-review'])
+  assert.deepEqual(names('nothing'), [])
+  assert.equal(names('').length, 5)
+  const [match] = findCommands(list, 'ne')
+  assert.deepEqual([match.command.name, match.alias], ['clear', 'new'])
+  assert.deepEqual(skillsIn('先 /review，再 /clear 和 src/review', list), ['review'])
 })
 test(
   'bot file writes request permission and SDK checkpoint restores need no extra model prompts',

@@ -66,6 +66,11 @@ async function walk(root, visit, includeDirs = false) {
 // in the name beats one that needs the folders.
 export async function search(root, term) {
   const want = term.toLowerCase().replace(/\s+/g, '')
+  // Nothing typed yet: what lies at the top of the project, hidden files last.
+  if (!want) {
+    const hidden = (f) => Number(f.name.startsWith('.'))
+    return (await tree(root)).sort((a, b) => hidden(a) - hidden(b)).slice(0, 100)
+  }
   const spread = (text) => {
     let at = -1
     for (const letter of want) if ((at = text.indexOf(letter, at + 1)) < 0) return false
