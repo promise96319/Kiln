@@ -189,6 +189,16 @@ function Quote({ children }: { children?: React.ReactNode }) {
     </div>
   )
 }
+// HTML in a reply is shown as it is written, but for <br>: a table cell has no other way to a new line.
+type Piece = { type: string; value?: string; children?: Piece[] }
+const lineBreaks = () => (tree: Piece) => {
+  const visit = (node: Piece) =>
+    node.children?.forEach((child, i, all) => {
+      if (child.type === 'html' && /^<br\s*\/?>$/i.test(child.value ?? '')) all[i] = { type: 'break' }
+      else visit(child)
+    })
+  visit(tree)
+}
 // The same functions from one render to the next: with new ones React would rebuild every code block,
 // and its copy button would forget that it was just pressed.
 const components: Components = {
@@ -237,7 +247,11 @@ export function Mark({ text }: { text?: string }) {
   return (
     <Typography className="markdown">
       {/* A single line break is kept, as Claude desktop shows it: a bold lead-in, its text below. */}
-      <Markdown remarkPlugins={[gfm, breaks]} remarkRehypeOptions={options} components={components}>
+      <Markdown
+        remarkPlugins={[gfm, breaks, lineBreaks]}
+        remarkRehypeOptions={options}
+        components={components}
+      >
         {text}
       </Markdown>
     </Typography>

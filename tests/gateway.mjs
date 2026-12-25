@@ -19,6 +19,7 @@ const typesetting = [
   '- **现在报名的话，课程会被打断**：上一两节就停一个月，前面学的动作容易生疏。\n- **开年再报更划算**：可以用 `early-bird` 价格。',
   '时间表见[官网](https://example.com/times?q=a)，也可以看 https://example.com/pool。周末照常。',
   '> 提前一周打电话确认开馆时间。',
+  '| 时段 | 说明 |\n| --- | --- |\n| 上午 | `lane`：分道<br>`coach`：教练<br/>写法是 `<br>`，<b>不是</b>别的 |',
   '```mermaid\nflowchart LR\n  A[报名] --> B{开馆？}\n  B -->|是| C[上课]\n```',
   '```ts\nconst open = true\nexport default open\n```',
   '```sh\nnpm test\n```',
