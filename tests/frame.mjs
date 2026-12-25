@@ -605,6 +605,42 @@ try {
   await page.waitForFunction(() =>
     [...document.fonts].some((f) => f.family === 'icons-fi' && f.status === 'loaded'),
   )
+  // A Markdown file has its headings in a box over the corner of the text, which keeps its width.
+  const chapter = (name, mark = '##') => `${mark} ${name}\n\n${'一段正文。\n\n'.repeat(12)}`
+  await writeFile(
+    path.join(project, 'icon.md'),
+    '# 手册\n\n' +
+      ['安装', '配置', '用法'].map((n) => chapter(n) + chapter(n + '的细节', '###')).join('') +
+      '```md\n# 不是标题\n```\n\n## 最后\n\n完。\n',
+  )
+  await page.locator('.files .tree').getByText('icon.md', { exact: true }).click()
+  const doc = page.locator('.files .doc')
+  const outline = page.locator('.files .outline')
+  await doc.locator('h1').waitFor()
+  const width = await doc.locator('h1').evaluate((e) => e.clientWidth)
+  assert.equal(await outline.locator('nav').count(), 0)
+  await outline.getByTitle('展开大纲').click()
+  assert.deepEqual(await outline.locator('nav button').allInnerTexts(), [
+    '手册',
+    ...['安装', '配置', '用法'].flatMap((n) => [n, n + '的细节']),
+    '最后',
+  ])
+  assert.equal(await doc.locator('h1').evaluate((e) => e.clientWidth), width)
+  const here = outline.locator('nav .here')
+  assert.equal(await here.innerText(), '手册')
+  await outline.getByText('配置', { exact: true }).click()
+  assert.equal(await here.innerText(), '配置')
+  const offset = await doc
+    .locator('h2', { hasText: '配置' })
+    .evaluate((e) => e.getBoundingClientRect().top - e.closest('.doc').getBoundingClientRect().top)
+  assert.ok(offset >= 0 && offset < 40, 'the heading is at the top: ' + offset)
+  await snap('outline')
+  // Scrolled by hand, it says where the reader is, down to the last heading.
+  await page.waitForTimeout(350)
+  await doc.evaluate((e) => (e.scrollTop = e.scrollHeight))
+  await here.filter({ hasText: '最后' }).waitFor()
+  await outline.getByTitle('收起大纲').click()
+  await outline.locator('nav').waitFor({ state: 'detached' })
   await rm(path.join(project, 'icon.md'))
   await rm(path.join(project, 'icon.zzz'))
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))

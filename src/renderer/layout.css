@@ -810,6 +810,73 @@ body {
 .files .pictures {
   padding: 20px;
 }
+.files .docframe {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+/* Its button stays in the corner whether the box is open or not. */
+.files .outline {
+  position: absolute;
+  top: 10px;
+  right: 16px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  max-width: calc(100% - 32px);
+  max-height: calc(100% - 20px);
+  padding: 3px;
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: 8px;
+  background: var(--e-raised);
+}
+.files .outline.open {
+  width: 240px;
+  border-color: var(--ant-color-border);
+  box-shadow: 0 6px 25px var(--e-shadow);
+}
+.files .outline .top {
+  flex: none;
+}
+.files .outline .top .grow {
+  padding-left: 9px;
+  color: var(--ant-color-text-secondary);
+  font-size: 12px;
+}
+.files .outline nav {
+  min-height: 0;
+  margin-top: 2px;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--e-thumb) transparent;
+}
+.files .outline nav button {
+  display: block;
+  width: 100%;
+  padding: 4px 10px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--ant-color-text-secondary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.files .outline nav button:is(:hover, :focus-visible) {
+  background: var(--ant-color-fill-tertiary);
+  color: var(--ant-color-text);
+}
+.files .outline nav button.here {
+  background: var(--ant-color-fill-secondary);
+  color: var(--ant-color-text);
+  font-weight: 500;
+}
 .files .pictures .ant-image {
   display: block;
   margin: 0 auto 14px;
