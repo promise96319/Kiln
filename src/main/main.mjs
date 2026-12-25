@@ -124,10 +124,26 @@ app
       if (win && !win.isDestroyed()) win.webContents.send('shell', key, event)
     })
     let inTerminal = false // whether a terminal has the focus
-    app.on('second-instance', () => {
-      if (win?.isMinimized()) win.restore()
-      win?.focus()
-    })
+    let inFile = false // whether an open file has it
+    // On macOS closing the window only puts it away: conversations and terminals go on, and it comes
+    // back as it was from the Dock. Quitting is what ends them.
+    const mac = process.platform === 'darwin'
+    let quitting = false
+    app.on('before-quit', () => (quitting = true))
+    function present() {
+      if (!win || win.isDestroyed()) return
+      if (win.isMinimized()) win.restore()
+      win.show()
+      win.focus()
+    }
+    function putAway() {
+      if (!win.isFullScreen()) return win.hide()
+      // Hidden in full screen it would leave its empty black space behind.
+      win.once('leave-full-screen', () => win.hide())
+      win.setFullScreen(false)
+    }
+    app.on('activate', present)
+    app.on('second-instance', present)
     function broadcast(chat, partial = false) {
       if (!store.chats.includes(chat)) return
       if (partial && timers.has(chat.id)) return
@@ -160,9 +176,7 @@ app
       const note = new Notification({ title: chat.title, body })
       note.on('click', () => {
         if (win.isDestroyed()) return
-        if (win.isMinimized()) win.restore()
-        win.show()
-        win.focus()
+        present()
         win.webContents.send('opened', chat.id)
       })
       note.show()
@@ -880,6 +894,7 @@ app
       terminalClear: (key) => terminals.clear(key),
       terminalFiles: (key, names) => terminals.files(key, names),
       terminalFocus: (on) => void (inTerminal = !!on),
+      fileFocus: (on) => void (inFile = !!on),
       // Whether it was closed: a command still running there is asked about first.
       async terminalClose(key) {
         if (terminals.busy(key)) {
@@ -997,15 +1012,19 @@ app
       win.webContents.on('will-navigate', (e) => e.preventDefault())
       win.webContents.on('did-start-navigation', (e) => {
         if (!e.isMainFrame || e.isSameDocument) return
-        inTerminal = false
+        inTerminal = inFile = false
         terminals.detach()
       })
-      // In a terminal ⌘W closes the tab; the menu macOS gives every app would close the window.
-      win.webContents.on('before-input-event', (_e, input) =>
-        win.webContents.setIgnoreMenuShortcuts(
-          inTerminal && input.meta && input.key.toLowerCase() === 'w',
-        ),
-      )
+      // In a terminal ⌘W closes the tab, and in an open file that file; the menu macOS gives every app
+      // would close the window. The page of a file keeps its keys to itself, so this is told from here.
+      win.webContents.on('before-input-event', (e, input) => {
+        const close = mac && input.meta && input.key.toLowerCase() === 'w'
+        win.webContents.setIgnoreMenuShortcuts(close && inTerminal)
+        // Held down, it does not go on from the file to the window.
+        if (!close || inTerminal || (!inFile && !input.isAutoRepeat)) return
+        e.preventDefault()
+        if (input.type === 'keyDown' && !input.isAutoRepeat) win.webContents.send('closeFile')
+      })
       // A page in the file panel moves between the project's pages; its links to the web open outside.
       // index.html lets frames go to the web only so that such a link gets as far as here.
       win.webContents.on('will-frame-navigate', (e) => {
@@ -1019,17 +1038,27 @@ app
         done(permission === 'clipboard-sanitized-write'),
       )
       win.on('close', (e) => {
-        if (
-          (runner.active.size || terminals.busy()) &&
-          dialog.showMessageBoxSync(win, {
-            message: runner.active.size
-              ? t('关闭窗口会停止所有正在运行的对话')
-              : t('关闭窗口会停止终端里正在运行的命令'),
-            buttons: [t('继续运行'), t('停止并关闭')],
-            cancelId: 0,
-          }) === 0
-        )
+        if (mac && !quitting) {
           e.preventDefault()
+          return putAway()
+        }
+        if (!runner.active.size && !terminals.busy()) return
+        // The question belongs to the window, which may be put away.
+        if (mac) present()
+        const stops = dialog.showMessageBoxSync(win, {
+          message: runner.active.size
+            ? mac
+              ? t('退出 Kiln 会停止所有正在运行的对话')
+              : t('关闭窗口会停止所有正在运行的对话')
+            : mac
+              ? t('退出 Kiln 会停止终端里正在运行的命令')
+              : t('关闭窗口会停止终端里正在运行的命令'),
+          buttons: [t('继续运行'), mac ? t('停止并退出') : t('停止并关闭')],
+          cancelId: 0,
+        })
+        if (stops) return
+        e.preventDefault()
+        quitting = false
       })
       win.loadFile(path.join(base, '../../dist/index.html'))
     }

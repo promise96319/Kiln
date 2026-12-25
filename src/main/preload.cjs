@@ -17,6 +17,12 @@ contextBridge.exposeInMainWorld('desktop', {
     ipcRenderer.on('opened', listener)
     return () => ipcRenderer.off('opened', listener)
   },
+  // ⌘W in an open file (main.mjs).
+  closeFile(fn) {
+    const listener = () => fn()
+    ipcRenderer.on('closeFile', listener)
+    return () => ipcRenderer.off('closeFile', listener)
+  },
   // What the shells print, where they are, and that they have ended (terminals.mjs).
   shell(fn) {
     const listener = (_event, key, data) => fn(key, data)

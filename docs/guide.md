@@ -17,6 +17,11 @@ English · [简体中文](guide.zh-CN.md)
 | Queue a message while Claude works | ⌘Enter      | Ctrl Enter  |
 | Change the permission mode         | Shift Tab   | Shift Tab   |
 | Stop Claude                        | Esc         | Esc         |
+| Close the file, or the window      | ⌘W          |             |
+
+On a Mac, ⌘W closes the open file when you were last in the file panel, and otherwise puts the window away. Kiln goes on
+without it, sessions and terminals too; click its icon in the Dock to get the window back. ⌘Q quits. On Windows, closing
+the window quits Kiln.
 
 Type `/` for commands and skills, and `@` to reference a file. In the middle of a message, `/` lists skills only.
 The skills you use most come first. In the file panel's search box, start with `?` to search inside files.

@@ -171,6 +171,7 @@ declare global {
       pathFor: (file: File) => string
       subscribe: (cb: (chat: Chat) => void) => () => void
       opened: (cb: (id: string) => void) => () => void
+      closeFile: (cb: () => void) => () => void
       shell: (cb: (key: string, event: Shell) => void) => () => void
     }
   }
