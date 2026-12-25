@@ -198,6 +198,7 @@ function Conversation({ chat, shared }: { chat: Chat; shared: Shared }) {
       if (shown < 0) shown = index
     }
     change({ panel: 'files', tabs, index: shown, passing: kept })
+    setInFiles(true)
   }
   // The same from one render to the next: messages are not drawn again when tabs change, and would go on
   // opening files among the tabs of the time they were drawn.
@@ -220,6 +221,32 @@ function Conversation({ chat, shared }: { chat: Chat; shared: Shared }) {
       passing: tabs.some((t) => tabId(t) === pane.passing) ? pane.passing : undefined,
     })
   }
+  // Whether the file panel is what the user is in: it was clicked or has the focus last, or a file was
+  // just opened there. ⌘W then closes the file shown (main.mjs), and the window otherwise.
+  const [inFiles, setInFiles] = useState(false)
+  useEffect(() => {
+    const at = (e: Event) => setInFiles(!!(e.target as Element | null)?.closest?.('.files'))
+    // A click in a file's page only shows as the focus going there.
+    const left = () => {
+      const el = document.activeElement
+      if (el?.tagName === 'IFRAME') setInFiles(!!el.closest('.files'))
+    }
+    window.addEventListener('pointerdown', at, true)
+    window.addEventListener('focusin', at)
+    window.addEventListener('blur', left)
+    return () => {
+      window.removeEventListener('pointerdown', at, true)
+      window.removeEventListener('focusin', at)
+      window.removeEventListener('blur', left)
+    }
+  }, [])
+  const inFile = inFiles && pane.panel === 'files' && !!pane.tabs.length
+  useEffect(() => {
+    if (!inFile) return
+    void call('fileFocus', true)
+    return () => void call('fileFocus', false)
+  }, [inFile])
+  useEffect(() => window.desktop.closeFile(() => keepTabs(pane.tabs.filter((_, i) => i !== pane.index))))
   const [finding, find] = useState(false),
     [away, off] = useState(false)
   const [rewinding, rewind] = useState<{ start?: Item }>()

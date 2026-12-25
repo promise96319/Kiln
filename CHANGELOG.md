@@ -13,6 +13,8 @@ All notable changes to Kiln are recorded here. The format follows
 - The `@` menu shows each file's whole path, and leaves out files Git ignores unless nothing else fits.
 - Sessions are named by what they are about instead of by their first sentence, with the name Claude Code gives them.
   Earlier sessions are renamed too. A name you gave stays.
+- On a Mac, closing the window no longer quits Kiln: sessions and terminals go on, and the window comes back as it was
+  from the Dock. ⌘Q quits, and asks first while something runs. In the file panel ⌘W closes the open file.
 
 ### Fixed
 

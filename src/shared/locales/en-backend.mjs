@@ -99,9 +99,12 @@ export default {
   未知请求: 'Unknown request.',
   关闭窗口会停止所有正在运行的对话: 'Closing the window stops every running session',
   关闭窗口会停止终端里正在运行的命令: 'Closing the window stops the command running in the terminal',
+  '退出 Kiln 会停止所有正在运行的对话': 'Quitting Kiln stops every running session',
+  '退出 Kiln 会停止终端里正在运行的命令': 'Quitting Kiln stops the command running in the terminal',
   关闭这个终端会停止里面正在运行的命令: 'Closing this terminal stops the command running in it',
   继续运行: 'Keep running',
   停止并关闭: 'Stop and close',
+  停止并退出: 'Stop and quit',
 
   // Bot resources and checks (bot-resources.mjs, bots.mjs)
   '无法解析 {file}': 'Couldn’t read {file}.',

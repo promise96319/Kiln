@@ -272,14 +272,17 @@ try {
   await page.waitForTimeout(500)
   assert.match((await rows.innerText()).trim(), /asked-10\s+\$$/)
 
-  step('closing the window asks first while a command runs')
+  // On macOS the window only goes away when it is closed; quitting is what ends the command.
+  const mac = process.platform === 'darwin'
+  step((mac ? 'quitting' : 'closing the window') + ' asks first while a command runs')
   await panel.locator('.xterm').click()
   const busy = () =>
-    app.evaluate(({ BrowserWindow, dialog }) => {
+    app.evaluate(({ app, BrowserWindow, dialog }) => {
       let asked = ''
       dialog.showMessageBoxSync = (_w, o) => ((asked = o.message), 0)
       const stay = (e) => e.preventDefault()
       const win = BrowserWindow.getAllWindows()[0]
+      app.emit('before-quit')
       win.on('close', stay)
       win.close()
       win.off('close', stay)
@@ -288,7 +291,29 @@ try {
   assert.equal(await busy(), '')
   await run('sleep 30')
   await page.waitForTimeout(400)
-  assert.equal(await busy(), '关闭窗口会停止终端里正在运行的命令')
+  assert.equal(
+    await busy(),
+    mac ? '退出 Kiln 会停止终端里正在运行的命令' : '关闭窗口会停止终端里正在运行的命令',
+  )
+  if (mac) {
+    // Staying was the answer, so the window can be put away again, and the command goes on meanwhile.
+    const visible = () =>
+      app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible())
+    const asked = await app.evaluate(({ app, BrowserWindow, dialog }) => {
+      let asked = false
+      dialog.showMessageBoxSync = () => ((asked = true), 0)
+      BrowserWindow.getAllWindows()[0].close()
+      return asked
+    })
+    assert.equal(asked, false)
+    assert.equal(await visible(), false)
+    await page.waitForTimeout(300)
+    await app.evaluate(({ app }) => void app.emit('activate'))
+    assert.equal(await visible(), true)
+    assert.equal(await panel.locator('.xterm').count(), 1)
+    assert.notEqual(await busy(), '', 'the command still runs')
+  }
+  await panel.locator('.xterm').click()
   await page.keyboard.press('Control+c')
   await page.waitForTimeout(300)
 

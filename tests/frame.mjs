@@ -971,6 +971,35 @@ try {
   assert.equal(await page.locator('.ant-message-error').count(), 0)
   await restoreClip()
 
+  // ⌘W closes the file shown while the panel is what one is in. Elsewhere it is the window's, which
+  // the app's menu sees to. Playwright's own keys do not pass the main process, where ⌘W is caught.
+  if (process.platform === 'darwin') {
+    const closeKey = () =>
+      app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0].webContents.sendInputEvent({
+          type: 'keyDown',
+          keyCode: 'W',
+          modifiers: ['meta'],
+        }),
+      )
+    const open = panel.locator('.ant-tabs-tab-remove')
+    const before = await open.count()
+    assert.ok(before)
+    await panel.getByTitle('还原').click()
+    await area.click()
+    await closeKey()
+    await page.waitForTimeout(300)
+    assert.equal(await open.count(), before)
+    await panel.locator('.ant-tabs-tab-active .tabName').click()
+    await page.waitForTimeout(100)
+    await closeKey()
+    await page.waitForFunction(
+      (left) => document.querySelectorAll('.files .ant-tabs-tab-remove').length === left,
+      before - 1,
+    )
+    await panel.getByTitle('最大化').click()
+  }
+
   // Closing the last file keeps the list, and the button hides and shows it with no file open too.
   const openTabs = panel.locator('.ant-tabs-tab-remove')
   for (let n = await openTabs.count(); n; n--) {
