@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useState, useEffect, useMemo, useRef } from 'react'
+import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import {
   Maximize2,
   Minimize2,
@@ -18,6 +18,7 @@ import {
   Rows2,
   Columns2,
   FlaskConicalOff,
+  TableOfContents,
 } from 'lucide-react'
 import {
   Button,
@@ -830,9 +831,7 @@ function Preview({
           {data.current?.image && <Image src={data.current.image} />}
         </div>
       ) : md && !source ? (
-        <div className="scroll doc">
-          <Mark text={value} />
-        </div>
+        <Doc text={value} />
       ) : html && !source ? (
         <Page id={id} path={tab.path} fresh={fresh} revision={revision} />
       ) : error ? (
@@ -874,6 +873,94 @@ function Preview({
         </div>
       )}
     </>
+  )
+}
+
+// A Markdown file as it reads, with its headings in a box over the top right corner that a button opens
+// and closes. The box lies on the text, so that the text keeps its width.
+function Doc({ text }: { text: string }) {
+  const scroll = useRef<HTMLDivElement>(null)
+  const box = useRef<HTMLDivElement>(null)
+  const [open, setOpen] = useState(saved('outline', false))
+  const [list, setList] = useState<{ text: string; level: number }[]>([])
+  const [here, reach] = useState(0)
+  // Until when scrolling comes from a click in the box, which has already said where it goes.
+  const jumping = useRef(0)
+  const headings = () => [
+    ...scroll.current!.querySelectorAll<HTMLElement>(
+      '.markdown :is(h1, h2, h3, h4, h5, h6):not(.footnotes-name)',
+    ),
+  ]
+  const topOf = (el: HTMLElement) =>
+    el.getBoundingClientRect().top - scroll.current!.getBoundingClientRect().top
+  function follow() {
+    if (Date.now() < jumping.current) return
+    const { scrollTop, scrollHeight, clientHeight } = scroll.current!
+    // The line that counts as read goes down the view as the text is scrolled, so that the last headings
+    // are reached too.
+    const line = 24 + clientHeight * (scrollTop / Math.max(1, scrollHeight - clientHeight))
+    reach(Math.max(0, headings().filter((el) => topOf(el) <= line).length - 1))
+  }
+  useLayoutEffect(() => {
+    const found = headings().map((el) => ({ text: el.innerText.trim(), level: Number(el.tagName[1]) }))
+    const least = Math.min(...found.map((h) => h.level))
+    setList(found.map((h) => ({ ...h, level: h.level - least })))
+    follow()
+  }, [text])
+  useEffect(() => {
+    box.current?.querySelector('.here')?.scrollIntoView({ block: 'nearest' })
+  }, [here, open])
+  function jump(index: number) {
+    const el = headings()[index]
+    if (!el) return
+    jumping.current = Date.now() + 300
+    reach(index)
+    scroll.current!.scrollTop += topOf(el) - 14
+  }
+  const name = open ? t('收起大纲') : t('展开大纲')
+  return (
+    <div className="docframe">
+      <div className="scroll doc" ref={scroll} onScroll={follow}>
+        <Mark text={text} />
+      </div>
+      {/* A single heading is only the title. */}
+      {list.length > 1 && (
+        <div className={'outline ' + (open ? 'open' : '')} ref={box}>
+          <Flex align="center" className="top">
+            {open && <span className="grow">{t('大纲')}</span>}
+            <Button
+              type="text"
+              size="small"
+              title={name}
+              aria-label={name}
+              aria-expanded={open}
+              icon={<TableOfContents />}
+              onClick={() => {
+                setOpen(!open)
+                save('outline', !open)
+              }}
+            />
+          </Flex>
+          {open && (
+            <nav>
+              {list.map((h, i) => (
+                <button
+                  type="button"
+                  key={i}
+                  className={i === here ? 'here' : ''}
+                  aria-current={i === here || undefined}
+                  title={h.text}
+                  style={{ paddingLeft: 10 + h.level * 12 }}
+                  onClick={() => jump(i)}
+                >
+                  {h.text}
+                </button>
+              ))}
+            </nav>
+          )}
+        </div>
+      )}
+    </div>
   )
 }
 

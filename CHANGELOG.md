@@ -6,6 +6,11 @@ All notable changes to Kiln are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A Markdown file in the file panel has an outline: the button over its top right corner opens the headings, a click on
+  one goes there, and the one being read is marked. It lies over the text, which keeps its width.
+
 ### Changed
 
 - The `/` menu is one list, as in Claude Code in a terminal: each command with what it does on the same line. It no
