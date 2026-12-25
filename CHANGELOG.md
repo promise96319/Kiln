@@ -14,6 +14,10 @@ All notable changes to Kiln are recorded here. The format follows
 - Sessions are named by what they are about instead of by their first sentence, with the name Claude Code gives them.
   Earlier sessions are renamed too. A name you gave stays.
 
+### Fixed
+
+- `<br>` starts a new line, as in the cells of a table, instead of being shown as text.
+
 ## [0.3.0] - 2026-12-24
 
 ### Added

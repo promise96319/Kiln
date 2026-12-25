@@ -1095,6 +1095,12 @@ try {
   ])
   assert.equal(app.windows().length, 1)
 
+  // <br> starts a new line in a table's cell; in code it stays, and so does any other HTML.
+  const cell = reply.locator('.tableframe td').nth(1)
+  assert.equal(await cell.innerText(), 'lane：分道\ncoach：教练\n写法是 <br>，<b>不是</b>别的')
+  await cell.scrollIntoViewIfNeeded()
+  await snap('table')
+
   step('what a message offers under the pointer')
   const asked = page.locator('.stream article.user').last()
   const hint = page.locator('.actHint:not(.ant-tooltip-hidden)')
