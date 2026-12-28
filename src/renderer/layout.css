@@ -224,6 +224,29 @@ body {
   background: var(--ant-control-item-bg-hover);
   box-shadow: inset 0 0 0 1px var(--ant-color-primary);
 }
+/* A project being dragged, and the line where it would go. */
+.side .moving {
+  opacity: 0.5;
+}
+.side :is(.gapAbove, .gapBelow) {
+  position: relative;
+}
+.side :is(.gapAbove, .gapBelow)::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset-inline: 4px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--ant-color-primary);
+  pointer-events: none;
+}
+.side .gapAbove::before {
+  top: -2px;
+}
+.side .gapBelow::before {
+  bottom: -2px;
+}
 .placeMenu .ant-dropdown-menu {
   max-height: 60vh;
   max-width: 280px;

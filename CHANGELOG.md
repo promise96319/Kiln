@@ -10,6 +10,10 @@ All notable changes to Kiln are recorded here. The format follows
 
 - A Markdown file in the file panel has an outline: the button over its top right corner opens the headings, a click on
   one goes there, and the one being read is marked. It lies over the text, which keeps its width.
+- Projects in the sidebar can be dragged into the order you want, or sent to the top with **Move to top** in their
+  right-click menu.
+- A session can be forked while it works. The fork has everything up to the last finished step, and the original
+  goes on. Earlier replies and prompts can be forked from meanwhile too.
 
 ### Changed
 
@@ -24,6 +28,8 @@ All notable changes to Kiln are recorded here. The format follows
 ### Fixed
 
 - `<br>` starts a new line, as in the cells of a table, instead of being shown as text.
+- A session whose last turn took in a message sent while it ran can be forked.
+- A fork of a fork that has no message of its own yet keeps the context.
 
 ## [0.3.0] - 2026-12-24
 

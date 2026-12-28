@@ -72,6 +72,14 @@ export class Store {
       this.set('projects', this.projects)
     }
   }
+  // The projects in the order given; any it leaves out keep theirs, after it.
+  arrange(roots) {
+    const known = new Set([...this.projects, ...this.chats.map(place).filter(Boolean)])
+    const first = roots.filter((root) => known.has(root))
+    this.projects = [...new Set([...first, ...this.projects])]
+    this.set('projects', this.projects)
+    return this.projects
+  }
   bot(id) {
     const bot = this.bots.find((b) => b.id === id)
     if (!bot) throw Error(t('Bot 已不存在'))
@@ -124,9 +132,16 @@ export class Store {
     this.save(chat)
     return chat
   }
-  branch(chat, index) {
-    const kept = chat.events.slice(0, index)
-    const previous = kept.findLast((e) => e.kind === 'user')
+  // A copy of the conversation up to events[index], or up to a step of the turn still running (see
+  // Runner.steps), where that turn then ends as if it had been stopped.
+  branch(chat, index, step) {
+    const kept = step ? [...step.events] : chat.events.slice(0, index)
+    let previous = kept.findLast((e) => e.kind === 'user' && !e.steer)
+    if (step) {
+      const turn = previous
+      previous = { ...turn, tail: step.at, halted: true }
+      kept.splice(kept.indexOf(turn), 1, previous)
+    }
     if (index && !previous?.tail) throw Error(t('上一轮缺少 SDK 消息 ID，无法定位分支起点'))
     const next = this.create(place(chat), chat.provider)
     Object.assign(next, {
@@ -136,9 +151,14 @@ export class Store {
       effort: chat.effort,
       mode: chat.mode,
       endpoint: chat.endpoint,
-      branch: previous ? { session: chat.session, at: previous.tail } : undefined,
-      events: kept.map(({ checkpoint, ...e }) => e),
+      branch: previous
+        ? { session: chat.session ?? chat.branch?.session, at: previous.tail }
+        : undefined,
+      events: kept.map(({ checkpoint, ...e }) =>
+        e.kind === 'tool' && !e.state ? { ...e, state: 'stopped', ended: Date.now() } : e,
+      ),
     })
+    if (step) expire(next)
     this.save(next)
     return next
   }

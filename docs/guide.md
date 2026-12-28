@@ -54,6 +54,13 @@ it. A very short message may not get one. Double-click a session to name it your
 To move a session, drag it onto a project or choose **Move to project** in its menu. Claude keeps the
 context, but files changed before the move can no longer be restored from that session.
 
+Drag a project up or down to put the ones you work in first, or right-click it and choose **Move to top**. The
+first five are listed, and the rest wait behind **Show more**.
+
+**Fork** in a session's menu continues it in a copy, even while Claude works: the copy has everything up to the
+last finished step, and the original goes on. Both work in the same folder, so avoid having them change the same
+files. **Fork from here** beside a reply or a prompt starts from that point instead.
+
 When Claude leaves a command running in the background, the session stays at work until the command ends, and
 Claude then goes on by itself. The line under the conversation shows what runs; click it for the command. You can
 send messages meanwhile. **Stop** ends the command too. Run what should stay up, such as a development server, in

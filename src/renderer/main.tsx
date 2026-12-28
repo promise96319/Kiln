@@ -27,6 +27,7 @@ import {
   Settings as Gear,
   Monitor,
   Server,
+  ArrowUpToLine,
 } from 'lucide-react'
 import {
   Message,
@@ -475,7 +476,7 @@ function Conversation({ chat, shared }: { chat: Chat; shared: Shared }) {
                             items={items}
                             locked={running(chat)}
                             final={last(i)}
-                            end={running(chat) ? undefined : ends[i]}
+                            end={ends[i]}
                             view="normal"
                           />
                           {cards.has(i) && (
@@ -776,6 +777,8 @@ function App() {
   const roots = [...new Set([...projects, ...live.map(place)])].filter(Boolean)
   const chat = chats.find((c) => c.id === id) ?? live[0]
   const target = chats.find((c) => c.id === menu?.id)
+  // The menu can be a project's instead.
+  const folder = menu?.id.startsWith('project:') ? menu.id.slice(8) : undefined
   const term = query.trim().toLowerCase()
   const hits = chats
     .filter((c) =>
@@ -872,6 +875,10 @@ function App() {
       report(e)
     }
   }
+  function arrange(next: string[]) {
+    setProjects(next)
+    call('arrange', next).catch(report)
+  }
   function fork(c: Chat) {
     call('fork', c.id)
       .then((copy) => window.dispatchEvent(new CustomEvent('openChat', { detail: copy })))
@@ -929,10 +936,20 @@ function App() {
             folds({ ...fold, [place(target)]: false })
           },
         ],
-        [GitFork, t('分叉'), 'F', () => fork(target), running(target) || !target.events.length],
+        [GitFork, t('分叉'), 'F', () => fork(target), !target.events.length],
         [Trash2, t('删除'), 'Backspace', () => modal(target)],
       ]
-    : []
+    : folder
+      ? [
+          [
+            ArrowUpToLine,
+            t('移到最上面'),
+            'T',
+            () => arrange([folder, ...roots.filter((root) => root !== folder)]),
+            roots[0] === folder,
+          ],
+        ]
+      : []
   function run(action: () => void) {
     pop(undefined)
     action()
@@ -978,6 +995,23 @@ function App() {
     const to =
       project?.dataset.place ?? (section && section.dataset.section !== 'recents' ? undefined : '')
     return dragged && to !== place(dragged) ? to : undefined
+  }
+  // Dragging a project puts it between two others: moving is the one dragged, gap the row that a line
+  // is drawn on, above or below it.
+  const [moving, shift] = useState<string>()
+  const [gap, aim] = useState<{ root: string; below: boolean }>()
+  const inserted = (to: { root: string; below: boolean }) => {
+    const rest = roots.filter((root) => root !== moving)
+    rest.splice(rest.indexOf(to.root) + Number(to.below), 0, moving!)
+    return rest
+  }
+  function dropGap(e: React.DragEvent) {
+    const row = (e.target as Element).closest('.ant-menu-submenu')
+    const root = row?.querySelector<HTMLElement>('.groupRow')?.dataset.place
+    if (!moving || !row || !root || root === moving) return
+    const { top, height } = row.getBoundingClientRect()
+    const to = { root, below: e.clientY > top + height / 2 }
+    return inserted(to).some((x, i) => x !== roots[i]) ? to : undefined
   }
   // The sidebar's list, laid out as in Codex: what is pinned, the projects (each a submenu that folds)
   // and, under 最近, the conversations outside any project.
@@ -1055,10 +1089,33 @@ function App() {
       !open && ['waiting', 'error', 'done', 'busy'].find((d) => rows.some((c) => dot(c) === d))
     return {
       key: 'project:' + root,
-      className: over === root ? 'dropping' : undefined,
+      className:
+        [
+          over === root && 'dropping',
+          moving === root && 'moving',
+          gap?.root === root && (gap.below ? 'gapBelow' : 'gapAbove'),
+        ]
+          .filter(Boolean)
+          .join(' ') || undefined,
       icon: open ? <FolderOpen /> : <Folder />,
       label: (
-        <span className="groupRow" title={root} data-place={root}>
+        <span
+          className="groupRow"
+          title={root}
+          data-place={root}
+          onContextMenu={(e) => openMenu(e, 'project:' + root)}
+          draggable
+          onDragStart={(e) => {
+            // Later, as for a conversation above.
+            setTimeout(() => shift(root))
+            e.dataTransfer.effectAllowed = 'move'
+            e.dataTransfer.setData('application/x-kiln-project', root)
+          }}
+          onDragEnd={() => {
+            shift(undefined)
+            aim(undefined)
+          }}
+        >
           <span className="threadTitle">{name}</span>
           {mark && <span className={'threadDot ' + mark} aria-label={states[mark]} />}
           <Button
@@ -1187,14 +1244,30 @@ function App() {
           <div
             className="threads"
             onDragOver={(e) => {
+              if (moving) {
+                const at = dropGap(e)
+                if (at?.root !== gap?.root || at?.below !== gap?.below) aim(at)
+                if (at) e.preventDefault()
+                return
+              }
               const to = dropPlace(e)
               hover(to)
               if (to !== undefined) e.preventDefault()
             }}
             onDragLeave={(e) => {
-              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) hover(undefined)
+              if (e.currentTarget.contains(e.relatedTarget as Node | null)) return
+              hover(undefined)
+              aim(undefined)
             }}
             onDrop={(e) => {
+              if (moving) {
+                const at = dropGap(e)
+                aim(undefined)
+                if (!at) return
+                e.preventDefault()
+                arrange(inserted(at))
+                return
+              }
               const to = dropPlace(e)
               hover(undefined)
               if (to === undefined) return
@@ -1293,7 +1366,7 @@ function App() {
           />
         </div>
       )}
-      {menu && target && (
+      {menu && actions.length > 0 && (
         <Dropdown
           key={menu.id + menu.x + ',' + menu.y}
           open
@@ -1309,7 +1382,7 @@ function App() {
                 disabled,
                 danger: k === 'Backspace',
               }
-              if (k !== 'Backspace') return [item]
+              if (!target || k !== 'Backspace') return [item]
               const move = {
                 key: 'move',
                 label: t('移动到项目'),
@@ -1322,7 +1395,7 @@ function App() {
             }),
             onClick: ({ key }) => {
               const root = placeOf(key)
-              run(root === null ? actions.find((a) => a[2] === key)![3] : () => relocate(target, root))
+              run(root === null ? actions.find((a) => a[2] === key)![3] : () => relocate(target!, root))
             },
           }}
         >
