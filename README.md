@@ -24,6 +24,18 @@ hooks. There is no API key to enter and nothing to set up twice.
 
 > Kiln is an independent project. It is not made, endorsed or supported by Anthropic.
 
+## Why Kiln
+
+Claude Code in a terminal gets hard to manage once there are several sessions: to see which is working,
+which has finished and which is waiting for me, I had to look at them one by one. Checking what it changed
+meant going somewhere else for the diff, then coming back to carry on.
+
+I tried Claude's own desktop app too, but parts of it did not suit the way I work, such as how it shows
+diffs, and it was hard to adapt.
+
+So I made Kiln: sessions, files and diffs in one window, and when something gets in my way, I change it.
+Kiln is itself developed in Kiln. The code is open, so you can make it fit the way you work too.
+
 ## What it does
 
 ### Keep every session in view
