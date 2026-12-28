@@ -1019,16 +1019,21 @@ test('a running conversation forks at its last finished step, or before its turn
     },
     async () => undefined,
   )
-  const pause = () => new Promise((resolve) => setTimeout(resolve, 20))
+  const until = async (ready, what) => {
+    for (let i = 0; !ready(); i++) {
+      assert.ok(i < 500, what)
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    }
+  }
   const run = runner.run(chat, '开始', cfg)
-  await pause()
+  await until(() => chat.events[0]?.checkpoint, 'Claude has the prompt')
   assert.equal(runner.steps.has(chat.id), false)
   gates[0].resolve()
-  await pause()
+  await until(() => chat.events.some((e) => e.id === 'one' && e.state), 'the first call ends')
   // One of two calls made together is still open.
   assert.equal(runner.steps.has(chat.id), false)
   gates[1].resolve()
-  await pause()
+  await until(() => chat.events.some((e) => e.id === 'three'), 'a third call starts')
   const step = runner.steps.get(chat.id)
   assert.equal(step.at, 'r2')
   for (const fork of [store.branch(chat, 0, step), store.branch(chat, 0, step)]) {
@@ -1048,7 +1053,7 @@ test('a running conversation forks at its last finished step, or before its turn
   assert.equal(chat.status, 'busy')
   runner.steer(chat, '补一句')
   gates[2].resolve()
-  await pause()
+  await until(() => runner.steps.get(chat.id).at === 'a4', 'it has answered')
   const later = store.branch(chat, 0, runner.steps.get(chat.id))
   assert.equal(later.branch.at, 'a4')
   assert.deepEqual(
