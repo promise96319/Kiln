@@ -662,7 +662,7 @@ function Reply({
   item: Item
   chat: string
   final: boolean
-  // Where this reply's turn stops, when it is the turn's last reply and nothing is running.
+  // Where this reply's turn stops.
   end?: number
 }) {
   const [now, look] = useState(Date.now)
@@ -1049,7 +1049,9 @@ function Prompt({
       wait(false)
     }
   }
-  const actions: [string, React.ReactNode, () => void][] = [
+  // A fork leaves this conversation as it is, so it need not wait for the turn that runs.
+  const free = !item.steer && !!item.checkpoint
+  const actions: [string, React.ReactNode, () => void, boolean?][] = [
     [
       t('从此处分叉'),
       <GitFork />,
@@ -1059,6 +1061,7 @@ function Prompt({
           save('draft:' + result.chat.id, result.draft)
           window.dispatchEvent(new CustomEvent('openChat', { detail: result.chat }))
         }),
+      free,
     ],
     [t('回退到此处'), <Undo2 />, () => back(true)],
     [t('编辑'), <Pencil />, () => edit(true)],
@@ -1071,13 +1074,13 @@ function Prompt({
       {item.text && <Words text={item.text} />}
       <Flex align="center" className="actions">
         <Sent time={item.time} now={now} />
-        {actions.map(([label, icon, act]) => (
+        {actions.map(([label, icon, act, ready = !reason]) => (
           <Act
             key={label}
             label={label}
-            hint={reason || label}
+            hint={ready ? label : reason}
             icon={icon}
-            disabled={!!reason || busy}
+            disabled={!ready || busy}
             onClick={act}
           />
         ))}

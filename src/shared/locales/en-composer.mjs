@@ -138,6 +138,7 @@ export default {
   '不选项目，直接开始': 'Start without a project',
   // Session row menu
   取消置顶: 'Unpin',
+  移到最上面: 'Move to top',
   置顶: 'Pin',
   标记为已读: 'Mark as read',
   标记为未读: 'Mark as unread',

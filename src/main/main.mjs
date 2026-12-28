@@ -47,6 +47,7 @@ import {
   checkpoint,
   rewindFiles,
   forget,
+  written,
   home,
   recover,
   entitle,
@@ -348,12 +349,14 @@ app
         await runner.tails.get(id)?.cut()
         const { index, turn } = checkpoint(c, uuid)
         if (!['preview', 'files', 'chat', 'both'].includes(mode)) throw Error(t('请选择回退方式'))
-        if (restoring.has(c.root) || runner.active.has(id)) throw Error(t('请等待当前操作结束'))
+        // Going on elsewhere from before this prompt leaves the turn that runs here alone.
+        if (restoring.has(c.root) || (mode !== 'chat' && runner.active.has(id)))
+          throw Error(t('请等待当前操作结束'))
         if (
           mode !== 'preview' &&
           mode !== 'files' &&
           index &&
-          !c.events.slice(0, index).findLast((e) => e.kind === 'user')?.tail
+          !c.events.slice(0, index).findLast((e) => e.kind === 'user' && !e.steer)?.tail
         )
           throw Error(t('上一轮缺少 SDK 消息 ID，无法定位分支起点'))
         if (mode === 'preview') return rewindFiles(c, await configFor(c), uuid)
@@ -376,13 +379,25 @@ app
         if (mode !== 'files') return { chat: store.branch(c, index), draft: turn.text }
       },
       // A copy of the conversation that continues from its last turn, or from the end of an
-      // earlier one when `end` says where that turn stops.
+      // earlier one when `end` says where that turn stops. The turn still running goes along as far as
+      // its last finished step, and runs on in the original.
       async fork(id, end) {
         const c = store.find(id)
         await runner.tails.get(id)?.cut()
-        if (restoring.has(c.root) || runner.active.has(id)) throw Error(t('请等待当前操作结束'))
+        if (restoring.has(c.root)) throw Error(t('请等待当前操作结束'))
         if (!c.events.some((e) => e.kind === 'user')) throw Error(t('这个对话还没有内容'))
         const at = Number.isInteger(end) && end > 0 && end < c.events.length ? end : c.events.length
+        if (at === c.events.length && runner.active.has(id)) {
+          const step = runner.steps.get(id)
+          if (step) {
+            const copy = store.branch(c, 0, step)
+            await written(sessionHome(c), copy.branch.session, step.at)
+            return copy
+          }
+          const start = c.events.findLastIndex((e) => e.kind === 'user' && !e.steer)
+          if (!start) throw Error(t('这一轮还没有完成的步骤，请稍后再分叉'))
+          return store.branch(c, start)
+        }
         if (at < c.events.length && (c.events[at].kind !== 'user' || c.events[at].steer))
           throw Error(t('只能从一轮的结尾分叉'))
         return store.branch(c, at)
@@ -518,6 +533,7 @@ app
         store.project(root)
         return root
       },
+      arrange: (roots) => store.arrange(roots),
       create: (root) => store.open(root, gateway ? 'custom' : 'local'),
       // Stops the run, drops the record, then clears the SDK history unless a branch still forks from it.
       async remove(id) {
