@@ -989,7 +989,7 @@ test('a running conversation forks at its last finished step, or before its turn
   const store = new Store(':memory:')
   t.after(() => store.db.close())
   store.project(dir)
-  const chat = store.create(dir)
+  const chat = store.create(dir, 'custom')
   const main = (type, uuid, ...content) => ({ type, uuid, message: { content } })
   const call = (id) => ({ type: 'tool_use', id, name: 'Bash', input: { command: id } })
   const back = (id) => ({ type: 'tool_result', tool_use_id: id, content: 'ok' })
