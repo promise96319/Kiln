@@ -430,7 +430,8 @@ try {
   await snap('forked')
   await area.fill('分叉后的问题')
   await area.press('Enter')
-  await stream.getByText('选择已收到').last().waitFor()
+  // The copy already holds the same reply from an earlier turn, so it is the second that counts.
+  await stream.getByText('选择已收到').nth(1).waitFor()
   await idle()
   const forked = requests.findLast((r) => JSON.stringify(r.messages.at(-1)).includes('分叉后的问题'))
   assert.match(JSON.stringify(forked.messages), /后台运行 60 秒/)
