@@ -20,7 +20,8 @@ try {
   await mkdir(other)
   await mkdir('test-results', { recursive: true })
   // A bare zsh: the user's own settings are slow to load, and their history is not for tests.
-  await writeFile(path.join(tmp, '.zshrc'), "PS1='$ '\nunset HISTFILE\n")
+  // Its usual keys are set by name: npm sets EDITOR to vi, for which zsh would take vi's.
+  await writeFile(path.join(tmp, '.zshrc'), "PS1='$ '\nunset HISTFILE\nbindkey -e\n")
   app = await electron.launch(
     launchOptions(path.join(tmp, 'profile'), {
       KILN_TEST_GATEWAY: url,
