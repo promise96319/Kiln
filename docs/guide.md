@@ -61,10 +61,11 @@ first five are listed, and the rest wait behind **Show more**.
 last finished step, and the original goes on. Both work in the same folder, so avoid having them change the same
 files. **Fork from here** beside a reply or a prompt starts from that point instead.
 
-When Claude leaves a command running in the background, the session stays at work until the command ends, and
-Claude then goes on by itself. The line under the conversation shows what runs; click it for the command. You can
-send messages meanwhile. **Stop** ends the command too. Run what should stay up, such as a development server, in
-a terminal instead.
+When Claude leaves a command running in the background, a button with the number of tasks appears at the top right.
+Click it to see each task's command and latest output, and to stop one or all. The conversation goes on as usual
+meanwhile, and stopping a reply leaves the tasks running. When a task ends, Claude goes on by itself. What needs a fresh
+start, such as editing an earlier message or moving the session, would end the tasks, and so would quitting: Kiln asks
+first. In the sidebar, a session with tasks has a small pulse sign.
 
 The dot beside a session shows its state: pulsing grey while Claude works, amber when it is waiting for
 you, blue when it has finished and you have not looked yet, and red if it failed.

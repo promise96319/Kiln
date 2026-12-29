@@ -90,7 +90,9 @@ export async function gateway(list = questions, expected = ['甲'], writeTarget)
               id: 'toolu_background' + input.messages.length,
               name: 'Bash',
               input: {
-                command: `sleep ${seconds}`,
+                command: said(asked).includes('报数')
+                  ? `for i in $(seq ${seconds}); do echo tick $i; sleep 1; done`
+                  : `sleep ${seconds}`,
                 description: '等一会儿',
                 run_in_background: true,
               },

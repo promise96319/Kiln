@@ -88,6 +88,12 @@ export default {
   '部分对话历史、任务和相关文件内容会发给另一服务，回复也会带回原服务。自定义 API 地址为 {url}。确认继续？':
     'Some of the conversation history, the task and related file contents will be sent to another service, and its replies will come back here. The custom API address is {url}. Continue?',
   已取消发送: 'Sending canceled.',
+  '继续操作会停止 {count} 个后台任务': (v) =>
+    v.count === 1 ? 'This will stop the background task' : `This will stop ${v.count} background tasks`,
+  停止并继续: 'Stop and continue',
+  '已取消，后台任务继续运行': 'Canceled. The background tasks go on.',
+  '退出 Kiln 会停止正在运行的后台任务': 'Quitting Kiln stops the tasks running in the background',
+  关闭窗口会停止正在运行的后台任务: 'Closing the window stops the tasks running in the background',
   当前对话或文件恢复正在运行: 'This session or a file restore is still running.',
   '请输入模型和密钥，更换服务地址时需重新填写密钥':
     'Enter a model and an API key. Changing the address needs the key again.',

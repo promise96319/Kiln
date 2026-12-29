@@ -257,6 +257,22 @@ app
       sweep()
       if (unused(c, undo.session)) void forget(sessionHome(c), undo.session).catch(() => {})
     }
+    // Closes what the last turn left open, for what needs the session to itself. Tasks running in the
+    // background would end with it, so that is asked first.
+    async function release(c) {
+      if (c.background?.length) {
+        const { response } = await dialog.showMessageBox(win, {
+          message: t('继续操作会停止 {count} 个后台任务', { count: c.background.length }),
+          detail: c.background.map((task) => task.text).join('\n'),
+          buttons: [t('取消'), t('停止并继续')],
+          cancelId: 0,
+        })
+        if (response !== 1) throw Error(t('已取消，后台任务继续运行'))
+      }
+      await runner.tails.get(c.id)?.cut()
+    }
+    // For what only reads the session: background tasks do not stand in its way.
+    const settled = (c) => (c.background?.length ? undefined : runner.tails.get(c.id)?.cut())
     async function restoreFiles(c, uuid, before) {
       const config = await configFor(c)
       const preview = await rewindFiles(c, config, uuid)
@@ -270,7 +286,7 @@ app
     // What it overwrites and cuts is kept in chat.undo until the next ordinary send.
     async function cut(c, uuid, code = true) {
       const { index, turn } = checkpoint(c, uuid)
-      await runner.tails.get(c.id)?.cut()
+      await release(c)
       let files = []
       let warning
       // Holding the project blocks other sends and restores until the cut is complete.
@@ -311,18 +327,7 @@ app
     const joins = (text) => !text.startsWith('/') && !routeBot(text, store.bots).selected.length
     async function drain(c) {
       if (draining.has(c.id) || !c.queue?.length) return
-      if (runner.active.has(c.id)) {
-        // Claude has replied and only waits for its background tasks: the next message need not.
-        const [item, ...rest] = c.queue
-        if (!c.resting || !joins(item.text)) return
-        c.queue = rest
-        const images = (item.images ?? []).map((p) => ({
-          ...p,
-          data: readFileSync(pictureFile(p), 'base64'),
-        }))
-        if (!runner.steer(c, item.text, images)) c.queue = [item, ...rest]
-        return
-      }
+      if (runner.active.has(c.id)) return
       const item = c.queue.find((q) => q.now) ?? (c.status === 'done' ? c.queue[0] : undefined)
       if (!item) return
       draining.add(c.id)
@@ -358,12 +363,12 @@ app
     const actions = {
       async rewind(id, uuid, mode, expected) {
         const c = store.find(id)
-        await runner.tails.get(id)?.cut()
         const { index, turn } = checkpoint(c, uuid)
         if (!['preview', 'files', 'chat', 'both'].includes(mode)) throw Error(t('请选择回退方式'))
         // Going on elsewhere from before this prompt leaves the turn that runs here alone.
         if (restoring.has(c.root) || (mode !== 'chat' && runner.active.has(id)))
           throw Error(t('请等待当前操作结束'))
+        await (['files', 'both'].includes(mode) ? release(c) : settled(c))
         if (
           mode !== 'preview' &&
           mode !== 'files' &&
@@ -395,7 +400,7 @@ app
       // its last finished step, and runs on in the original.
       async fork(id, end) {
         const c = store.find(id)
-        await runner.tails.get(id)?.cut()
+        await settled(c)
         if (restoring.has(c.root)) throw Error(t('请等待当前操作结束'))
         if (!c.events.some((e) => e.kind === 'user')) throw Error(t('这个对话还没有内容'))
         const at = Number.isInteger(end) && end > 0 && end < c.events.length ? end : c.events.length
@@ -417,9 +422,9 @@ app
       // Puts back the files the last turn changed. The conversation stays as it is.
       async revert(id, uuid) {
         const c = store.find(id)
-        await runner.tails.get(id)?.cut()
         const { turn } = checkpoint(c, uuid)
         if (restoring.has(c.root) || runner.active.has(id)) throw Error(t('请等待当前操作结束'))
+        await release(c)
         // The checkpoint restores everything since the prompt, so only the last turn is its own.
         if (c.events.findLast((e) => e.kind === 'user' && !e.steer) !== turn)
           throw Error(t('只能撤销最近一轮的文件改动'))
@@ -551,8 +556,8 @@ app
       async remove(id) {
         const c = store.find(id)
         if (restoring.has(c.root)) throw Error(t('请等待文件恢复结束'))
-        runner.stop(id)
-        for (let i = 0; runner.active.has(id); i++) {
+        runner.stop(id, true)
+        for (let i = 0; runner.feeds.has(id) || runner.active.has(id); i++) {
           if (i > 100) throw Error(t('任务未能停止，请稍后再删除'))
           await new Promise((done) => setTimeout(done, 100))
         }
@@ -602,6 +607,13 @@ app
             c.actualModel = c.commands = c.models = c.endpoint = undefined
           }
           if (patch.read && ['done', 'error'].includes(c.status)) c.status = 'idle'
+          // Claude can go on by itself when a background task ends, and then as chosen here. What it
+          // does not take now is told again, or asked about, with the next message.
+          if (['mode', 'model', 'effort'].some((k) => k in patch))
+            void runner.tails
+              .get(id)
+              ?.adapt()
+              .catch(() => {})
         }
         broadcast(c)
       },
@@ -698,6 +710,7 @@ app
         const undo = c.undo
         if (!undo) throw Error(t('没有可以撤销的回退'))
         if (restoring.has(c.root) || runner.active.has(id)) throw Error(t('请等待当前操作结束'))
+        await release(c)
         const resent = c.events.slice(undo.index).find((e) => e.kind === 'user')
         restoring.add(c.root)
         try {
@@ -738,7 +751,7 @@ app
       // Replaces a sent prompt in place: later turns are dropped and their tracked file edits reverted.
       async edit(id, uuid, text, parallel, expected, images) {
         const c = store.find(id)
-        const start = await prepare(c, text, parallel, images)
+        const start = await prepare(c, text, parallel, images, true)
         await cut(c, uuid)
         start(true)
       },
@@ -771,7 +784,7 @@ app
       writeFileSync(pictureFile(picture), Buffer.from(data, 'base64'))
       return picture
     }
-    async function prepare(c, text, parallel = false, images = []) {
+    async function prepare(c, text, parallel = false, images = [], resent = false) {
       const id = c.id
       {
         const attached = attach(c, images)
@@ -813,6 +826,8 @@ app
             job.selected[index] = bot
           }
         }
+        // A Bot, or skipping permissions, takes a stream of its own.
+        if (!resent && (job.selected.length || !runner.tails.get(id)?.next)) await release(c)
         if (runner.active.has(id) || restoring.has(c.root)) throw Error(t('当前对话或文件恢复正在运行'))
         // An ordinary send builds on the rewound state, so the rewind can no longer be undone.
         return (resend = false) => {
@@ -835,6 +850,9 @@ app
     Object.assign(actions, {
       answer: (id, request, decision) => runner.answer(store.find(id), request, decision),
       stop: (id) => runner.stop(id),
+      // Without a task, all that run in the background.
+      endTasks: (id, task) => runner.endTasks(store.find(id), task),
+      taskOutput: (id, task) => runner.taskOutput(store.find(id), task),
       tree: (id, dir) => tree(store.find(id).root, dir),
       search: (id, term) => search(store.find(id).root, term),
       mentions: (id, term) => mentions(store.find(id).root, term),
@@ -943,7 +961,7 @@ app
         if (root && !store.projects.includes(root)) throw Error(t('请先添加项目'))
         if (runner.active.has(id) || restoring.has(c.root)) throw Error(t('请等待当前操作结束'))
         if (place(c) === root) return { chat: c, spare: [] }
-        await runner.tails.get(id)?.cut()
+        await release(c)
         const spare = blank(c) ? store.blanks(root).map((o) => o.id) : []
         const target = root || (c.events.length ? newFolder(c.title) : store.lobby)
         // A pending undo belongs to the old folder; it is cleared while that still applies.
@@ -1068,7 +1086,8 @@ app
           e.preventDefault()
           return putAway()
         }
-        if (!runner.active.size && !terminals.busy()) return
+        const tasks = store.chats.some((c) => c.background?.length)
+        if (!runner.active.size && !tasks && !terminals.busy()) return
         // The question belongs to the window, which may be put away.
         if (mac) present()
         const stops = dialog.showMessageBoxSync(win, {
@@ -1076,9 +1095,13 @@ app
             ? mac
               ? t('退出 Kiln 会停止所有正在运行的对话')
               : t('关闭窗口会停止所有正在运行的对话')
-            : mac
-              ? t('退出 Kiln 会停止终端里正在运行的命令')
-              : t('关闭窗口会停止终端里正在运行的命令'),
+            : tasks
+              ? mac
+                ? t('退出 Kiln 会停止正在运行的后台任务')
+                : t('关闭窗口会停止正在运行的后台任务')
+              : mac
+                ? t('退出 Kiln 会停止终端里正在运行的命令')
+                : t('关闭窗口会停止终端里正在运行的命令'),
           buttons: [t('继续运行'), mac ? t('停止并退出') : t('停止并关闭')],
           cancelId: 0,
         })
@@ -1091,7 +1114,7 @@ app
     app.on('window-all-closed', () => app.quit())
     app.on('will-quit', () => {
       terminals.stop()
-      for (const id of [...runner.active.keys(), ...runner.tails.keys()]) runner.stop(id)
+      for (const id of [...runner.active.keys(), ...runner.tails.keys()]) runner.stop(id, true)
     })
     open()
   })

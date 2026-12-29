@@ -1401,7 +1401,7 @@ function activity(events: Item[]) {
   return { text: events.at(-1)?.kind === 'assistant' ? t('正在回复') : t('思考中'), start }
 }
 // The time, each second.
-function useNow() {
+export function useNow() {
   const [now, tick] = useState(Date.now)
   useEffect(() => {
     const timer = setInterval(() => tick(Date.now()), 1000)
@@ -1409,51 +1409,7 @@ function useNow() {
   }, [])
   return now
 }
-const since = (now: number, time: number) => elapsed(Math.max(0, Math.floor((now - time) / 1000)))
-// What Claude left running in the background, on one line; it opens to each task and its command.
-export function Background({ list, stop }: { list: Task[]; stop: () => void }) {
-  const now = useNow()
-  const [open, show] = useState(false)
-  const [only] = list
-  const detail = list.length > 1 || !!only.command
-  return (
-    <div className="working background">
-      <Flex align="center" gap={8}>
-        <button
-          type="button"
-          className="now"
-          aria-expanded={detail ? open : undefined}
-          disabled={!detail}
-          onClick={() => show(!open)}
-        >
-          <SquareTerminal />
-          <span className="what">
-            {list.length > 1
-              ? t('{count} 个后台任务运行中', { count: list.length })
-              : t('后台运行中') + ' · ' + only.text}
-          </span>
-          <span className="took">{since(now, Math.min(...list.map((task) => task.time)))}</span>
-          {detail && <ChevronRight className={'turn ' + (open ? 'open' : '')} />}
-        </button>
-        <Button type="text" size="small" onClick={stop}>
-          {t('停止')}
-        </Button>
-      </Flex>
-      {open &&
-        list.map((task) => (
-          <div key={task.id}>
-            {list.length > 1 && (
-              <Flex gap={8} className="task">
-                <span className="what">{task.text}</span>
-                <span className="took">{since(now, task.time)}</span>
-              </Flex>
-            )}
-            {task.command && <Code text={task.command} language="shell" />}
-          </div>
-        ))}
-    </div>
-  )
-}
+export const since = (now: number, time: number) => elapsed(Math.max(0, Math.floor((now - time) / 1000)))
 // The line under a running turn: what it is doing and how long that step has taken, or that it
 // waits for the user. The chevron opens the arguments of the call in progress.
 export function Working({ events, waiting }: { events: Item[]; waiting: boolean }) {

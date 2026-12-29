@@ -10,6 +10,9 @@ All notable changes to Kiln are recorded here. The format follows
 
 - ⌘W no longer closes the window, which was easily done by mistake. It still closes an open file in the file panel and a
   tab in the terminal; the window has its red button.
+- What Claude leaves running in the background no longer keeps the conversation busy. Once Claude has replied you can
+  write, switch the model or fork as usual. The tasks are behind a button at the top right, with what each prints, and
+  can be stopped one by one. Stopping a reply leaves them running, and a session with tasks is marked in the sidebar.
 
 ## [0.4.0] - 2026-12-28
 

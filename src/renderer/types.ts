@@ -72,7 +72,8 @@ export type Model = {
   supportsEffort?: boolean
   supportedEffortLevels?: string[]
 }
-export type Task = { id: string; text: string; time: number; command?: string }
+// agent: a subagent, which prints nothing.
+export type Task = { id: string; text: string; time: number; command?: string; agent?: boolean }
 export type Chat = {
   id: string
   // The folder Claude works in. A loose conversation belongs to no project and has a folder of its own.
@@ -100,9 +101,8 @@ export type Chat = {
   redo?: { uuid: string; scope?: string }
   // Set while the account is near or at its usage limit.
   limit?: { status: string; resets?: number; used?: number; type?: string }
-  // What Claude left running in the background, and whether its turn only waits for that.
+  // What Claude left running in the background, which outlasts the turn.
   background?: Task[]
-  resting?: boolean
   // What Claude Code guesses the user will ask next, after the last turn.
   suggestion?: string
   queue?: { id: string; text: string; parallel?: boolean; now?: boolean; images?: Picture[] }[]
