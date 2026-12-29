@@ -4,6 +4,7 @@ import { existsSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync
 import { readdir, readFile, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { stripVTControlCharacters } from 'node:util'
 import { expire } from './store.mjs'
 import { keep } from './files.mjs'
 import { t, either } from '../shared/i18n.mjs'
@@ -565,9 +566,15 @@ export class Runner {
   active = new Map()
   approvals = new Map()
   teams = new Map()
-  // Turns that are over for the user but whose stream stays open for the suggested next prompt.
-  // cut() ends one at once and resolves when it has wound down.
+  // Turns that are over but whose stream stays open: for the suggested next prompt, or for as long as
+  // tasks run in the background, which end with it. cut() ends one at once and resolves when it has
+  // wound down. held says that it is there for tasks; next() then runs another turn on the same stream,
+  // and is missing when that takes a new one. adapt() passes on a changed model, effort or mode.
   tails = new Map()
+  // How to stop a running turn without its background tasks: returns whether it could.
+  brakes = new Map()
+  // The SDK query of each chat with an open stream.
+  feeds = new Map()
   // The open input of each running chat, for messages sent while it runs.
   inputs = new Map()
   // The last point of each running turn with no call left open, where a fork can start: the SDK
@@ -578,9 +585,34 @@ export class Runner {
     this.invoke = invoke
     this.info = info
   }
-  stop(id) {
+  // Ends the turn. What runs in the background goes on, unless all is to end.
+  stop(id, all = false) {
+    const tail = this.tails.get(id)
+    if (!all) {
+      if (tail?.held) return this.dismiss(id)
+      if (this.brakes.get(id)?.()) return
+    }
     this.active.get(id)?.abort()
-    void this.tails.get(id)?.cut()
+    void tail?.cut()
+  }
+  dismiss(id) {
+    for (const item of this.approvals.values())
+      if (item.chat.id === id) item.complete({ action: 'cancel' })
+  }
+  // Stops one background task, or all of them.
+  async endTasks(chat, id) {
+    const feed = this.feeds.get(chat.id)
+    const ids = (chat.background ?? []).map((task) => task.id).filter((task) => !id || task === id)
+    await Promise.all(ids.map((task) => feed?.stopTask(task)))
+  }
+  // The end of what a background command has printed. Subagents have nothing to show.
+  async taskOutput(chat, id) {
+    if (!chat.background?.some((task) => task.id === id)) return ''
+    const answer = await this.feeds
+      .get(chat.id)
+      ?.getTaskOutput?.(id)
+      .catch(() => undefined)
+    return stripVTControlCharacters(answer?.output ?? '')
   }
   // Hands a message to the turn in progress: Claude reads it after the step it is on, without
   // starting over. Returns false when this run cannot take one, so the caller can queue it instead.
@@ -662,7 +694,9 @@ export class Runner {
         }
         this.approvals.delete(id)
         signal.removeEventListener('abort', cancel)
-        if (!chat.events.some((e) => e.kind === 'request' && !e.reply)) chat.status = 'busy'
+        if (!chat.events.some((e) => e.kind === 'request' && !e.reply))
+          // A background task can ask too, after the turn.
+          chat.status = this.active.has(chat.id) ? 'busy' : 'done'
         this.notify(chat)
         resolve(
           ok
@@ -686,21 +720,17 @@ export class Runner {
   async run(chat, prompt, config, job = {}) {
     // A new turn does not wait for the last one's suggestion. Without one it starts at once, so a
     // stop right after the send still finds it.
+    const selected = job.selected ?? (job.bot ? [job.bot] : [])
+    const reports = selected.length ? '' : pending(chat.events)
+    const given = prompt.startsWith('/')
+      ? { background: reports, images: job.images }
+      : { task: withReports(prompt, reports), images: job.images }
     const tail = this.tails.get(chat.id)
+    // With tasks in the background their stream takes the turn, as ending it would end them.
+    if (!selected.length && tail?.next) return tail.next(prompt, given)
     if (tail) await tail.cut()
     if (this.active.has(chat.id)) throw Error(t('对话正在运行'))
-    const selected = job.selected ?? (job.bot ? [job.bot] : [])
-    if (!selected.length) {
-      const reports = pending(chat.events)
-      return this.single(
-        chat,
-        prompt,
-        config,
-        prompt.startsWith('/')
-          ? { background: reports, images: job.images }
-          : { task: withReports(prompt, reports), images: job.images },
-      )
-    }
+    if (!selected.length) return this.single(chat, prompt, config, given)
     const parallel = job.parallel && selected.length > 1
     const controller = new AbortController()
     const team = new Map()
@@ -858,17 +888,19 @@ export class Runner {
     this.active.set(chat.id, controller)
     // i18n: zh, the default title in either language
     if (!chat.events.length && either(chat.title, '新对话')) chat.title = opening(prompt) || t('图片')
-    const turn = {
+    const asks = (text, pictures) => ({
       kind: 'user',
-      text: prompt,
+      text,
       time: Date.now(),
       bot: bot ? { name: bot.name, id: bot.id, model: bot.model } : undefined,
-      images: stored(images),
-    }
+      images: stored(pictures),
+    })
+    let turn = asks(prompt, images)
     // The prompt is a stream that stays open until the result: approvals need the channel, and
     // messages sent meanwhile travel on it.
-    const said = (text, pictures) => ({
+    const said = (text, pictures, uuid) => ({
       type: 'user',
+      uuid,
       session_id: '',
       parent_tool_use_id: null,
       message: {
@@ -885,6 +917,7 @@ export class Runner {
     const waiting = []
     // Sent while running, and not yet seen by Claude.
     const steers = []
+    const sent = new WeakMap() // the id each was sent under, to take it back
     let closed = false
     let wake = Promise.withResolvers()
     const answered = {
@@ -907,7 +940,8 @@ export class Runner {
         push: (event, pictures) => {
           resume()
           steers.push(event)
-          waiting.push(said(event.text, pictures))
+          sent.set(event, randomUUID())
+          waiting.push(said(event.text, pictures, sent.get(event)))
           wake.resolve()
         },
       }
@@ -934,10 +968,18 @@ export class Runner {
     const tailing = !bot && !separate
     const over = Promise.withResolvers()
     delete chat.suggestion
-    // The CLI takes its background tasks with it when its input closes, so a turn that leaves some
-    // running is not over: it rests until Claude, told that they ended, has said the rest.
-    // chat.background is what runs, for the interface; chat.resting, that only that is waited for.
+    // The CLI takes its background tasks with it when its input closes, so the stream of a turn that
+    // leaves some running is held open past the turn's end. Claude, told that they ended, goes on with
+    // it; and the turns sent meanwhile run on it too. chat.background is what runs, for the interface.
     const shellCommands = new Map()
+    let parked = false // the turn is over, the stream open
+    let held = false // and that for background tasks, or for what Claude says on their end
+    let idling = false // a Bot's turn, which others wait for, is not over before its tasks are
+    let interrupted = false
+    let forcing
+    let asked // the id of a prompt sent on a held stream
+    let ended = Promise.withResolvers()
+    let feed
     let closing
     const closeIn = (time) => {
       clearTimeout(closing)
@@ -946,15 +988,121 @@ export class Runner {
     // Claude is at work again, on the end of a task or on a message sent meanwhile. A task can also
     // end just as the turn does, so this takes back a turn that already read as done.
     const resume = () => {
-      if (!chat.resting && !this.tails.has(chat.id)) return
+      if (!parked && !idling) return
+      begin()
+      turn.woke = Date.now()
+      delete turn.halted
+    }
+    const begin = () => {
       clearTimeout(closing)
-      delete chat.resting
+      parked = held = idling = finished = interrupted = refused = false
       this.tails.delete(chat.id)
       this.active.set(chat.id, controller)
       if (inlet && !closed) this.inputs.set(chat.id, inlet)
-      finished = false
-      turn.woke = Date.now()
       chat.status = 'busy'
+    }
+    // The turn is over, and the stream stays open.
+    const park = (status) => {
+      clearTimeout(forcing)
+      parked = true
+      held = !!chat.background?.length
+      interrupted = refused = false
+      if (status !== 'done') {
+        turn.halted = true
+        for (const e of chat.events.slice(chat.events.indexOf(turn)))
+          if (e.kind === 'tool' && !e.state) Object.assign(e, { state: 'stopped', ended: Date.now() })
+      }
+      open.clear()
+      musing = partial = undefined
+      chat.status = status
+      chat.updated = Date.now()
+      this.active.delete(chat.id)
+      this.inputs.delete(chat.id)
+      this.steps.delete(chat.id)
+      this.tails.set(chat.id, tail)
+      if (!held) closeIn(8000)
+      ended.resolve()
+    }
+    // What the stream was last told; the mode is told anew each time, as Claude Code changes it too.
+    const set = { model: chat.model, effort: chat.effort, bypass: chat.mode === 'bypassPermissions' }
+    const adapt = async () => {
+      const { model, effort, mode } = chat
+      if (model !== set.model) await feed.setModel?.(model || config?.model)
+      set.model = model
+      if (effort !== set.effort) await feed.applyFlagSettings?.({ effortLevel: effort || null })
+      set.effort = effort
+      await feed.setPermissionMode?.(mode)
+    }
+    const next = async (text, { task = text, images = [] } = {}) => {
+      begin()
+      ended = Promise.withResolvers()
+      const { promise } = ended
+      const id = (asked = randomUUID())
+      if (chat.tasks?.every((t) => t.status === 'completed')) delete chat.tasks
+      delete chat.suggestion
+      turn = asks(text, images)
+      chat.events.push(turn)
+      chat.updated = Date.now()
+      this.notify(chat)
+      try {
+        await adapt()
+        // It may have been stopped meanwhile.
+        if (!parked && asked === id) {
+          waiting.push(said(task, images, id))
+          wake.resolve()
+        }
+      } catch (e) {
+        chat.events.push({ kind: 'notice', text: redact(e.message) })
+        park('error')
+        this.notify(chat)
+      }
+      return promise
+    }
+    const tail = {
+      cut: () => (controller.abort(), over.promise),
+      adapt,
+      get held() {
+        return held
+      },
+      // Skipping permissions has to be allowed from the start.
+      get next() {
+        return held && !closed && (set.bypass || chat.mode !== 'bypassPermissions') ? next : undefined
+      },
+    }
+    // Stops the turn alone. Messages Claude has not seen are taken back into the queue.
+    const brake = () => {
+      if (!tailing || !chat.background?.length || !feed?.interrupt) return false
+      if (interrupted) return true
+      interrupted = true
+      const back = (id) => feed.cancelAsyncMessage?.(id).catch(() => false) ?? false
+      const task = async () => {
+        const kept = []
+        for (const e of steers.slice()) if (await back(sent.get(e))) kept.push(e)
+        for (const e of kept) steers.splice(steers.indexOf(e), 1)
+        chat.events = chat.events.filter((e) => !kept.includes(e))
+        if (kept.length) requeue(kept)
+        const unseen = asked && !turn.checkpoint
+        const waits = waiting.findIndex((m) => m.uuid === asked)
+        if (waits >= 0) waiting.splice(waits, 1)
+        if (unseen && (waits >= 0 || (await back(asked)))) {
+          if (parked) return
+          turn.checkpoint = 'unsent:' + randomUUID()
+          asked = undefined
+          park('idle')
+          return this.notify(chat)
+        }
+        this.dismiss(chat.id)
+        await feed.interrupt()
+      }
+      forcing = setTimeout(() => controller.abort(), 6000).unref()
+      task().catch(() => controller.abort())
+      return true
+    }
+    const requeue = (list) => {
+      chat.queue = [
+        ...list.map((e) => ({ id: randomUUID(), text: e.text, images: e.images, now: e.now })),
+        ...(chat.queue ?? []),
+      ]
     }
     // i18n: zh, the mark that stands for a key in the record
     const redact = (s) => (config?.key ? String(s).replaceAll(config.key, '[密钥]') : String(s))
@@ -1015,11 +1163,13 @@ export class Runner {
           if (!stop) return answer
           // The CLI ends the turn itself; the abort is only for one that carries on regardless.
           refused = true
-          setTimeout(() => controller.abort(), 4000).unref()
+          forcing = setTimeout(() => controller.abort(), 4000).unref()
           return { ...answer, interrupt: true }
         },
       }
-      const feed = this.invoke({ prompt: input, options })
+      feed = this.invoke({ prompt: input, options })
+      this.feeds.set(chat.id, feed)
+      this.brakes.set(chat.id, brake)
       for await (const msg of feed) {
         if (signal.aborted) break
         if (msg.type === 'system' && msg.subtype === 'init') {
@@ -1052,12 +1202,19 @@ export class Runner {
           chat.background = msg.tasks
             .filter((task) => !task.ambient)
             .map((task) => ({
-              ...(before.get(task.task_id) ?? { id: task.task_id, time: Date.now() }),
+              ...(before.get(task.task_id) ?? {
+                id: task.task_id,
+                time: Date.now(),
+                agent: task.task_type === 'local_agent' || undefined,
+              }),
               text: redact(task.description),
             }))
-          if (chat.background.length) clearTimeout(closing)
-          // Claude is told next and goes on. Should it not be, the turn ends here.
-          else if (chat.resting) closeIn(10000)
+          if (chat.background.length) {
+            clearTimeout(closing)
+            held = parked
+          }
+          // Claude is told next and goes on. Should it not be, the stream ends here.
+          else if (held || idling) closeIn(10000)
         } else if (msg.type === 'system' && msg.subtype === 'task_started') {
           const task = chat.background?.find((task) => task.id === msg.task_id)
           const command = shellCommands.get(msg.tool_use_id)
@@ -1204,7 +1361,12 @@ export class Runner {
           else delete chat.limit
         } else if (msg.type === 'result') {
           // A message that arrived too late for this turn gets a turn of its own on the same stream.
-          if (steers.length && !msg.is_error && msg.subtype === 'success') {
+          const failed = msg.is_error || msg.subtype !== 'success'
+          // So does a prompt sent just as Claude went on by itself, or while it was told of a task's end:
+          // that was the end of what it said to that.
+          const aside = msg.origin?.kind === 'task-notification'
+          const later = !turn.checkpoint && (aside || (asked && !turn.text.startsWith('/')))
+          if (!failed && (steers.length || later)) {
             this.notify(chat)
             continue
           }
@@ -1212,46 +1374,46 @@ export class Runner {
             const max = msg.modelUsage?.[chat.context.model]?.contextWindow
             if (max) chat.context.raw_max_tokens = max
           }
-          if (msg.is_error || msg.subtype !== 'success')
-            throw Error(msg.result || msg.errors?.join('\n') || msg.subtype)
-          if (chat.events.at(-1)?.kind === 'user' && msg.result)
+          const tasks = !!chat.background?.length
+          const halt = refused || (interrupted && failed)
+          if (failed) {
+            const text = msg.result || msg.errors?.join('\n') || msg.subtype
+            if (!tasks || !tailing) throw Error(text)
+            if (!halt) chat.events.push({ kind: 'notice', text: redact(text) })
+          } else if (chat.events.at(-1)?.kind === 'user' && msg.result)
             chat.events.push({ kind: 'assistant', text: redact(msg.result), time: Date.now() })
           finished = true
-          if (chat.background?.length && !refused) chat.resting = true
-          else if (tailing && !refused) {
-            chat.status = 'done'
-            this.active.delete(chat.id)
-            this.inputs.delete(chat.id)
-            this.tails.set(chat.id, {
-              cut: () => (controller.abort(), over.promise),
-            })
-            closeIn(8000)
-          } else answered.resolve()
+          if (tailing && (tasks || !refused)) park(halt ? 'idle' : failed ? 'error' : 'done')
+          else if (tasks && !refused) idling = true
+          else answered.resolve()
         } else if (msg.type === 'prompt_suggestion') {
           // One that comes while the turn goes on is a guess from before its end.
           if (!this.tails.has(chat.id)) continue
           const text = String(msg.suggestion ?? '').trim()
           if (text) chat.suggestion = redact(text).slice(0, 300)
-          answered.resolve()
+          if (!held) answered.resolve()
         } else continue
         await entitle(chat, this.info)
         this.notify(chat)
       }
       await entitle(chat, this.info)
+      if (parked) return
       if (!finished) throw Error(t('连接意外中断'))
       chat.status = 'done'
     } catch (e) {
-      // Cutting the wait for a suggestion short does not undo a finished turn.
+      // The end of the stream does not undo a finished turn.
+      if (parked) return
       if (finished && !refused) chat.status = 'done'
       else {
-        chat.status = signal.aborted || refused ? 'idle' : 'error'
+        const stopped = refused || interrupted || signal.aborted
+        chat.status = stopped ? 'idle' : 'error'
         // Stopping is its own answer: the turn just ends where it was, without a notice.
-        if (!refused && !signal.aborted) chat.events.push({ kind: 'notice', text: redact(e.message) })
+        if (!stopped) chat.events.push({ kind: 'notice', text: redact(e.message) })
       }
     } finally {
       const status = chat.status
       // A turn that did not run to its end keeps its plan in view, where it stopped.
-      if (refused || status !== 'done') turn.halted = true
+      if (!parked && (refused || status !== 'done')) turn.halted = true
       // Calls still open when the run ends will not finish now.
       for (const e of chat.events.slice(chat.events.indexOf(turn)))
         if (e.kind === 'tool' && !e.state) Object.assign(e, { state: 'stopped', ended: Date.now() })
@@ -1261,26 +1423,26 @@ export class Runner {
         turn.checkpoint = 'unsent:' + randomUUID()
       answered.resolve()
       clearTimeout(closing)
+      clearTimeout(forcing)
       delete chat.background
-      delete chat.resting
       for (const item of this.approvals.values())
         if (item.chat === chat) item.complete({ action: 'cancel' })
       chat.status = status
       // What Claude never got to see waits in the queue, first in line.
       if (steers.length) {
         chat.events = chat.events.filter((e) => !steers.includes(e))
-        chat.queue = [
-          ...steers.map((e) => ({ id: randomUUID(), text: e.text, images: e.images, now: e.now })),
-          ...(chat.queue ?? []),
-        ]
+        requeue(steers)
       }
       this.inputs.delete(chat.id)
       this.steps.delete(chat.id)
       expire(chat)
       this.active.delete(chat.id)
       this.tails.delete(chat.id)
-      chat.updated = Date.now()
+      this.feeds.delete(chat.id)
+      this.brakes.delete(chat.id)
+      if (!parked) chat.updated = Date.now()
       this.notify(chat)
+      ended.resolve()
       over.resolve()
     }
   }

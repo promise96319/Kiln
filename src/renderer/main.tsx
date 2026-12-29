@@ -28,13 +28,13 @@ import {
   Monitor,
   Server,
   ArrowUpToLine,
+  Activity,
 } from 'lucide-react'
 import {
   Message,
   Changes,
   changed,
   Todos,
-  Background,
   Working,
   Rewound,
   Restored,
@@ -47,6 +47,7 @@ import { place, placeItems, placeName, placeOf } from './Places'
 import { Composer } from './Composer'
 import { Usage, usePlanUsage, type Window } from './Usage'
 import { Find } from './Find'
+import { Tasks } from './Tasks'
 import { Rewind, SettingsPage } from './Dialogs'
 import { fileReference } from '../shared/bots.mjs'
 import { BotBadge, BotEditor, Byline, RunHeader, states as botStates } from './Bots'
@@ -417,6 +418,7 @@ function Conversation({ chat, shared }: { chat: Chat; shared: Shared }) {
               onClick={(e) => shared.menu(e, id)}
             />
             <span className="grow" />
+            {!!chat.background?.length && <Tasks chat={id} tasks={chat.background} />}
             <Button
               type="text"
               title={terminal ? t('收起终端') : t('显示终端')}
@@ -533,18 +535,10 @@ function Conversation({ chat, shared }: { chat: Chat; shared: Shared }) {
                       {running(chat) && (
                         <div className="live">
                           {plan && <Todos list={plan} />}
-                          {!(chat.resting && chat.background?.length) && (
-                            <Working
-                              events={turn ? chat.events.slice(chat.events.indexOf(turn)) : []}
-                              waiting={chat.status === 'waiting'}
-                            />
-                          )}
-                          {!!chat.background?.length && (
-                            <Background
-                              list={chat.background}
-                              stop={() => call('stop', id).catch(report)}
-                            />
-                          )}
+                          <Working
+                            events={turn ? chat.events.slice(chat.events.indexOf(turn)) : []}
+                            waiting={chat.status === 'waiting'}
+                          />
                         </div>
                       )}
                     </div>
@@ -1063,6 +1057,12 @@ function App() {
             }}
           >
             <span className="threadTitle">{titleOf(c)}</span>
+            {!!c.background?.length && (
+              <Activity
+                className="threadTasks"
+                aria-label={t('{count} 个后台任务运行中', { count: c.background.length })}
+              />
+            )}
             {dot(c) && <span className={'threadDot ' + dot(c)} aria-label={states[dot(c)]} />}
             <Button
               type="text"
@@ -1486,7 +1486,7 @@ function App() {
             {t('将永久删除“{title}”的消息记录和本机保存的 Claude Code 会话历史，项目文件不受影响。', {
               title: titleOf(dialog),
             })}
-            {running(dialog) && t('正在执行的任务会先停止。')}
+            {(running(dialog) || !!dialog.background?.length) && t('正在执行的任务会先停止。')}
             {t('此操作无法撤销。')}
           </>
         )}

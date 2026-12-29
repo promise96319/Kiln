@@ -46,10 +46,11 @@ export class Store {
         delete chat.archived
         this.save(chat)
       }
+      // Background tasks end with Kiln. resting was written until 0.4.0.
+      delete chat.background
+      delete chat.resting
       if (['busy', 'waiting'].includes(chat.status)) {
         chat.status = 'idle'
-        delete chat.background
-        delete chat.resting
         expire(chat)
         chat.events.push({ kind: 'notice', tone: 'warn', text: t('上次运行中断，可发送消息继续。') })
         this.save(chat)

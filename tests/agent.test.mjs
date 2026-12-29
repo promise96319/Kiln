@@ -1100,11 +1100,10 @@ test(
     const runner = new Runner((c) => {
       const req = c.events.findLast((e) => e.kind === 'request' && !e.reply)
       if (c.status === 'waiting' && req) runner.answer(c, req.id, { action: 'allow' })
-      if (c.resting && c.background.length) rested ??= structuredClone(c)
+      if (c.status === 'done' && c.background?.length) rested ??= structuredClone(c)
     })
     t.signal.addEventListener('abort', () => runner.stop(chat.id))
     await runner.run(chat, '后台运行 2 秒', config)
-    assert.equal(rested.status, 'busy')
     assert.equal(rested.events.at(-1).text, '命令已在后台运行')
     assert.deepEqual(
       rested.background.map((task) => [task.text, task.command]),
@@ -1113,10 +1112,10 @@ test(
     assert.equal(chat.status, 'done', JSON.stringify(chat.events).slice(-1000))
     assert.equal(chat.events.at(-1).text, '后台命令已跑完')
     assert.equal(chat.events.filter((e) => e.kind === 'user').length, 1)
-    assert.equal('background' in chat || 'resting' in chat, false)
+    assert.equal('background' in chat, false)
   },
 )
-test('while only background tasks run, a message starts Claude at once and a stop ends the turn', async () => {
+test('background tasks outlast their turn: more turns run beside them, and a stop leaves them', async () => {
   const say = (text) => ({
     type: 'assistant',
     uuid: text,
@@ -1131,40 +1130,116 @@ test('while only background tasks run, a message starts Claude at once and a sto
   })
   const pause = () => new Promise((resolve) => setTimeout(resolve, 20))
   const chat = sample('rest')
+  const told = []
+  let streams = 0
+  let halt
   const runner = new Runner(
     () => {},
-    async function* ({ options, prompt }) {
-      const first = await prompt.next()
-      yield* [init, { ...first.value, isReplay: true, uuid: 'u1' }]
-      yield* [tasks('server', 'watcher'), say('一'), result]
-      // A guess at the next prompt must not close the input under the task.
-      yield { type: 'prompt_suggestion', suggestion: '太早' }
-      const next = await prompt.next()
-      yield* [init, { ...next.value, isReplay: true, uuid: 'u2' }, say('二'), result]
-      await new Promise((resolve) =>
-        options.abortController.signal.addEventListener('abort', resolve, { once: true }),
-      )
+    ({ options, prompt }) => {
+      streams++
+      const feed = (async function* () {
+        const echo = (m) => ({ ...m, isReplay: true, uuid: m.uuid ?? 'u1' })
+        const start = (await prompt.next()).value
+        // First comes an answer to a task that ended with the stream before.
+        yield* [init, { ...result, num_turns: 0, origin: { kind: 'task-notification' } }]
+        await pause()
+        assert.equal(chat.status, 'busy')
+        yield* [init, echo(start)]
+        yield* [tasks('server', 'build', 'watcher'), say('一'), result]
+        // A guess at the next prompt must not close the input under the tasks.
+        yield { type: 'prompt_suggestion', suggestion: '接着来' }
+        yield* [init, echo((await prompt.next()).value), say('二'), result]
+        // Stopped half way.
+        yield* [init, echo((await prompt.next()).value), say('三')]
+        await halt.promise
+        yield { type: 'result', subtype: 'error_during_execution', is_error: true, errors: ['x'] }
+        // A task ends, and Claude goes on by itself.
+        yield tasks('server')
+        await pause()
+        yield* [init, say('四')]
+        await pause()
+        yield result
+        await new Promise((resolve) =>
+          options.abortController.signal.addEventListener('abort', resolve, { once: true }),
+        )
+      })()
+      return Object.assign(feed, {
+        interrupt: async () => halt.resolve(),
+        cancelAsyncMessage: async (id) => (told.push(['cancel', id]), false),
+        setModel: async (model) => told.push(['model', model]),
+        setPermissionMode: async (mode) => told.push(['mode', mode]),
+        applyFlagSettings: async ({ effortLevel }) => told.push(['effort', effortLevel]),
+        stopTask: async (id) => told.push(['stop', id]),
+        getTaskOutput: async () => ({ output: '\x1b[32mready\x1b[0m\n' }),
+      })
     },
   )
-  const run = runner.run(chat, '开始', cfg)
+  halt = Promise.withResolvers()
+  const over = runner.run(chat, '开始', cfg)
   await pause()
-  assert.equal(chat.resting, true)
-  assert.equal(chat.status, 'busy')
-  assert.deepEqual(
-    chat.background.map((task) => task.id),
-    ['server'],
-  )
-  assert.equal(chat.suggestion, undefined)
-  assert.equal(runner.steer(chat, '再来'), true)
-  assert.equal('resting' in chat, false)
   await pause()
-  assert.equal(chat.events.at(-1).text, '二')
-  assert.equal(chat.resting, true)
-  runner.stop(chat.id)
-  await run
   assert.equal(chat.status, 'done')
   assert.equal(runner.active.has(chat.id), false)
+  assert.deepEqual(
+    chat.background.map((task) => task.id),
+    ['server', 'build'],
+  )
+  assert.equal(chat.suggestion, '接着来')
+  assert.equal(await runner.taskOutput(chat, 'server'), 'ready\n')
+  assert.equal(await runner.taskOutput(chat, 'nowhere'), '')
+  // Stopping when nothing is said changes nothing.
+  runner.stop(chat.id)
+  assert.equal(chat.background.length, 2)
+
+  chat.model = 'other'
+  chat.effort = 'low'
+  await runner.run(chat, '再来', cfg)
+  assert.deepEqual(told.splice(0), [
+    ['model', 'other'],
+    ['effort', 'low'],
+    ['mode', chat.mode],
+  ])
+  assert.equal(chat.status, 'done')
+  assert.deepEqual(
+    chat.events.map((e) => e.text),
+    ['开始', '一', '再来', '二'],
+  )
+  // Each turn has its own place in the session, to go back to or fork from.
+  const [one, two] = chat.events.filter((e) => e.kind === 'user')
+  assert.deepEqual([one.tail, two.tail], ['一', '二'])
+  assert.ok(two.checkpoint && two.checkpoint !== one.checkpoint)
+
+  const third = runner.run(chat, '第三问', cfg)
+  await pause()
+  assert.equal(chat.status, 'busy')
+  assert.equal(chat.events.at(-1).text, '三')
+  runner.stop(chat.id)
+  await third
+  assert.equal(chat.status, 'idle')
+  assert.equal(chat.events.findLast((e) => e.kind === 'user').halted, true)
   assert.equal(chat.events.filter((e) => e.kind === 'notice').length, 0)
+  assert.equal(runner.tails.get(chat.id).held, true)
+  await new Promise((resolve) => setTimeout(resolve, 30))
+  assert.equal(chat.status, 'busy')
+  await pause()
+  assert.equal(chat.events.at(-1).text, '四')
+  assert.equal(chat.status, 'done')
+  assert.equal(streams, 1)
+
+  told.length = 0
+  await runner.endTasks(chat, 'server')
+  assert.deepEqual(told, [['stop', 'server']])
+  // Skipping permissions has to be allowed from the start, so it takes a stream of its own.
+  assert.ok(runner.tails.get(chat.id).next)
+  chat.mode = 'bypassPermissions'
+  assert.equal(runner.tails.get(chat.id).next, undefined)
+  // Once read it stays so when the stream closes.
+  chat.status = 'idle'
+  runner.stop(chat.id, true)
+  await over
+  assert.equal(chat.status, 'idle')
+  assert.equal('background' in chat, false)
+  assert.equal(runner.feeds.size + runner.tails.size + runner.active.size, 0)
 
   // A task that ends just as the turn does: Claude is told after the turn already read as done.
   const late = sample('late')

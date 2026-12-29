@@ -247,6 +247,62 @@ body {
 .side .gapBelow::before {
   bottom: -2px;
 }
+/* The background tasks, from their button over the conversation. */
+.tasksButton {
+  width: auto !important;
+  padding-inline: 6px !important;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.tasks .ant-popover-inner,
+.tasks .ant-popover-container {
+  width: min(420px, calc(100vw - 24px));
+  max-height: 60vh;
+  overflow: auto;
+}
+.tasksHead,
+.tasks .taskRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tasksHead {
+  justify-content: space-between;
+  min-height: 24px;
+  color: var(--ant-color-text-tertiary);
+  font-size: 12px;
+}
+.tasks .task {
+  padding: 8px 0;
+}
+.tasks .task + .task {
+  border-top: 1px solid var(--ant-color-border-secondary);
+}
+.tasks .what {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tasks .took {
+  color: var(--e-quiet);
+  font-variant-numeric: tabular-nums;
+}
+.tasks .codeblock {
+  margin: 8px 0 0;
+}
+.tasks .printed {
+  margin: 6px 0 0;
+  padding: 0 12px;
+  overflow: hidden;
+  color: var(--e-muted);
+  font-family: var(--ant-font-family-code);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .placeMenu .ant-dropdown-menu {
   max-height: 60vh;
   max-width: 280px;
@@ -276,6 +332,17 @@ body {
   height: 7px;
   margin: 0 8px;
   border-radius: 50%;
+}
+/* A conversation with something running in the background, whether or not Claude is at work. */
+.threadTasks {
+  flex: none;
+  width: 13px !important;
+  height: 13px !important;
+  margin: 0 5px;
+  color: var(--e-muted);
+}
+.threadTasks + .threadDot {
+  margin-inline-start: 0;
 }
 /* Grey has no hue to catch the eye, so it is a little larger; the margin keeps it in line. */
 .threadDot.busy {
@@ -2278,23 +2345,6 @@ body {
 }
 .stream .working .codeblock {
   margin: 8px 0 4px;
-}
-.stream .background .now .lucide:first-child {
-  flex: none;
-  width: 14px;
-  height: 14px;
-}
-.stream .background .now {
-  min-width: 0;
-}
-.stream .background .ant-btn {
-  flex: none;
-  color: var(--e-muted);
-  font-size: 13px;
-}
-.stream .background .task {
-  margin-top: 8px;
-  color: var(--e-muted);
 }
 .stream .working .dots {
   display: inline-flex;
