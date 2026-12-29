@@ -223,7 +223,7 @@ function Conversation({ chat, shared }: { chat: Chat; shared: Shared }) {
     })
   }
   // Whether the file panel is what the user is in: it was clicked or has the focus last, or a file was
-  // just opened there. ⌘W then closes the file shown (main.mjs), and the window otherwise.
+  // just opened there. ⌘W then closes the file shown (main.mjs).
   const [inFiles, setInFiles] = useState(false)
   useEffect(() => {
     const at = (e: Event) => setInFiles(!!(e.target as Element | null)?.closest?.('.files'))
