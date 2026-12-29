@@ -3,6 +3,7 @@ import {
   BrowserWindow,
   dialog,
   ipcMain,
+  Menu,
   nativeTheme,
   net,
   Notification,
@@ -143,6 +144,17 @@ app
       win.once('leave-full-screen', () => win.hide())
       win.setFullScreen(false)
     }
+    // The menus macOS gives every app, but for File: all it has is Close Window, and its ⌘W is too
+    // easily pressed by mistake. The window's own button still closes it.
+    if (mac)
+      Menu.setApplicationMenu(
+        Menu.buildFromTemplate([
+          { role: 'appMenu' },
+          { role: 'editMenu' },
+          { role: 'viewMenu' },
+          { role: 'windowMenu' },
+        ]),
+      )
     app.on('activate', present)
     app.on('second-instance', present)
     function broadcast(chat, partial = false) {
@@ -1031,13 +1043,11 @@ app
         inTerminal = inFile = false
         terminals.detach()
       })
-      // In a terminal ⌘W closes the tab, and in an open file that file; the menu macOS gives every app
-      // would close the window. The page of a file keeps its keys to itself, so this is told from here.
+      // ⌘W closes an open file, as it does a terminal's tab (Terminal.tsx), and never the window. The
+      // page of a file keeps its keys to itself, so this is told from here.
       win.webContents.on('before-input-event', (e, input) => {
         const close = mac && input.meta && input.key.toLowerCase() === 'w'
-        win.webContents.setIgnoreMenuShortcuts(close && inTerminal)
-        // Held down, it does not go on from the file to the window.
-        if (!close || inTerminal || (!inFile && !input.isAutoRepeat)) return
+        if (!close || inTerminal || !inFile) return
         e.preventDefault()
         if (input.type === 'keyDown' && !input.isAutoRepeat) win.webContents.send('closeFile')
       })

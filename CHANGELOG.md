@@ -6,6 +6,11 @@ All notable changes to Kiln are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- ⌘W no longer closes the window, which was easily done by mistake. It still closes an open file in the file panel and a
+  tab in the terminal; the window has its red button.
+
 ## [0.4.0] - 2026-12-28
 
 ### Added

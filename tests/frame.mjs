@@ -1038,9 +1038,23 @@ try {
   assert.equal(await page.locator('.ant-message-error').count(), 0)
   await restoreClip()
 
-  // ⌘W closes the file shown while the panel is what one is in. Elsewhere it is the window's, which
-  // the app's menu sees to. Playwright's own keys do not pass the main process, where ⌘W is caught.
+  // ⌘W closes the file shown while the panel is what one is in, and nothing elsewhere: no menu has it
+  // for the window. Playwright's own keys do not pass the main process, where ⌘W is caught.
   if (process.platform === 'darwin') {
+    const menu = await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu().items.map((top) => [
+        top.role,
+        top.submenu.items.map((item) => [item.role, item.accelerator]),
+      ]),
+    )
+    assert.deepEqual(
+      menu.map(([role]) => role),
+      ['appmenu', 'editmenu', 'viewmenu', 'windowmenu'],
+    )
+    const items = menu.flatMap(([, items]) => items)
+    assert.ok(items.some(([role]) => role === 'quit'))
+    assert.ok(items.some(([role]) => role === 'paste'))
+    assert.ok(!items.some(([role, key]) => role === 'close' || /\+W$/i.test(key ?? '')))
     const closeKey = () =>
       app.evaluate(({ BrowserWindow }) =>
         BrowserWindow.getAllWindows()[0].webContents.sendInputEvent({
@@ -1057,6 +1071,7 @@ try {
     await closeKey()
     await page.waitForTimeout(300)
     assert.equal(await open.count(), before)
+    assert.ok(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()))
     await panel.locator('.ant-tabs-tab-active .tabName').click()
     await page.waitForTimeout(100)
     await closeKey()
