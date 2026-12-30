@@ -1256,6 +1256,72 @@ try {
   await cell.scrollIntoViewIfNeeded()
   await snap('table')
 
+  step('a bar for each message, down the left of the conversation')
+  const rail = page.locator('.column .rail')
+  const bars = rail.locator('i')
+  const sentOnes = page.locator('.stream > article.user')
+  const sentCount = await sentOnes.count()
+  assert.ok(sentCount > 2, 'the conversation has a few messages')
+  assert.equal(await bars.count(), sentCount)
+  // How far a message stands below the top of the view.
+  const below = (nth) =>
+    sentOnes
+      .nth(nth)
+      .evaluate((e) => e.getBoundingClientRect().top - e.closest('.scroll').getBoundingClientRect().top)
+  const barAt = async (nth) => {
+    const spot = await bars.nth(nth).boundingBox()
+    return [spot.x + 2, spot.y + 1]
+  }
+  // Pointing shows the message and its reply; ⌘F does not find what is shown there.
+  await page.mouse.move(...(await barAt(sentCount - 1)))
+  const glance = rail.locator('.glance')
+  await glance.getByText('排版示例', { exact: true }).waitFor()
+  assert.ok((await glance.locator('span').innerText()).length > 10)
+  assert.equal(await page.locator('.scroll .glance').count(), 0)
+  await snap('rail')
+  await page.mouse.click(...(await barAt(0)))
+  await page.waitForFunction(() => document.querySelector('.rail i')?.classList.contains('seen'))
+  assert.ok((await below(0)) >= 0 && (await below(0)) < 60)
+  await page.getByRole('button', { name: /回到底部/ }).waitFor()
+  await page.mouse.click(...(await barAt(sentCount - 1)))
+  await page.waitForFunction(() =>
+    document.querySelector('.rail i:last-of-type')?.classList.contains('seen'),
+  )
+  assert.ok(Math.abs((await below(sentCount - 1)) - 24) < 2)
+  assert.equal(await bars.first().evaluate((e) => e.classList.contains('seen')), false)
+  // By the keyboard too.
+  await rail.getByRole('button').focus()
+  await page.keyboard.press('Home')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(() => document.querySelectorAll('.rail i')[1]?.classList.contains('seen'))
+  assert.ok(Math.abs((await below(1)) - 24) < 2)
+  await area.focus()
+  await page.mouse.move(600, 5)
+  await glance.waitFor({ state: 'detached' })
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.waitForTimeout(400)
+  await page.mouse.move(...(await barAt(1)))
+  await glance.waitFor()
+  await page.waitForTimeout(250)
+  await snap('rail-dark')
+  await page.emulateMedia({ colorScheme: null })
+  // Beside narrow margins the bars stay clear of the text.
+  const files = page.getByTitle('显示文件面板')
+  const showFiles = await files.isVisible()
+  if (showFiles) await files.click()
+  await page.waitForTimeout(400)
+  const edges = await page.evaluate(() => ({
+    bar: Math.max(
+      ...[...document.querySelectorAll('.rail i')].map((e) => e.getBoundingClientRect().right),
+    ),
+    text: document.querySelector('.stream').getBoundingClientRect().left,
+  }))
+  assert.ok(edges.bar <= edges.text, JSON.stringify(edges))
+  await page.mouse.move(600, 5)
+  await snap('rail-narrow')
+  if (showFiles) await page.getByTitle('收起文件面板').click()
+
   step('what a message offers under the pointer')
   const asked = page.locator('.stream article.user').last()
   const hint = page.locator('.actHint:not(.ant-tooltip-hidden)')

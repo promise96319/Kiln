@@ -520,6 +520,80 @@ body {
   background: var(--e-chip) !important;
   box-shadow: 0 3px 14px var(--e-shadow) !important;
 }
+/* A bar for each message sent, down the left of the conversation. The ones in view are darker, and those
+   around the pointer grow. */
+.rail {
+  position: absolute;
+  z-index: 2;
+}
+.rail i {
+  position: absolute;
+  left: 0;
+  width: var(--long);
+  height: 2px;
+  border-radius: 1px;
+  background: var(--ant-color-text);
+  opacity: 0.2;
+  transform: translateY(-50%) scaleX(0.34);
+  transform-origin: left;
+  transition:
+    transform 0.15s,
+    opacity 0.15s;
+}
+.rail i.seen {
+  opacity: 0.65;
+}
+.rail i.off {
+  transform: translateY(-50%) scaleX(0.42);
+}
+.rail i.by {
+  transform: translateY(-50%) scaleX(0.67);
+}
+.rail i.at {
+  opacity: 0.9;
+  transform: translateY(-50%);
+}
+.rail button {
+  position: absolute;
+  left: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.rail button:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--ant-color-primary);
+}
+.rail .glance {
+  position: absolute;
+  left: calc(var(--long) + 10px);
+  width: 320px;
+  padding: 10px 12px;
+  border: 1px solid var(--ant-color-border);
+  border-radius: 10px;
+  background: var(--e-raised);
+  box-shadow: 0 6px 25px var(--e-shadow);
+  font-size: 13px;
+  line-height: 1.5;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.rail .glance b {
+  display: block;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rail .glance span {
+  display: -webkit-box;
+  margin-top: 4px;
+  overflow: hidden;
+  color: var(--ant-color-text-secondary);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
 .findbar {
   position: absolute;
   top: 8px;
