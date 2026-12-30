@@ -47,6 +47,7 @@ import { place, placeItems, placeName, placeOf } from './Places'
 import { Composer } from './Composer'
 import { Usage, usePlanUsage, type Window } from './Usage'
 import { Find } from './Find'
+import { Rail } from './Rail'
 import { Tasks } from './Tasks'
 import { Rewind, SettingsPage } from './Dialogs'
 import { fileReference } from '../shared/bots.mjs'
@@ -545,6 +546,12 @@ function Conversation({ chat, shared }: { chat: Chat; shared: Shared }) {
                   </Where.Provider>
                 )}
               </div>
+              {!empty && (
+                <Rail
+                  scroll={scroll}
+                  prompts={chat.events.filter((e) => e.kind === 'user').map((e) => e.text ?? '')}
+                />
+              )}
               {away && (
                 <Button
                   shape="round"

@@ -204,6 +204,7 @@ export default {
   复制路径: 'Copy path',
   关闭文件: 'Close file',
   刷新: 'Refresh',
+  '跳到消息：{text}': 'Go to message: {text}',
   大纲: 'Outline',
   展开大纲: 'Show outline',
   收起大纲: 'Hide outline',

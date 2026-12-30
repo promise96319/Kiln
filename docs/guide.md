@@ -42,6 +42,11 @@ the filter hides tests, lock files and generated files. It stays on until you tu
 
 A Markdown file in the file panel has an outline: open it with the button over the top right corner, and click a heading to go there.
 
+## Moving through a conversation
+
+Down the left of a conversation is a bar for each message you sent; the darker ones are in view. Point at a bar to see
+the message and its reply, and click to go there. In a very long conversation, messages next to each other share a bar.
+
 ## Projects and sessions
 
 A new session starts without a project. Choose one below the message box, or use the + beside a project
