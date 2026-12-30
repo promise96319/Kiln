@@ -107,12 +107,14 @@ const kindOf = (tool: Item): Kind => {
   const kind = named[tool.name || ''] ?? 'other'
   return kind === 'write' && tool.state === 'done' && !created(tool) ? 'edit' : kind
 }
-// mcp__claude_ai_Google_Drive__search_files is the server Google Drive's "search files".
+// mcp__claude_ai_Google_Drive__search_files is the server Google Drive's "search files". The browser
+// tools say the browser's name: mcp__claude-in-chrome__read_page is Chrome's "read page".
 export function toolName(name = '') {
   const m = /^mcp__(.+?)__(.+)$/.exec(name)
   if (!m) return name
   const words = (s: string) => s.replace(/_+/g, ' ').trim()
-  return t('{server}：{tool}', { server: words(m[1].replace(/^claude_ai_/, '')), tool: words(m[2]) })
+  const server = m[1] === 'claude-in-chrome' ? 'Chrome' : words(m[1].replace(/^claude_ai_/, ''))
+  return t('{server}：{tool}', { server, tool: words(m[2]) })
 }
 // The stored arguments are cut off when long, and then there is nothing to read from them.
 export function args(tool: Item): Record<string, unknown> {

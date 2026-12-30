@@ -101,6 +101,8 @@ Claude 把命令放到后台运行时，右上角会出现一个带数量的按�
 
 设置在左下角，包括界面语言（English 或简体中文）、外观、系统通知、是否允许「跳过权限」，以及 Kiln 找到的 Claude Code。外观默认跟随系统，也可以固定为亮色或暗色。
 
+「Claude Code」里的「在 Chrome 中操作网页」让 Claude 在你平时用的 Chrome 里打开和操作网页，用的是你的登录状态，需要先装好 [Claude in Chrome](https://code.claude.com/docs/en/chrome) 扩展。没在这里改过时，它和 Claude Code 自己的默认设置（终端里的 `/chrome`）一致。在「自动」和「跳过权限」模式下，Claude 操作网页前很少询问；出错代价大的页面，建议用「手动」。
+
 ## 数据存放位置
 
 | 内容                        | 位置                                                                                           |

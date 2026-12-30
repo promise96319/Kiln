@@ -10,6 +10,8 @@ All notable changes to Kiln are recorded here. The format follows
 
 - A bar for each message you sent runs down the left of the conversation. It shows how long the conversation is and
   which part you are looking at. Point at a bar to see the message and its reply, and click to go there.
+- Claude can work in your Chrome from Kiln, with the Claude in Chrome extension. **Settings → Claude Code** has the
+  switch. Until you use it, Kiln does as Claude Code is set with `/chrome`.
 
 ### Changed
 

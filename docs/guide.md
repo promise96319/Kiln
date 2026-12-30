@@ -126,6 +126,11 @@ Above 95%, Kiln stops sending until the limit resets.
 Settings is at the bottom left. It covers the interface language (English or 简体中文), light or dark, notifications,
 bypass permissions, and the Claude Code that Kiln found. Light or dark follows the system unless you choose one.
 
+**Work in Chrome**, under Claude Code, lets Claude open and use web pages in your own Chrome, signed in as you are. It needs
+the [Claude in Chrome](https://code.claude.com/docs/en/chrome) extension. Until you change it here, it is on if you have
+Chrome enabled by default in Claude Code (`/chrome` in a terminal). In the Auto and Bypass permissions modes, Claude seldom asks
+before it acts on a page; choose Manual for pages where a mistake would matter.
+
 ## Where data is kept
 
 | What                                   | Where                                                                                          |

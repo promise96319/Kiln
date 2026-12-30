@@ -163,6 +163,18 @@ try {
   await snap('settings')
   await prefsPage.locator('.prefsNav button').filter({ hasText: 'Claude Code' }).click()
   await prefsPage.locator('.prefRow .path').waitFor()
+  // Chrome starts as Claude Code has it on this computer, and stays as it is set here from then on.
+  const chrome = prefsPage.getByRole('switch', { name: '在 Chrome 中操作网页' })
+  const wasOn = await chrome.getAttribute('aria-checked')
+  const turned = String(wasOn !== 'true')
+  await chrome.click()
+  await prefsPage.locator(`[role=switch][aria-checked=${turned}]`).waitFor()
+  await snap('settings-claude')
+  await page.reload()
+  await page.evaluate(() => window.addEventListener('fault', (e) => console.error('fault:', e.detail)))
+  await page.locator('.side .foot .prefs').click()
+  await prefsPage.locator('.prefsNav button').filter({ hasText: 'Claude Code' }).click()
+  await prefsPage.locator(`[role=switch][aria-checked=${turned}]`).waitFor()
   // 新建 starts outside any project, whatever was open, and goes back to its blank conversation however
   // often it is pressed. Picking a project files it there, in place of the blank one already there.
   await nav('新建会话').click()

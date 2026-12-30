@@ -128,6 +128,18 @@ export function SettingsPage({
                     >
                       <span className={'dot ' + (settings.cli ? 'ok' : 'missing')} />
                     </Row>
+                    <Row
+                      label={t('在 Chrome 中操作网页')}
+                      help={t(
+                        'Claude 会用你平时的 Chrome 和登录状态。需要先装好 Claude in Chrome 扩展。改动从下一条消息起生效。',
+                      )}
+                    >
+                      <Switch
+                        aria-label={t('在 Chrome 中操作网页')}
+                        checked={!!settings.chrome}
+                        onChange={(on) => prefs({ chrome: on })}
+                      />
+                    </Row>
                   </div>
                   <p className="prefNote">
                     {t('使用本机登录和项目配置。请只打开信任的项目，项目设置可能包含可执行的钩子。')}

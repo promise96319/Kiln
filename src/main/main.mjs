@@ -36,6 +36,7 @@ import { looks, grounds } from '../shared/look.mjs'
 // An error that other code recognises by its code rather than by its text, which is translated.
 const coded = (code, message) => Object.assign(Error(message), { code })
 import {
+  chromeByDefault,
   Runner,
   testServers,
   cli,
@@ -213,6 +214,9 @@ app
     sweep()
     const runner = new Runner(broadcast)
     runner.versions = path.join(data, 'versions')
+    // As Claude Code itself is set, until it is chosen here.
+    const chrome = () => store.get('prefs')?.chrome ?? chromeByDefault()
+    runner.chrome = chrome
     const versionDir = (c) => path.join(data, 'versions', c.id)
     for (const chat of store.chats)
       recover(chat)
@@ -232,6 +236,7 @@ app
         bypass: !!store.get('prefs')?.bypass,
         quiet: !!store.get('prefs')?.quiet,
         look: store.get('prefs')?.look ?? 'system',
+        chrome: chrome(),
       }
     }
     const modes = () => [
@@ -239,7 +244,7 @@ app
       'acceptEdits',
       'plan',
       'auto',
-      ...(settings().bypass ? ['bypassPermissions'] : []),
+      ...(store.get('prefs')?.bypass ? ['bypassPermissions'] : []),
     ]
     const sessionHome = (c) => (c.provider === 'custom' ? path.join(data, 'custom') : home())
     // Restores the files changed since a prompt, then drops that prompt and everything after it.
@@ -442,7 +447,7 @@ app
       async contextUsage(id) {
         const c = store.find(id)
         if (runner.active.has(id)) throw Error(t('执行期间显示上一次的统计'))
-        return contextUsage(c, await configFor(c))
+        return contextUsage(c, await configFor(c), chrome())
       },
       // The plan's usage is the account's, so it needs no conversation. The last answer serves until a
       // fresh one is asked for, and asking while a check runs waits for that check.
@@ -492,7 +497,7 @@ app
       },
       async catalog(id) {
         const chat = store.find(id)
-        return catalog(chat, await configFor(chat))
+        return catalog(chat, await configFor(chat), chrome())
       },
       async models(id) {
         const chat = store.find(id)
@@ -678,7 +683,7 @@ app
       },
       prefs(patch) {
         const now = { ...store.get('prefs') }
-        for (const key of ['bypass', 'quiet'])
+        for (const key of ['bypass', 'quiet', 'chrome'])
           if (typeof patch?.[key] === 'boolean') now[key] = patch[key]
         if (looks.includes(patch?.look)) nativeTheme.themeSource = now.look = patch.look
         store.set('prefs', now)

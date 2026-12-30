@@ -19,6 +19,19 @@ export const cli = [
   .find((p) => existsSync(p))
 
 export const home = () => process.env.CLAUDE_CONFIG_DIR || path.join(homedir(), '.claude')
+// Whether Claude Code is set to work in Chrome by default. Its own setting only counts in a terminal and
+// in VS Code; started by another program, it has to be told each time.
+export function chromeByDefault() {
+  const dir = process.env.CLAUDE_CONFIG_DIR || homedir()
+  try {
+    return (
+      JSON.parse(readFileSync(path.join(dir, '.claude.json'), 'utf8')).claudeInChromeDefaultEnabled ===
+      true
+    )
+  } catch {
+    return false
+  }
+}
 // Remove one session's transcript, subagent transcripts and file checkpoints from a
 // Claude config directory. Missing files are fine: the SDK may have cleaned them up already.
 export async function forget(dir, session) {
@@ -163,6 +176,8 @@ export function connection(chat, config) {
     settingSources: ['user', 'project', 'local'],
   }
 }
+// The option that gives a session Claude's browser tools. They need a claude.ai login.
+const inChrome = (chat, on) => (on && chat.provider === 'local' ? { chrome: null } : {})
 // Keep the input stream open for control requests without submitting a model prompt.
 async function control(chat, config, options, run) {
   const abortController = new AbortController()
@@ -211,9 +226,10 @@ export function commandRows(query, commands, names = [], terminal = [], skills =
   return [...rows.values()]
 }
 
-export function contextUsage(chat, config) {
+export function contextUsage(chat, config, chrome = false) {
   if (!chat.session) throw Error(t('没有会话记录'))
-  return control(chat, config, { resume: chat.session, persistSession: false }, async (probe) => {
+  const options = { resume: chat.session, persistSession: false, extraArgs: inChrome(chat, chrome) }
+  return control(chat, config, options, async (probe) => {
     const { categories, totalTokens, rawMaxTokens, maxTokens, mcpTools, skills, systemTools } =
       await probe.getContextUsage({ detail: 'full' })
     const details = (list = []) =>
@@ -266,8 +282,9 @@ export function usageWindows(data) {
   ].filter(Boolean)
   return { available: windows.length > 0, plan: data.subscription_type ?? null, windows }
 }
-export function catalog(chat, config) {
-  return control(chat, config, { persistSession: false }, async (probe) => {
+export function catalog(chat, config, chrome = false) {
+  const options = { persistSession: false, extraArgs: inChrome(chat, chrome) }
+  return control(chat, config, options, async (probe) => {
     const [models, commands, loaded] = await Promise.all([
       probe.supportedModels(),
       probe.supportedCommands(),
@@ -563,6 +580,8 @@ const deny = (message) => ({ behavior: 'deny', message })
 export class Runner {
   // Where file tools' before and after copies are kept, one folder per conversation.
   versions
+  // Whether new streams may work in the user's Chrome. A Bot has only the tools it was given.
+  chrome = () => false
   active = new Map()
   approvals = new Map()
   teams = new Map()
@@ -1134,7 +1153,7 @@ export class Runner {
         enableFileCheckpointing: !separate,
         promptSuggestions: tailing || undefined,
         ...(separate ? { persistSession: false } : {}),
-        extraArgs: { 'replay-user-messages': null },
+        extraArgs: { 'replay-user-messages': null, ...inChrome(chat, !bot && this.chrome()) },
         abortController: controller,
         permissionMode: chat.mode === 'plan' ? 'plan' : bot?.mode || chat.mode,
         allowDangerouslySkipPermissions:
