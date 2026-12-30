@@ -12,6 +12,7 @@ import { findCommands, skillsIn, slashAt } from '../src/shared/commands.mjs'
 import {
   Runner,
   connection,
+  chromeByDefault,
   endpoint,
   cli,
   catalog,
@@ -1461,6 +1462,43 @@ test("a turn's change to a file comes from the copies its file tools kept", asyn
     current: { text: 'one\ntwo\n' },
   })
   await assert.rejects(versions(dir, 't1', 'missing'), /已不存在/)
+})
+test('Chrome is on as Claude Code has it, and only for a conversation of the local one', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'kiln-chrome-'))
+  const before = process.env.CLAUDE_CONFIG_DIR
+  process.env.CLAUDE_CONFIG_DIR = dir
+  try {
+    assert.equal(chromeByDefault(), false)
+    await writeFile(path.join(dir, '.claude.json'), '{"claudeInChromeDefaultEnabled":true}')
+    assert.equal(chromeByDefault(), true)
+    await writeFile(path.join(dir, '.claude.json'), '{"claudeInChromeDefaultEnabled":false}')
+    assert.equal(chromeByDefault(), false)
+  } finally {
+    if (before === undefined) delete process.env.CLAUDE_CONFIG_DIR
+    else process.env.CLAUDE_CONFIG_DIR = before
+    await rm(dir, { recursive: true, force: true })
+  }
+  const given = async (provider, on, job) => {
+    let args
+    const runner = new Runner(
+      () => {},
+      async function* ({ options }) {
+        args = options.extraArgs
+        yield { type: 'system', subtype: 'init', session_id: 'chrome-session' }
+        yield { type: 'result', subtype: 'success' }
+      },
+    )
+    runner.chrome = () => on
+    await runner.run({ ...sample('chrome'), provider }, 'hello', cfg, job)
+    return 'chrome' in args
+  }
+  assert.equal(await given('custom', true), false)
+  // A conversation of the local Claude Code cannot start where that is not installed.
+  if (!cli) return
+  assert.equal(await given('local', true), true)
+  assert.equal(await given('local', false), false)
+  const bot = { id: 'b', name: 'b', prompt: 'b', skills: [], servers: [] }
+  assert.equal(await given('local', true, { selected: [bot], bot, task: 'hello' }), false)
 })
 test('stopping ends the turn quietly, closes open calls, and marks a prompt Claude never saw', async () => {
   const chat = sample('quiet')

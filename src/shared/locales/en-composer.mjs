@@ -124,6 +124,9 @@ export default {
   通用: 'General',
   权限: 'Permissions',
   '请安装后重启 Kiln。': 'Install it, then restart Kiln.',
+  '在 Chrome 中操作网页': 'Work in Chrome',
+  'Claude 会用你平时的 Chrome 和登录状态。需要先装好 Claude in Chrome 扩展。改动从下一条消息起生效。':
+    'Claude uses your own Chrome, signed in as you are. It needs the Claude in Chrome extension. Changes apply from the next message.',
   '请先安装 Claude Code': 'Install Claude Code first',
   'Kiln 只支持本机 Claude Code，请新建会话继续。':
     'Kiln only runs the local Claude Code. Start a new session to continue.',
