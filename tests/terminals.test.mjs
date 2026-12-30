@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { Terminals, environment, hyper } from '../src/main/terminals.mjs'
 import { filesIn } from '../src/shared/paths.mjs'
+import { plain } from '../src/shared/screen.mjs'
 
 test('files are found in output, with the line numbers written after them', () => {
   const files = (text) => filesIn(text).map((f) => [text.slice(f.start, f.end), f.paths[0], f.line])
@@ -162,5 +163,72 @@ test(
     const done = async () => (await shells.files('one', [['../finished']]))[0]
     for (let i = 0; i < 200 && !(await done()); i++) await new Promise((r) => setTimeout(r, 50))
     assert.equal(await done(), 'finished')
+  },
+)
+
+test('output reads as it ended up on screen', () => {
+  assert.equal(plain('\x1b[31mred\x1b[0m\r\nnext'), 'red\nnext')
+  assert.equal(plain('10%\r100%\r\n'), '100%\n')
+  assert.equal(plain('long line\rab\x1b[K'), 'ab')
+  assert.equal(plain('e\x08echo 中文😀'), 'echo 中文😀')
+  assert.equal(plain('\x1b]0;title\x07$ ls\x1b[?2004l'), '$ ls')
+  assert.equal(plain('gone\n\x1b[H\x1b[2Jnew'), 'new')
+  assert.equal(plain('a\tb'), 'a       b')
+})
+
+test(
+  'Claude runs commands in terminals of its own, reads them, answers and stops them',
+  { skip: process.platform === 'win32' },
+  async (t) => {
+    const root = await realpath(await mkdtemp(path.join(tmpdir(), 'kiln-claude-')))
+    const before = { SHELL: process.env.SHELL, PS1: process.env.PS1 }
+    process.env.SHELL = '/bin/sh'
+    const terminals = new Terminals(() => {})
+    t.after(async () => {
+      terminals.stop()
+      for (const [key, value] of Object.entries(before))
+        if (value === undefined) delete process.env[key]
+        else process.env[key] = value
+      await rm(root, { recursive: true, force: true })
+    })
+    const begin = (key) => terminals.open(key, { root, cwd: root, cols: 100, rows: 24 })
+    // One the user has open is left alone, unless it is named.
+    await terminals.open('user', { root, cwd: root, cols: 100, rows: 24 })
+    const first = await terminals.run(root, 'echo sum-$((40+2)); pwd', undefined, 8000, begin)
+    assert.notEqual(first.shell.id, 'user')
+    assert.match(first.text, /sum-42/)
+    assert.ok(first.text.includes(root))
+    assert.equal(first.shell.command, undefined)
+    assert.equal(first.shell.yours, true)
+    // The next command goes to the same one, and one that asks can be answered.
+    const asks = await terminals.run(
+      root,
+      'sh -c \'read -p "name? " n; echo hi-$n\'',
+      undefined,
+      1500,
+      begin,
+    )
+    assert.equal(asks.shell.id, first.shell.id)
+    assert.match(asks.text, /name\?/)
+    assert.notEqual(asks.shell.command, undefined)
+    await assert.rejects(terminals.run(root, 'ls', asks.shell.id, 1000, begin), /Something is running/)
+    const answered = await terminals.type(root, asks.shell.id, 'kiln\r', 3000)
+    assert.match(answered.text, /hi-kiln/)
+    assert.doesNotMatch(answered.text, /sum-42/)
+    // While one is busy another is opened.
+    const long = await terminals.run(root, 'sleep 60', undefined, 600, begin)
+    assert.match(long.shell.command, /sleep/)
+    const beside = await terminals.run(root, 'echo beside', undefined, 5000, begin)
+    assert.notEqual(beside.shell.id, long.shell.id)
+    assert.equal((await terminals.read(root)).list.length, 3)
+    assert.equal((await terminals.read(root)).shell.id, beside.shell.id)
+    assert.match((await terminals.read(root, first.shell.id)).text, /sum-42/)
+    const stopped = await terminals.type(root, long.shell.id, '\x03', 3000)
+    assert.equal(stopped.shell.command, undefined)
+    // Another folder's are out of reach.
+    await assert.rejects(terminals.type('/elsewhere', long.shell.id, 'ls\r', 500), /no such terminal/)
+    assert.deepEqual(await terminals.read('/elsewhere'), { list: [] })
+    const closed = await terminals.run(root, 'exit', beside.shell.id, 3000, begin)
+    assert.equal(closed.shell, undefined)
   },
 )

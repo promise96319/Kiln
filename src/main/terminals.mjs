@@ -8,7 +8,9 @@ import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import vm from 'node:vm'
+import { randomUUID } from 'node:crypto'
 import { resolveFile } from './files.mjs'
+import { plain } from '../shared/screen.mjs'
 
 const require = createRequire(import.meta.url)
 const windows = process.platform === 'win32'
@@ -136,6 +138,19 @@ async function commandOf(s) {
   return inFront(s)
 }
 
+// Whether a command has the terminal, sure even of one that is a shell too, such as `sh build.sh`: whether
+// the shell's own group of processes is behind another.
+async function taken(s) {
+  if (windows) return false
+  if (running(s)) return true
+  try {
+    const { stdout } = await run('ps', ['-o', 'tpgid=', '-p', String(s.process.pid)], { timeout: 3000 })
+    return Number(stdout) > 0 && Number(stdout) !== s.process.pid
+  } catch {
+    return false
+  }
+}
+
 export class Terminals {
   // send(key, event): { at, data } for output, at being its place in all the shell has printed;
   // { name, cwd, command } for the folder it is in and what runs there; { exit, early } once the shell
@@ -237,9 +252,10 @@ export class Terminals {
     s.behind = Math.max(0, s.behind - length)
     if (s.behind < AHEAD / 2) s.process.resume()
   }
-  // The page is gone. Nothing will be drawn until it opens the shells again, so none waits for that.
-  detach() {
-    for (const s of this.shells.values()) {
+  // The page is gone, or does not show this shell yet. Nothing will be drawn until it opens the shells
+  // again, so none waits for that.
+  detach(key) {
+    for (const s of key ? [this.shells.get(key)] : this.shells.values()) {
       s.shown = false
       s.behind = 0
       s.process.resume()
@@ -253,6 +269,87 @@ export class Terminals {
     s.entered = true
     clearTimeout(s.later)
     s.later = setTimeout(() => this.look(key, s, true), 1200)
+  }
+  // The rest is for Claude (tools.mjs), in the terminals of one folder. Those it opened are marked as its
+  // own; a command goes into another only when that one is named, as the user may be typing there.
+  shell(root, key) {
+    const s = this.shells.get(key)
+    if (s?.root !== root) throw Error('There is no such terminal. terminal_read lists them.')
+    return s
+  }
+  async say(key, s) {
+    const command = (await taken(s)) ? ((await commandOf(s)) ?? '') : undefined
+    if (this.shells.get(key) === s) return { id: key, yours: !!s.claude, command }
+  }
+  // What a shell has printed since a place in all it has printed, or lately.
+  since(s, from = 0) {
+    const text = plain(
+      (s.kept + s.waiting).slice(-Math.max(0, s.end + s.waiting.length - from) || Infinity),
+    )
+    return text.length > 8000 ? '…' + text.slice(-8000) : text
+  }
+  // Until nothing runs in the shell and it has gone quiet, or the time is over.
+  async quiet(key, s, time, least = 400) {
+    const start = Date.now()
+    let end = -1
+    let still = start
+    while (this.shells.get(key) === s && Date.now() - start < time) {
+      await new Promise((done) => setTimeout(done, 50))
+      const now = s.end + s.waiting.length
+      if (now !== end) [end, still] = [now, Date.now()]
+      if (Date.now() - start >= least && Date.now() - still >= 250 && !(await taken(s))) return
+    }
+  }
+  // begin: starts a shell under the key it is given. front: told which one is used, before it is.
+  async run(root, command, key, time, begin, front) {
+    let s = key ? this.shell(root, key) : undefined
+    if (s && (await taken(s)))
+      throw Error('Something is running in that terminal. Leave the terminal out to use another.')
+    if (!s)
+      for (const [id, one] of [...this.shells].reverse())
+        if (one.root === root && one.claude && !(await taken(one))) {
+          ;[key, s] = [id, one]
+          break
+        }
+    if (!s) {
+      key = randomUUID().slice(0, 8)
+      await begin(key)
+      s = this.shell(root, key)
+      s.claude = true
+      // What is typed before the shell is ready may be lost.
+      const start = Date.now()
+      while (!s.end && !s.waiting && Date.now() - start < 5000)
+        await new Promise((done) => setTimeout(done, 50))
+      await this.quiet(key, s, 5000)
+    }
+    s.used = Date.now()
+    front?.(key)
+    const from = s.end + s.waiting.length
+    // What the user may have left at the prompt is not part of the command.
+    if (!s.claude && !windows) this.write(key, '\x15')
+    this.write(key, command.replace(/\r?\n/g, '\r') + '\r')
+    await this.quiet(key, s, time)
+    await this.look(key, s, true)
+    return { shell: await this.say(key, s), text: this.since(s, from) }
+  }
+  async type(root, key, data, time) {
+    const s = this.shell(root, key)
+    s.used = Date.now()
+    const from = s.end + s.waiting.length
+    this.write(key, data)
+    await this.quiet(key, s, Math.max(300, time), 300)
+    await this.look(key, s, true)
+    return { shell: await this.say(key, s), text: this.since(s, from) }
+  }
+  async read(root, key) {
+    const all = [...this.shells].filter(([, s]) => s.root === root)
+    const list = (await Promise.all(all.map(([id, s]) => this.say(id, s)))).filter(Boolean)
+    if (key) this.shell(root, key)
+    else key = all.filter(([, s]) => s.used).sort(([, a], [, b]) => b.used - a.used)[0]?.[0]
+    key ??= all.at(-1)?.[0]
+    if (!key) return { list }
+    const s = this.shells.get(key)
+    return { list, shell: await this.say(key, s), text: this.since(s) }
   }
   resize(key, cols, rows) {
     this.shells.get(key)?.process.resize(size(cols, 2), size(rows, 1))

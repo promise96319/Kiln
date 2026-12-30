@@ -165,6 +165,10 @@ export type ShellAbout = { cwd?: string; name?: string; command?: string }
 export type Shell = { at: number; data: string } | { exit: number; early: boolean } | ShellAbout
 // Where the page notes, until Kiln quits, that a folder's terminals are showing.
 export const terminalKey = (root: string) => 'terminal:' + root
+// And which of their tabs was last shown.
+export const activeKey = (root: string) => 'terminalTab:' + root
+// What Claude puts on screen (tools.mjs): a file or its changes, the list of changes, or a terminal.
+export type Shown = { root: string } & ({ file: Tab } | { list: true } | { terminal: string })
 declare global {
   interface Window {
     desktop: {
@@ -174,6 +178,7 @@ declare global {
       opened: (cb: (id: string) => void) => () => void
       closeFile: (cb: () => void) => () => void
       shell: (cb: (key: string, event: Shell) => void) => () => void
+      shown: (cb: (chat: string, what: Shown) => void) => () => void
     }
   }
 }

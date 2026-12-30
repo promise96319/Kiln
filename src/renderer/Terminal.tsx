@@ -13,7 +13,7 @@ import { t } from './i18n'
 import { useLook } from './theme'
 import type { Palette } from './themes'
 import { mono } from './tokens'
-import { call, report, save, saved, terminalKey, type Shell, type ShellAbout } from './types'
+import { activeKey, call, report, save, saved, terminalKey, type Shell, type ShellAbout } from './types'
 
 const mac = navigator.platform.startsWith('Mac')
 
@@ -98,7 +98,6 @@ type Tab = ShellAbout & { id: string; dead?: boolean }
 type Group = { tabs: Tab[]; active: string }
 const groups = new Map<string, Group>()
 const watchers = new Set<() => void>()
-const activeKey = (root: string) => 'terminalTab:' + root
 function put(root: string, group?: Group) {
   if (group) {
     groups.set(root, group)
@@ -173,6 +172,14 @@ window.desktop.shell((id, e) => {
     if (it) it.take(e)
     else if ('exit' in e) remove(id)
   } else amend(id, { cwd: e.cwd, name: e.name, command: e.command })
+})
+// A tab Claude works in comes to the front, without the focus. Where no tab is known yet, the panel finds it.
+window.desktop.shown((_chat, what) => {
+  const group = 'terminal' in what && groups.get(what.root)
+  if (!group) return
+  const id = what.terminal
+  const known = group.tabs.some((tab) => tab.id === id)
+  put(what.root, { tabs: known ? group.tabs : [...group.tabs, { id }], active: id })
 })
 
 // The terminal of each tab, kept with all it shows while others are on screen.

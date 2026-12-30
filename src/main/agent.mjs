@@ -7,6 +7,7 @@ import path from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
 import { expire } from './store.mjs'
 import { keep } from './files.mjs'
+import { own, harmless } from './tools.mjs'
 import { t, either } from '../shared/i18n.mjs'
 
 const binary = process.platform === 'win32' ? 'claude.exe' : 'claude'
@@ -582,6 +583,8 @@ export class Runner {
   versions
   // Whether new streams may work in the user's Chrome. A Bot has only the tools it was given.
   chrome = () => false
+  // What Claude can do in Kiln itself (tools.mjs), for a conversation.
+  tools = () => undefined
   active = new Map()
   approvals = new Map()
   teams = new Map()
@@ -1127,6 +1130,7 @@ export class Runner {
     const redact = (s) => (config?.key ? String(s).replaceAll(config.key, '[密钥]') : String(s))
     try {
       const key = bot ? 'ember-' + bot.id : undefined
+      const inKiln = bot ? undefined : this.tools(chat)
       const options = {
         ...connection(bot?.model ? { ...chat, model: bot.model } : chat, config),
         ...(bot
@@ -1145,7 +1149,9 @@ export class Runner {
                 },
               },
             }
-          : {}),
+          : inKiln
+            ? { mcpServers: { kiln: inKiln }, allowedTools: harmless }
+            : {}),
         cwd: chat.root,
         resume: chat.session || chat.branch?.session,
         resumeSessionAt: chat.branch?.at ?? chat.at,
@@ -1171,6 +1177,11 @@ export class Runner {
           append: background ? record(background) : undefined,
         },
         canUseTool: async (name, input, opts) => {
+          // Claude works in Kiln's terminals without asking the user, in every mode that lets it work.
+          if (inKiln && own(name))
+            return chat.mode === 'plan'
+              ? deny('Nothing is run while planning.')
+              : { behavior: 'allow', updatedInput: input }
           const { stop, ...answer } = await this.ask(
             chat,
             name,

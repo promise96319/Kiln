@@ -1500,6 +1500,45 @@ test('Chrome is on as Claude Code has it, and only for a conversation of the loc
   const bot = { id: 'b', name: 'b', prompt: 'b', skills: [], servers: [] }
   assert.equal(await given('local', true, { selected: [bot], bot, task: 'hello' }), false)
 })
+test('Claude uses what Kiln gives it without asking, but runs nothing while planning, and a Bot has none of it', async () => {
+  const server = { type: 'sdk', name: 'kiln' }
+  const given = async (mode, name, job) => {
+    const chat = { ...sample('kiln'), mode }
+    let seen, answer
+    const runner = new Runner(
+      () => {},
+      async function* ({ options }) {
+        seen = options
+        yield { type: 'system', subtype: 'init', session_id: 'kiln-session' }
+        if (options.mcpServers?.kiln)
+          answer = await options.canUseTool(
+            name,
+            { command: 'ls' },
+            { signal: new AbortController().signal },
+          )
+        yield { type: 'result', subtype: 'success' }
+      },
+    )
+    runner.tools = () => server
+    await runner.run(chat, 'hello', cfg, job)
+    assert.equal(
+      chat.events.some((e) => e.kind === 'request'),
+      false,
+    )
+    return { seen, answer }
+  }
+  for (const mode of ['default', 'acceptEdits', 'auto']) {
+    const { seen, answer } = await given(mode, 'mcp__kiln__terminal_run')
+    assert.equal(seen.mcpServers.kiln, server)
+    assert.equal(seen.systemPrompt.append, undefined)
+    assert.deepEqual(answer, { behavior: 'allow', updatedInput: { command: 'ls' } })
+  }
+  assert.equal((await given('plan', 'mcp__kiln__terminal_run')).answer.behavior, 'deny')
+  const bot = { id: 'b', name: 'b', prompt: 'b', skills: [], servers: [] }
+  const { seen } = await given('default', '', { selected: [bot], bot, task: 'hello' })
+  assert.equal(seen.mcpServers.kiln, undefined)
+  assert.equal(seen.allowedTools, undefined)
+})
 test('stopping ends the turn quietly, closes open calls, and marks a prompt Claude never saw', async () => {
   const chat = sample('quiet')
   const runner = new Runner(

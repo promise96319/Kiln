@@ -71,7 +71,15 @@ try {
   execFileSync('git', ['init', '-q'], { cwd: project })
   await writeFile(path.join(project, 'example.ts'), 'export const example = 42\n')
   // New conversations go to the mock gateway, never to the real Claude service.
-  app = await electron.launch(launchOptions(path.join(tmp, 'profile'), { KILN_TEST_GATEWAY: url }))
+  // A bare shell for the terminal, away from the user's own settings and history.
+  await writeFile(path.join(tmp, '.zshrc'), "PS1='$ '\nunset HISTFILE\nbindkey -e\n")
+  app = await electron.launch(
+    launchOptions(path.join(tmp, 'profile'), {
+      KILN_TEST_GATEWAY: url,
+      SHELL: '/bin/zsh',
+      ZDOTDIR: tmp,
+    }),
+  )
   app.process().stderr.on('data', (s) => console.log(String(s).slice(0, 300)))
   await app.evaluate(({ app }, dir) => app.setPath('documents', dir), documents)
   page = await app.firstWindow()
@@ -1386,6 +1394,63 @@ try {
     (e) => getComputedStyle(e).opacity === '0',
     await asked.locator('.actions').elementHandle(),
   )
+
+  step('Claude shows files and works in the terminal in Kiln itself, without asking')
+  const useTool = async (name, input) => {
+    const used = page.locator('.stream .markdown').filter({ hasText: '工具用过了' })
+    const before = await used.count()
+    await area.fill(`用工具 ${name} ${JSON.stringify(input)}`)
+    await area.press('Enter')
+    await used.nth(before).waitFor()
+    await idle()
+  }
+  const outside = path.join(tmp, '外面.md')
+  await writeFile(outside, '# 项目外的说明\n')
+  await writeFile(path.join(project, 'shown.md'), '# 给你看的\n\n正文\n')
+  await useTool('open_file', { path: 'shown.md' })
+  await page.locator('.files .markdown h1').filter({ hasText: '给你看的' }).waitFor()
+  await useTool('open_file', { path: outside })
+  await page.locator('.files .markdown h1').filter({ hasText: '项目外的说明' }).waitFor()
+  await snap('tool-file')
+  // Only that file: its neighbours outside the project stay out of reach.
+  const chatNow = await page.evaluate(
+    async () => (await window.desktop.call('init')).chats.sort((a, b) => b.updated - a.updated)[0].id,
+  )
+  const refusedRead = await page.evaluate(
+    ([id, file]) =>
+      window.desktop.call('read', id, file, false).then(
+        () => '',
+        (e) => e.message,
+      ),
+    [chatNow, path.join(tmp, 'other.md')],
+  )
+  assert.match(refusedRead, /项目内/)
+  await useTool('open_file', { view: 'changes' })
+  await page.locator('.files .fileTree').getByText('shown.md').first().waitFor()
+  // One it cannot show is said to Claude, not to the user.
+  await writeFile(path.join(project, 'thing.bin'), Buffer.from([0, 1, 2, 0]))
+  await useTool('open_file', { path: 'thing.bin' })
+  assert.equal(await page.locator('.files .ant-tabs-tab').filter({ hasText: 'thing.bin' }).count(), 0)
+  const lastResult = () =>
+    JSON.stringify(
+      requests.flatMap((r) => r.messages.at(-1).content).findLast((b) => b.type === 'tool_result'),
+    )
+  assert.match(lastResult(), /二进制/)
+  await rm(path.join(project, 'thing.bin'))
+  await rm(path.join(project, 'shown.md'))
+  if (process.platform !== 'win32') {
+    await useTool('terminal_run', { command: 'echo kiln-$((40+2))' })
+    assert.match(lastResult(), /kiln-42/)
+    const shellpane = page.locator('.shellpane')
+    await shellpane.locator('.xterm-rows').filter({ hasText: 'kiln-42' }).waitFor()
+    // The message box keeps the focus, and nobody was asked.
+    assert.equal(await area.evaluate((e) => e === document.activeElement), true)
+    assert.equal(await stream.getByText('允许 Claude').count(), 0)
+    await snap('tool-terminal')
+    await useTool('terminal_run', { command: 'exit' })
+    await shellpane.waitFor({ state: 'hidden' })
+  }
+  await page.getByTitle('收起文件面板').click()
 
   step('the sidebar menu, search and delete dialog')
   const row = page.locator('.thread').first()

@@ -79,57 +79,68 @@ export async function gateway(list = questions, expected = ['甲'], writeTarget)
     const seconds = said(asked).match(/后台运行 (\d+) 秒/)?.[1]
     // (After a stop, the next prompt comes with a notice too: that the command was cut off.)
     const told = said(asked).includes('<status>completed</status>')
-    const done = told || (target || edit || seconds ? results(input.messages.at(-1)) : answered)
+    // Or for one of Kiln's own tools, with what it takes: 用工具 open_file {"path":"a.md"}
+    const [, own, given] = said(asked).match(/用工具 (\w+) (\{.*\})/) ?? []
+    const done = told || (target || edit || seconds || own ? results(input.messages.at(-1)) : answered)
     const block = told
       ? { type: 'text', text: '后台命令已跑完' }
-      : seconds
+      : own
         ? done
-          ? { type: 'text', text: '命令已在后台运行' }
+          ? { type: 'text', text: '工具用过了' }
           : {
               type: 'tool_use',
-              id: 'toolu_background' + input.messages.length,
-              name: 'Bash',
-              input: {
-                command: said(asked).includes('报数')
-                  ? `for i in $(seq ${seconds}); do echo tick $i; sleep 1; done`
-                  : `sleep ${seconds}`,
-                description: '等一会儿',
-                run_in_background: true,
-              },
+              id: 'toolu_own' + input.messages.length,
+              name: 'mcp__kiln__' + own,
+              input: JSON.parse(given),
             }
-        : edit
+        : seconds
           ? done
-            ? { type: 'text', text: '编辑已处理' }
+            ? { type: 'text', text: '命令已在后台运行' }
             : {
                 type: 'tool_use',
-                id: 'toolu_edit' + input.messages.length,
-                name: 'Edit',
-                input: { file_path: edit, old_string: 'example = 42', new_string: 'example = 43' },
+                id: 'toolu_background' + input.messages.length,
+                name: 'Bash',
+                input: {
+                  command: said(asked).includes('报数')
+                    ? `for i in $(seq ${seconds}); do echo tick $i; sleep 1; done`
+                    : `sleep ${seconds}`,
+                  description: '等一会儿',
+                  run_in_background: true,
+                },
               }
-          : target
+          : edit
             ? done
-              ? { type: 'text', text: '文件已写好' }
+              ? { type: 'text', text: '编辑已处理' }
               : {
                   type: 'tool_use',
-                  id: 'toolu_write' + input.messages.length,
-                  name: 'Write',
-                  input: { file_path: target, content: 'one\ntwo\n' },
+                  id: 'toolu_edit' + input.messages.length,
+                  name: 'Edit',
+                  input: { file_path: edit, old_string: 'example = 42', new_string: 'example = 43' },
                 }
-            : answered
-              ? { type: 'text', text: reply }
-              : writeTarget
-                ? {
-                    type: 'tool_use',
-                    id: 'toolu_test',
-                    name: 'Write',
-                    input: { file_path: writeTarget, content: 'checkpoint test\n' },
-                  }
+            : target
+              ? done
+                ? { type: 'text', text: '文件已写好' }
                 : {
                     type: 'tool_use',
-                    id: 'toolu_test',
-                    name: 'AskUserQuestion',
-                    input: { questions: list },
+                    id: 'toolu_write' + input.messages.length,
+                    name: 'Write',
+                    input: { file_path: target, content: 'one\ntwo\n' },
                   }
+              : answered
+                ? { type: 'text', text: reply }
+                : writeTarget
+                  ? {
+                      type: 'tool_use',
+                      id: 'toolu_test',
+                      name: 'Write',
+                      input: { file_path: writeTarget, content: 'checkpoint test\n' },
+                    }
+                  : {
+                      type: 'tool_use',
+                      id: 'toolu_test',
+                      name: 'AskUserQuestion',
+                      input: { questions: list },
+                    }
     // A prompt can ask for a slow answer, which leaves time to say something more meanwhile.
     if (said(asked).includes('慢速回答')) await new Promise((resolve) => setTimeout(resolve, 2500))
     const stop_reason = done ? 'end_turn' : 'tool_use'

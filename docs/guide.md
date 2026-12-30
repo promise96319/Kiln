@@ -100,6 +100,10 @@ While you are typing in the terminal:
 It runs your own shell with your own settings. If you use Hyper, it takes Hyper's fonts, and
 Hyper's colours when they suit Kiln's light or dark look; otherwise Kiln's own. On Windows, tabs do not follow the command or folder, and closing one does not ask first.
 
+Claude can use the file panel and the terminal too. Asked to show you a file, it opens it in the file panel, also one from outside the
+project. What you are to watch or keep, such as a development server, it runs in the terminal, where it can read the output, answer
+questions and stop the program. It has tabs of its own and uses yours only when you name them.
+
 ## Permission modes
 
 Choose the mode at the bottom right of the message box.
@@ -113,6 +117,9 @@ Choose the mode at the bottom right of the message box.
 | Bypass permissions | Never asks. Use it only in an environment you can throw away.                           |
 
 Bypass permissions is hidden until you allow it in Settings.
+
+Commands Claude runs in Kiln's terminal are never put to you, whatever the mode: in Plan it cannot run any, and in Auto those judged
+risky are still blocked. Permission rules you have set for Bash in Claude Code do not apply to this terminal.
 
 ## Plan usage
 
