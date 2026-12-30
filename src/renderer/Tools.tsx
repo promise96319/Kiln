@@ -3,6 +3,7 @@ import { useContext, useState } from 'react'
 import {
   Bot,
   ChevronRight,
+  Eye,
   FilePlus2,
   FileText,
   Globe,
@@ -20,12 +21,19 @@ import { t } from './i18n'
 // Tool calls: one line that says what was done, and under it what went in and what came out.
 
 // They read as what was done, not which tool did it: a verb, then what it acted on.
-type Kind = 'read' | 'write' | 'edit' | 'run' | 'search' | 'web' | 'agent' | 'other'
+type Kind = 'show' | 'read' | 'write' | 'edit' | 'run' | 'search' | 'web' | 'agent' | 'other'
 // doing: in progress; done: finished; tried: refused or failed; many: a finished group of them.
 const kinds: Record<
   Kind,
   { icon: React.ReactNode; doing: string; done: string; tried: string; many: (count: number) => string }
 > = {
+  show: {
+    icon: <Eye />,
+    doing: t('正在打开'),
+    done: t('已打开'),
+    tried: t('尝试打开'),
+    many: (count) => t('已打开 {count} 个文件', { count }),
+  },
   read: {
     icon: <FileText />,
     doing: t('正在读取'),
@@ -97,6 +105,8 @@ const named: Record<string, Kind> = {
   WebSearch: 'web',
   Task: 'agent',
   Agent: 'agent',
+  mcp__kiln__open_file: 'show',
+  mcp__kiln__terminal_run: 'run',
 }
 export const commands = ['Bash', 'PowerShell']
 export const shellOf = (name?: string) => (name === 'PowerShell' ? 'powershell' : 'shell')
@@ -112,6 +122,8 @@ const kindOf = (tool: Item): Kind => {
 export function toolName(name = '') {
   const m = /^mcp__(.+?)__(.+)$/.exec(name)
   if (!m) return name
+  if (name === 'mcp__kiln__terminal_read') return t('查看终端')
+  if (name === 'mcp__kiln__terminal_type') return t('在终端中输入')
   const words = (s: string) => s.replace(/_+/g, ' ').trim()
   const server = m[1] === 'claude-in-chrome' ? 'Chrome' : words(m[1].replace(/^claude_ai_/, ''))
   return t('{server}：{tool}', { server, tool: words(m[2]) })
@@ -139,6 +151,7 @@ function wording(tool: Item): { verb: string; subject: string; code?: boolean } 
     if (said) return { verb: tool.state ? '' : verb, subject: said }
     return { verb, subject: first(input.command), code: true }
   }
+  if (kind === 'show') return { verb, subject: basename(first(input.path)) || t('变更') }
   if (kind === 'search') return { verb, subject: first(input.pattern), code: true }
   if (kind === 'web') return { verb, subject: first(input.query) || first(input.url) }
   if (kind === 'agent') return { verb, subject: first(input.description) }

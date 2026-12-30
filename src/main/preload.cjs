@@ -23,6 +23,12 @@ contextBridge.exposeInMainWorld('desktop', {
     ipcRenderer.on('closeFile', listener)
     return () => ipcRenderer.off('closeFile', listener)
   },
+  // A file or a terminal that Claude puts on screen (tools.mjs), and for which conversation.
+  shown(fn) {
+    const listener = (_event, chat, what) => fn(chat, what)
+    ipcRenderer.on('shown', listener)
+    return () => ipcRenderer.off('shown', listener)
+  },
   // What the shells print, where they are, and that they have ended (terminals.mjs).
   shell(fn) {
     const listener = (_event, key, data) => fn(key, data)

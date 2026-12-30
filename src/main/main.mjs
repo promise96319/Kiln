@@ -30,6 +30,7 @@ import { promisify } from 'node:util'
 import { Store, blank, place, rebase, truncate } from './store.mjs'
 import { snapshot, seal, edited, putBack } from './undo.mjs'
 import { resources, prepareBot, parseServers, selectedServers } from './bot-resources.mjs'
+import { kilnTools } from './tools.mjs'
 import { routeBot } from '../shared/bots.mjs'
 import { setLanguage, t } from '../shared/i18n.mjs'
 import { looks, grounds } from '../shared/look.mjs'
@@ -217,6 +218,55 @@ app
     // As Claude Code itself is set, until it is chosen here.
     const chrome = () => store.get('prefs')?.chrome ?? chromeByDefault()
     runner.chrome = chrome
+    // Files outside the project can be looked at once Claude has shown them, and only in that conversation.
+    // They are read as the files of their own folder.
+    const reach = (c, file) =>
+      typeof file === 'string' && path.isAbsolute(file) && c.shown?.includes(file)
+        ? [path.dirname(file), path.basename(file)]
+        : [c.root, file]
+    runner.tools = (c) => {
+      const tell = (what) => {
+        if (win && !win.isDestroyed()) win.webContents.send('shown', c.id, { root: c.root, ...what })
+      }
+      return kilnTools({
+        async show({ path: file, line, changes: diff }) {
+          if (!file) {
+            if (!diff) throw Error('Say which file.')
+            return tell({ list: true })
+          }
+          const full = await fs.realpath(path.resolve(c.root, file))
+          const rel = path.relative(await fs.realpath(c.root), full)
+          const inside = !path.isAbsolute(rel) && rel.split(path.sep)[0] !== '..'
+          const name = inside ? rel.split(path.sep).join('/') : full
+          if (!inside && diff) throw Error('Only files of the project have changes to show.')
+          // What the panel cannot show is said here, not on the user's screen. A page is shown as it runs.
+          if (inside) await read(c.root, name, diff)
+          else await read(path.dirname(full), path.basename(full))
+          if (!inside && !c.shown?.includes(full)) {
+            c.shown = [...(c.shown ?? []), full].slice(-200)
+            broadcast(c)
+          }
+          tell({ file: { path: name, diff, line } })
+        },
+        shells: {
+          run: (command, key, time) =>
+            terminals.run(
+              c.root,
+              command,
+              key,
+              time,
+              async (key) => {
+                await actions.terminalOpen(c.id, key, 80, 24)
+                // Nothing draws it yet: the page opens it again once it is on screen.
+                terminals.detach(key)
+              },
+              (key) => tell({ terminal: key }),
+            ),
+          type: (key, data, time) => terminals.type(c.root, key, data, time),
+          read: (key) => terminals.read(c.root, key),
+        },
+      })
+    }
     const versionDir = (c) => path.join(data, 'versions', c.id)
     for (const chat of store.chats)
       recover(chat)
@@ -869,7 +919,7 @@ app
       // The window navigates nowhere on its own (will-navigate is refused), so a reload, after the
       // language changes, is done from here.
       reload: () => void setTimeout(() => win?.webContents.reload(), 0),
-      read: (id, file, diff) => read(store.find(id).root, file, diff),
+      read: (id, file, diff) => read(...reach(store.find(id), file), diff),
       // The programs a project folder can be opened in: those of these found on this machine.
       apps: () =>
         (found ??= Promise.all(
@@ -1000,11 +1050,11 @@ app
         })
         shell.showItemInFolder(full)
       },
-      page: (id, file, force) => pages.open(store.find(id).root, file, force),
+      page: (id, file, force) => pages.open(...reach(store.find(id), file), force),
       // The program for web addresses, not the one for .html files, which may be an editor.
       async browse(id, file) {
         if (typeof file !== 'string' || !isPage(file)) throw Error(t('只能预览 HTML 文件'))
-        const full = await resolveFile(store.find(id).root, file)
+        const full = await resolveFile(...reach(store.find(id), file))
         const browser = await app.getApplicationInfoForProtocol('https://').catch(() => {})
         if (process.platform === 'darwin' && browser?.path)
           return void (await promisify(execFile)('open', ['-a', browser.path, full]))

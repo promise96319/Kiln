@@ -12,6 +12,9 @@ All notable changes to Kiln are recorded here. The format follows
   which part you are looking at. Point at a bar to see the message and its reply, and click to go there.
 - Claude can work in your Chrome from Kiln, with the Claude in Chrome extension. **Settings → Claude Code** has the
   switch. Until you use it, Kiln does as Claude Code is set with `/chrome`.
+- Claude knows Kiln's own panels. Asked to show you a file, it opens it in the file panel, also one from outside the
+  project, instead of looking for another app. It can run commands in the terminal under the conversation, read them,
+  answer and stop them, without asking you first.
 
 ### Changed
 

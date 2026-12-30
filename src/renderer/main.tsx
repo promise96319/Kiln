@@ -91,6 +91,7 @@ import {
   type BotProfile,
   tabId,
   terminalKey,
+  activeKey,
 } from './types'
 import './layout.css'
 import './antd.css'
@@ -137,6 +138,46 @@ const said = (c: Chat) => c.events.flatMap((e) => [e.text, e.output].filter((t):
 // root is the folder the open files belong to; after a move they are closed.
 // passing: the tabId of the one tab that is only being looked at; the next file looked at takes its place.
 type Pane = { panel: '' | 'files'; tabs: Tab[]; index: number; passing?: string; root?: string }
+// Opens tabs, going to one that is already open; the first one given is shown. A tab opened in passing
+// takes the place of the last such tab, and one opened otherwise stays until it is closed.
+function withTabs(pane: Pane, list: Tab[], passing = false): Pane {
+  const tabs = pane.tabs.slice()
+  let kept = pane.passing
+  let shown = -1
+  for (const tab of list) {
+    const id = tabId(tab)
+    let index = tabs.findIndex((t) => tabId(t) === id)
+    if (index >= 0) {
+      if (tab.line) tabs[index] = tab
+      if (!passing && kept === id) kept = undefined
+    } else if (passing) {
+      index = tabs.findIndex((t) => tabId(t) === kept)
+      if (index >= 0) tabs[index] = tab
+      else tabs.splice((index = tabs.length ? pane.index + 1 : 0), 0, tab)
+      kept = id
+    } else index = tabs.push(tab) - 1
+    if (shown < 0) shown = index
+  }
+  return { ...pane, panel: 'files', tabs, index: shown, passing: kept }
+}
+// The side panel of a conversation as it was left.
+const paneOf = (id: string, root: string): Pane => {
+  const pane: Pane = { panel: '', tabs: [], index: 0, ...saved('pane2:' + id, {}) }
+  return pane.root && pane.root !== root ? { ...pane, tabs: [], index: 0, passing: undefined } : pane
+}
+// The conversation on screen, if any.
+let onScreen: string | undefined
+// What Claude shows while its conversation is not on screen is there when that is opened.
+window.desktop.shown((id, what) => {
+  if ('terminal' in what) {
+    sessionStorage.setItem(terminalKey(what.root), '1')
+    sessionStorage.setItem(activeKey(what.root), what.terminal)
+  } else if (id !== onScreen) {
+    const pane = paneOf(id, what.root)
+    const next = 'file' in what ? withTabs(pane, [what.file]) : { ...pane, panel: 'files' }
+    save('pane2:' + id, { ...next, root: what.root })
+  }
+})
 type Shared = {
   bots: BotProfile[]
   settings: Settings
@@ -161,12 +202,7 @@ function Conversation({ chat, shared }: { chat: Chat; shared: Shared }) {
     write(s)
     save('draft:' + id, s)
   }
-  const [stored, set] = useState<Pane>(() => ({
-    panel: '',
-    tabs: [],
-    index: 0,
-    ...saved('pane2:' + id, {}),
-  }))
+  const [stored, set] = useState<Pane>(() => paneOf(id, chat.root))
   const pane =
     stored.root && stored.root !== chat.root
       ? { ...stored, tabs: [], index: 0, passing: undefined }
@@ -180,27 +216,8 @@ function Conversation({ chat, shared }: { chat: Chat; shared: Shared }) {
   function open(path: string, diff = false, line?: number, passing = false, turn?: Tab['turn']) {
     openTabs([{ path, diff, line, turn }], passing)
   }
-  // Opens tabs, going to one that is already open; the first one given is shown. A tab opened in passing
-  // takes the place of the last such tab, and one opened otherwise stays until it is closed.
   function openTabs(list: Tab[], passing = false) {
-    const tabs = pane.tabs.slice()
-    let kept = pane.passing
-    let shown = -1
-    for (const tab of list) {
-      const id = tabId(tab)
-      let index = tabs.findIndex((t) => tabId(t) === id)
-      if (index >= 0) {
-        if (tab.line) tabs[index] = tab
-        if (!passing && kept === id) kept = undefined
-      } else if (passing) {
-        index = tabs.findIndex((t) => tabId(t) === kept)
-        if (index >= 0) tabs[index] = tab
-        else tabs.splice((index = tabs.length ? pane.index + 1 : 0), 0, tab)
-        kept = id
-      } else index = tabs.push(tab) - 1
-      if (shown < 0) shown = index
-    }
-    change({ panel: 'files', tabs, index: shown, passing: kept })
+    change(withTabs(pane, list, passing))
     setInFiles(true)
   }
   // The same from one render to the next: messages are not drawn again when tabs change, and would go on
@@ -294,6 +311,20 @@ function Conversation({ chat, shared }: { chat: Chat; shared: Shared }) {
     sessionStorage.removeItem(terminalKey(root))
     showTerminal(true)
   }, [chat])
+  // Claude puts a file or a terminal on screen: the message box keeps the focus.
+  useLayoutEffect(() => {
+    onScreen = id
+    return () => void (onScreen = undefined)
+  }, [id])
+  useEffect(() =>
+    window.desktop.shown((chatId, what) => {
+      if ('terminal' in what) return what.root === chat.root ? redraw((n) => n + 1) : undefined
+      if (chatId !== id) return
+      if ('file' in what) return change(withTabs(paneOf(id, chat.root), [what.file]))
+      change({ panel: 'files' })
+      requestList({ diff: true })
+    }),
+  )
   function toggleTerminal(on = !terminal) {
     wanted.current = on
     showTerminal(on)
