@@ -42,6 +42,7 @@ export default {
   '正在读取…': 'Loading…',
   没有可回退的消息: 'No messages to rewind',
   '没有匹配的 Bot 或文件': 'No matching Bots or files',
+  没有匹配的文件: 'No matching files',
   '没有更多模型，可输入 /model 加模型 ID': 'No more models. Type /model and a model ID.',
   没有匹配的命令: 'No matching commands',
   '选择一条提问，查看要恢复的内容后再确认。':

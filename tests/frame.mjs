@@ -115,7 +115,7 @@ try {
   await snap('home')
   assert.deepEqual(
     (await names('.nav [role=menuitem]')).map((t) => t.replace(/\s*Ctrl \w$/, '')),
-    ['新建会话', '新建项目', '搜索', '定时任务', 'Bot'],
+    ['新建会话', '新建项目', '搜索', '定时任务'],
   )
   const actions = page.locator('header.head')
   const box = async (s) => (await actions.getByTitle(s).boundingBox()) ?? assert.fail(s)
@@ -1223,6 +1223,9 @@ try {
   await panel.waitFor({ state: 'hidden' })
 
   step('the Bot area: add a Bot, then hand it a turn with @')
+  // The sidebar has the area only for those who have a Bot.
+  await page.evaluate(() => window.desktop.call('saveBot', { name: 'first', prompt: '随便看看' }))
+  await page.reload()
   await nav('Bot').click()
   await page.locator('.center.bots header').getByText('Bot', { exact: true }).waitFor()
   await page.locator('.center.bots').getByRole('button', { name: '新建 Bot' }).click()

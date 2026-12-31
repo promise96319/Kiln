@@ -25,6 +25,7 @@ All notable changes to Kiln are recorded here. The format follows
   clearly different sizes, and code and tables set off from the text.
 - Its outline is a tree. Each level is a step further in, and the arrow beside a heading folds what is under it.
 - Claude opens the changes in the file panel by itself once it has edited your files, and not only when asked.
+- The sidebar no longer has **Bot** unless you have made one.
 - The menu of a session in the sidebar stays open until you choose something or click elsewhere. It used to close when
   the mouse left it.
 - A session forked while it works no longer takes the running turn along. The copy ends with the turn before, so two
