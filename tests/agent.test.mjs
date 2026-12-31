@@ -8,6 +8,7 @@ import { gateway } from './gateway.mjs'
 import { resources, prepareBot, parseServers } from '../src/main/bot-resources.mjs'
 import { Store, blank, rebase, truncate } from '../src/main/store.mjs'
 import { fileReference, routeBot } from '../src/shared/bots.mjs'
+import { withNotes } from '../src/shared/notes.mjs'
 import { findCommands, skillsIn, slashAt } from '../src/shared/commands.mjs'
 import {
   Runner,
@@ -340,6 +341,7 @@ test('only explicit mentions select bots and keep file references intact', () =>
   assert.equal(parse('@review @review 检查').multiple, false)
   assert.equal(parse('@review').task, '')
   assert.equal(parse('继续').bot, undefined)
+  assert.equal(parse('评论 1：\n> 交给 @review 检查\n\n为什么？').bot, undefined)
   assert.deepEqual(
     parse('@测试 @review @测试 检查').selected.map((b) => b.id),
     ['t', 'r'],
@@ -1722,4 +1724,17 @@ test('a conversation takes over the name Claude Code gives its session, unless t
   const chat2 = of({ title: long.slice(0, 36) })
   const slow = async () => ((chat2.title = '刚改的'), { customTitle: '自动的名字' })
   assert.equal(await after(chat2, slow), '刚改的')
+})
+
+test('comments go under the words they are about, after what was typed', () => {
+  const notes = [
+    { quote: '第一行\n第二行', text: '为什么？' },
+    { quote: '另一处', text: '删掉' },
+  ]
+  assert.equal(
+    withNotes(' /review 都改 ', notes),
+    '/review 都改\n\n评论 1：\n> 第一行\n> 第二行\n\n为什么？\n\n评论 2：\n> 另一处\n\n删掉',
+  )
+  assert.equal(withNotes('', notes.slice(1)), '评论 1：\n> 另一处\n\n删掉')
+  assert.equal(withNotes(' 继续 ', []), '继续')
 })
