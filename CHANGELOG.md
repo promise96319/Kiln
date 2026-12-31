@@ -6,6 +6,8 @@ All notable changes to Kiln are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-31
+
 ### Added
 
 - A bar for each message you sent runs down the left of the conversation. It shows how long the conversation is and
@@ -179,7 +181,8 @@ First public release.
 - English and Simplified Chinese interface, and light and dark appearance that follows the system.
 - macOS and Windows packaging.
 
-[Unreleased]: https://github.com/promise96319/Kiln/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/promise96319/Kiln/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/promise96319/Kiln/releases/tag/v0.5.0
 [0.4.0]: https://github.com/promise96319/Kiln/releases/tag/v0.4.0
 [0.3.0]: https://github.com/promise96319/Kiln/releases/tag/v0.3.0
 [0.2.0]: https://github.com/promise96319/Kiln/releases/tag/v0.2.0
