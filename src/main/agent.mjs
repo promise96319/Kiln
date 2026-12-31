@@ -1,7 +1,7 @@
 import { query, getSessionInfo, getSessionMessages } from '@anthropic-ai/claude-agent-sdk'
 import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { readdir, readFile, rm } from 'node:fs/promises'
+import { readdir, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
@@ -44,20 +44,6 @@ export async function forget(dir, session) {
   ])
   targets.push(path.join(dir, 'file-history', session))
   await Promise.all(targets.map((t) => rm(t, { recursive: true, force: true })))
-}
-
-// Resolves once a session's transcript holds the message, which reaches the disk a moment after the
-// stream; a fork that starts from it before then fails. Gives up after a few seconds.
-export async function written(dir, session, uuid) {
-  const projects = path.join(dir, 'projects')
-  for (let i = 0; i < 25; i++) {
-    for (const name of await readdir(projects).catch(() => [])) {
-      const text = await readFile(path.join(projects, name, session + '.jsonl'), 'utf8').catch(() => '')
-      if (text.includes('"uuid":"' + uuid + '"')) return true
-    }
-    await new Promise((done) => setTimeout(done, 200))
-  }
-  return false
 }
 
 const texts = (message) =>
@@ -601,9 +587,6 @@ export class Runner {
   feeds = new Map()
   // The open input of each running chat, for messages sent while it runs.
   inputs = new Map()
-  // The last point of each running turn with no call left open, where a fork can start: the SDK
-  // message there and the conversation up to it.
-  steps = new Map()
   constructor(notify, invoke = query, info = getSessionInfo) {
     this.notify = notify
     this.invoke = invoke
@@ -979,12 +962,6 @@ export class Runner {
     // Set when the user refused a tool call outright, which stops the turn without a notice.
     let refused = false
     const creating = new Map()
-    // Claude's own calls, not its subagents', that have no result yet.
-    const open = new Set()
-    const settle = (msg) => {
-      if (msg.uuid && !open.size)
-        this.steps.set(chat.id, { at: msg.uuid, events: chat.events.filter((e) => !steers.includes(e)) })
-    }
     if (chat.tasks?.every((t) => t.status === 'completed')) delete chat.tasks
     let partial,
       finished = false
@@ -1037,13 +1014,11 @@ export class Runner {
         for (const e of chat.events.slice(chat.events.indexOf(turn)))
           if (e.kind === 'tool' && !e.state) Object.assign(e, { state: 'stopped', ended: Date.now() })
       }
-      open.clear()
       musing = partial = undefined
       chat.status = status
       chat.updated = Date.now()
       this.active.delete(chat.id)
       this.inputs.delete(chat.id)
-      this.steps.delete(chat.id)
       this.tails.set(chat.id, tail)
       if (!held) closeIn(8000)
       ended.resolve()
@@ -1322,10 +1297,6 @@ export class Runner {
               })
             }
           }
-          if (!msg.parent_tool_use_id) {
-            for (const block of msg.message.content) if (block.type === 'tool_use') open.add(block.id)
-            if (msg.message.content.some((b) => b.type === 'text')) settle(msg)
-          }
         } else if (
           msg.type === 'user' &&
           msg.isReplay &&
@@ -1382,8 +1353,6 @@ export class Runner {
               ).slice(0, 12000)
             }
           }
-          if (!msg.parent_tool_use_id && msg.message.content.some((b) => open.delete(b.tool_use_id)))
-            settle(msg)
         } else if (msg.type === 'rate_limit_event') {
           const info = msg.rate_limit_info
           if (info?.status && info.status !== 'allowed')
@@ -1469,7 +1438,6 @@ export class Runner {
         requeue(steers)
       }
       this.inputs.delete(chat.id)
-      this.steps.delete(chat.id)
       expire(chat)
       this.active.delete(chat.id)
       this.tails.delete(chat.id)

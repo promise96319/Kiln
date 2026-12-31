@@ -67,7 +67,8 @@ export default {
   '已通过 SDK 恢复检查点文件。请刷新文件栏查看。':
     'Files were restored from the checkpoint. Refresh the file panel to see them.',
   这个对话还没有内容: 'This session has no messages yet.',
-  '这一轮还没有完成的步骤，请稍后再分叉': 'This turn has no finished step yet. Fork again in a moment.',
+  '第一轮还没结束，没有可以分叉的内容，请直接新建会话':
+    'The first turn is still running, so there is nothing to fork yet. Start a new session instead.',
   只能从一轮的结尾分叉: 'You can only fork from the end of a turn.',
   只能撤销最近一轮的文件改动: 'Only the latest turn’s file changes can be undone.',
   没有可以恢复的文件改动: 'There are no file changes to restore.',

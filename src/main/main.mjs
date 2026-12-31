@@ -51,7 +51,6 @@ import {
   checkpoint,
   rewindFiles,
   forget,
-  written,
   home,
   recover,
   entitle,
@@ -455,8 +454,8 @@ app
         if (mode !== 'files') return { chat: store.branch(c, index), draft: turn.text }
       },
       // A copy of the conversation that continues from its last turn, or from the end of an
-      // earlier one when `end` says where that turn stops. The turn still running goes along as far as
-      // its last finished step, and runs on in the original.
+      // earlier one when `end` says where that turn stops. A turn still running is left out, prompt and
+      // all: the copy would take up the same work, in the same folder.
       async fork(id, end) {
         const c = store.find(id)
         await settled(c)
@@ -464,14 +463,9 @@ app
         if (!c.events.some((e) => e.kind === 'user')) throw Error(t('这个对话还没有内容'))
         const at = Number.isInteger(end) && end > 0 && end < c.events.length ? end : c.events.length
         if (at === c.events.length && runner.active.has(id)) {
-          const step = runner.steps.get(id)
-          if (step) {
-            const copy = store.branch(c, 0, step)
-            await written(sessionHome(c), copy.branch.session, step.at)
-            return copy
-          }
           const start = c.events.findLastIndex((e) => e.kind === 'user' && !e.steer)
-          if (!start) throw Error(t('这一轮还没有完成的步骤，请稍后再分叉'))
+          if (!c.events.slice(0, start).some((e) => e.kind === 'user'))
+            throw Error(t('第一轮还没结束，没有可以分叉的内容，请直接新建会话'))
           return store.branch(c, start)
         }
         if (at < c.events.length && (c.events[at].kind !== 'user' || c.events[at].steer))

@@ -488,6 +488,22 @@ try {
   await prompted.hover()
   assert.equal(await prompted.getByRole('button', { name: '从此处分叉' }).isEnabled(), true)
   assert.equal(await prompted.getByRole('button', { name: '编辑' }).isEnabled(), false)
+  // A fork of the whole session leaves the running turn out, prompt and all.
+  await bgHere.click({ button: 'right' })
+  await page.locator('.rowMenu [role=menuitem]').filter({ hasText: '分叉' }).click()
+  await page.locator('header .title').getByText('（分叉）').waitFor()
+  await stream.locator('article.user').first().waitFor()
+  assert.equal(
+    await stream.locator('article.user').filter({ hasText: '慢速回答，等我再停下' }).count(),
+    0,
+  )
+  assert.equal(await area.inputValue(), '')
+  await page
+    .locator('.side .thread')
+    .filter({ hasText: origin })
+    .filter({ hasNotText: '（分叉）' })
+    .click()
+  await stream.locator('.live').waitFor()
   // The composer's stop button ends the reply and leaves the task.
   await page.locator('.composer .entry .stop').click()
   await idle()

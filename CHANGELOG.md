@@ -19,6 +19,8 @@ All notable changes to Kiln are recorded here. The format follows
 - A Markdown file in the file panel reads as a document: on white in both the light and the dark look, with headings of
   clearly different sizes, and code and tables set off from the text.
 - Claude opens the changes in the file panel by itself once it has edited your files, and not only when asked.
+- A session forked while it works no longer takes the running turn along. The copy ends with the turn before, so two
+  sessions do not go on with the same work in the same folder.
 - Its outline is a tree. Each level is a step further in, and the arrow beside a heading folds what is under it.
 
 ## [0.5.0] - 2026-12-31

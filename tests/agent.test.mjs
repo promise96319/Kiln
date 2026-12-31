@@ -987,90 +987,33 @@ test('a message sent while a turn runs joins that turn', { timeout: 45000 }, asy
   )
   assert.equal(runner.steer(chat, '太晚了'), false)
 })
-test('a running conversation forks at its last finished step, or before its turn', async (t) => {
-  const dir = await temp(t)
+test('a fork takes the turns before the one it stops at', () => {
   const store = new Store(':memory:')
-  t.after(() => store.db.close())
-  store.project(dir)
-  const chat = store.create(dir, 'custom')
-  const main = (type, uuid, ...content) => ({ type, uuid, message: { content } })
-  const call = (id) => ({ type: 'tool_use', id, name: 'Bash', input: { command: id } })
-  const back = (id) => ({ type: 'tool_result', tool_use_id: id, content: 'ok' })
-  const gates = [0, 1, 2, 3].map(() => Promise.withResolvers())
-  const runner = new Runner(
-    () => {},
-    async function* ({ prompt }) {
-      const first = await prompt.next()
-      yield { type: 'system', subtype: 'init', session_id: 's' }
-      yield { ...first.value, isReplay: true, uuid: 'u1' }
-      await gates[0].promise
-      yield main('assistant', 'a1', call('one'))
-      yield main('assistant', 'a2', call('two'))
-      yield main('user', 'r1', back('one'))
-      await gates[1].promise
-      yield main('user', 'r2', back('two'))
-      // A subagent's own steps are no place to fork.
-      yield { ...main('assistant', 'sub', { type: 'text', text: '子任务' }), parent_tool_use_id: 'two' }
-      yield main('assistant', 'a3', call('three'))
-      await gates[2].promise
-      yield main('user', 'r3', back('three'))
-      const next = await prompt.next()
-      yield { ...next.value, isReplay: true, uuid: 'u2' }
-      yield main('assistant', 'a4', { type: 'text', text: '好了' })
-      await gates[3].promise
-      yield { type: 'result', subtype: 'success' }
-    },
-    async () => undefined,
-  )
-  const until = async (ready, what) => {
-    for (let i = 0; !ready(); i++) {
-      assert.ok(i < 500, what)
-      await new Promise((resolve) => setTimeout(resolve, 10))
-    }
-  }
-  const run = runner.run(chat, '开始', cfg)
-  await until(() => chat.events[0]?.checkpoint, 'Claude has the prompt')
-  assert.equal(runner.steps.has(chat.id), false)
-  gates[0].resolve()
-  await until(() => chat.events.some((e) => e.id === 'one' && e.state), 'the first call ends')
-  // One of two calls made together is still open.
-  assert.equal(runner.steps.has(chat.id), false)
-  gates[1].resolve()
-  await until(() => chat.events.some((e) => e.id === 'three'), 'a third call starts')
-  const step = runner.steps.get(chat.id)
-  assert.equal(step.at, 'r2')
-  for (const fork of [store.branch(chat, 0, step), store.branch(chat, 0, step)]) {
-    assert.deepEqual(fork.branch, { session: 's', at: 'r2' })
-    assert.equal(fork.status, 'idle')
-    assert.deepEqual(
-      fork.events.filter((e) => e.kind === 'tool').map((e) => [e.id, e.state]),
-      [
-        ['one', 'done'],
-        ['two', 'done'],
-      ],
-    )
-    assert.deepEqual([fork.events[0].tail, fork.events[0].halted], ['r2', true])
-  }
-  // The original is untouched, and still at work.
-  assert.equal(chat.events[0].halted, undefined)
-  assert.equal(chat.status, 'busy')
-  runner.steer(chat, '补一句')
-  gates[2].resolve()
-  await until(() => runner.steps.get(chat.id).at === 'a4', 'it has answered')
-  const later = store.branch(chat, 0, runner.steps.get(chat.id))
-  assert.equal(later.branch.at, 'a4')
+  store.project('/p')
+  const chat = store.create('/p', 'custom')
+  Object.assign(chat, {
+    session: 's',
+    status: 'busy',
+    events: [
+      { kind: 'user', text: '开始', tail: 'a4' },
+      // Sent during the turn, and part of it.
+      { kind: 'user', text: '补一句', steer: 'seen' },
+      { kind: 'assistant', text: '好了' },
+      { kind: 'user', text: '还在跑' },
+      { kind: 'tool', id: 'one', name: 'Bash' },
+    ],
+  })
+  const fork = store.branch(chat, 3)
+  assert.deepEqual(fork.branch, { session: 's', at: 'a4' })
+  assert.equal(fork.status, 'idle')
   assert.deepEqual(
-    later.events.filter((e) => e.kind === 'user').map((e) => e.text),
-    ['开始', '补一句'],
+    fork.events.map((e) => e.text),
+    ['开始', '补一句', '好了'],
   )
-  gates[3].resolve()
-  runner.stop(chat.id)
-  await run
-  assert.equal(runner.steps.has(chat.id), false)
-  // A message sent during a turn is part of it, so the turn's own end is still found.
-  assert.equal(store.branch(chat, chat.events.length).branch.at, 'a4')
+  assert.equal(chat.events.length, 5)
   // A fork nobody wrote in yet goes back to the same session.
-  assert.deepEqual(store.branch(later, later.events.length).branch, { session: 's', at: 'a4' })
+  assert.deepEqual(store.branch(fork, fork.events.length).branch, { session: 's', at: 'a4' })
+  store.db.close()
 })
 test('projects keep the order they are given', async (t) => {
   const dir = await temp(t)
