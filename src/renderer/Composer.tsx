@@ -861,7 +861,9 @@ export function Composer({
           : kind === 'rewind'
             ? t('没有可回退的消息')
             : kind === 'refs'
-              ? t('没有匹配的 Bot 或文件')
+              ? bots.length
+                ? t('没有匹配的 Bot 或文件')
+                : t('没有匹配的文件')
               : kind === 'more'
                 ? t('没有更多模型，可输入 /model 加模型 ID')
                 : t('没有匹配的命令'),

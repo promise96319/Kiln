@@ -1318,7 +1318,8 @@ function App() {
                   </span>
                 ),
               },
-              { key: 'bots', icon: <Bot />, label: 'Bot' },
+              // Bots are out of sight for now, except for those who have made some.
+              ...(bots.length ? [{ key: 'bots', icon: <Bot />, label: 'Bot' }] : []),
             ]}
             onClick={({ key }) =>
               (
