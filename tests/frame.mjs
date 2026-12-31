@@ -204,6 +204,8 @@ try {
     .locator('.modelpick')
     .filter({ hasText: /sonnet.?4.6/i })
     .waitFor()
+  // The blank one there goes a moment after the other has come.
+  await page.locator('.thread').nth(1).waitFor({ state: 'detached' })
   assert.equal(await page.locator('.thread').count(), 1)
   assert.equal(await page.locator('.composer .tag').count(), 0)
   await snap('custom')
