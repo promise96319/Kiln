@@ -70,7 +70,8 @@ every `t()` has an English entry with matching placeholders, and that no Chinese
 - `tests/frame.mjs` (`npm run test:ui`) launches the app with Playwright and a temporary profile, sets
   `KILN_TEST_GATEWAY` so sessions talk to `tests/gateway.mjs` instead of the real API, and walks the
   main flows. `tests/terminal.mjs`, part of the same command, does so for the terminal, and `tests/schedule.mjs` for
-  scheduled tasks; each can run beside the others. Screenshots land in `test-results/`.
+  scheduled tasks; each can run beside the others. The window stays unseen and never takes the focus, so you
+  can go on working; `KILN_TEST_UNSEEN= node tests/frame.mjs` shows it. Screenshots land in `test-results/`.
 
 ## Packaging
 

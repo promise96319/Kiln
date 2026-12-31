@@ -74,6 +74,14 @@ import { Terminals, hyper } from './terminals.mjs'
 
 const usageCache = { value: undefined, pending: undefined }
 app.setName('Kiln')
+// The tests run Kiln unseen, so that it neither takes the keyboard from whoever is at the computer nor
+// gets their mouse: the window is drawn as ever but invisible, and no notification comes up.
+const unseen = !!process.env.KILN_TEST_UNSEEN
+if (unseen) {
+  if (process.platform === 'darwin') app.setActivationPolicy('accessory')
+  app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
+  Notification.prototype.show = () => {}
+}
 // Kiln was called Ember: its data stays where Ember kept it, so conversations, settings and Bots carry
 // over, and one lock still keeps a single copy running. A --user-data-dir given at launch (the tests)
 // still wins.
@@ -137,6 +145,7 @@ app
     function present() {
       if (!win || win.isDestroyed()) return
       if (win.isMinimized()) win.restore()
+      if (unseen) return win.showInactive()
       win.show()
       win.focus()
     }
@@ -1172,6 +1181,7 @@ app
         minHeight: 550,
         backgroundColor: ground(),
         autoHideMenuBar: true,
+        ...(unseen ? { show: false, opacity: 0, focusable: false } : {}),
         // On macOS the sidebar runs up to the top edge, with the window's buttons on its first row
         // (46px high, see layout.css). Windows keeps its own title bar.
         ...(process.platform === 'darwin'
@@ -1182,8 +1192,13 @@ app
           sandbox: true,
           contextIsolation: true,
           nodeIntegration: false,
+          backgroundThrottling: !unseen,
         },
       })
+      if (unseen) {
+        win.setIgnoreMouseEvents(true)
+        win.showInactive()
+      }
       win.removeMenu()
       // In full screen macOS hides the window's buttons, and the room kept for them goes too.
       const full = (on) => win.webContents.send('fullscreen', on)
