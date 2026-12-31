@@ -42,6 +42,7 @@ import { Paper, useLook } from './theme'
 import { Mark } from './Markdown'
 import { Lines } from './Tools'
 import { FileIcon } from './FileIcon'
+import { InstructionPicks } from './Instructions'
 import { isSide, matcher, plainWords } from '../shared/filter.mjs'
 import { Marked, folder } from './Marked'
 import { call, basename, report, saved, save, tabId, type Entry, type Tab } from './types'
@@ -1028,8 +1029,13 @@ export default function Files({
   passing,
   stick,
   keep,
+  project,
+  instructions,
 }: {
   id: string
+  // The project whose instructions are picked here, '' for none, and the way to where they are written.
+  project: string
+  instructions: (name?: string) => void
   listRequest?: { diff: boolean }
   // Changes as Claude works, whenever files may have changed.
   stamp: string
@@ -1049,6 +1055,8 @@ export default function Files({
 }) {
   const [tree, showTree] = useState(saved('tree', true))
   const [diff, setDiff] = useState(!!tab?.diff && !tab.turn)
+  // The list shows the instructions instead.
+  const [picking, pick] = useState(false)
   // Files and changes are filtered apart: opening one or the other switches the list.
   const [terms, setTerms] = useState({ files: '', changes: '' })
   const term = terms[diff ? 'changes' : 'files']
@@ -1104,6 +1112,7 @@ export default function Files({
   // one of the listed ones, so it leaves the list as it is.
   useEffect(() => {
     if (tab && !tab.turn) setDiff(tab.diff)
+    pick(false)
   }, [tab])
   const loaded = useRef<Tab>(undefined)
   useEffect(() => {
@@ -1139,6 +1148,7 @@ export default function Files({
       showTree(true)
       showEmptyTree(true)
       setDiff(listRequest.diff)
+      pick(false)
       reload((n) => n + 1)
     }
   }, [listRequest])
@@ -1293,14 +1303,19 @@ export default function Files({
             />
             <Segmented
               block
-              value={diff ? 'changes' : 'files'}
-              onChange={(v) => setDiff(v === 'changes')}
+              value={picking ? 'instructions' : diff ? 'changes' : 'files'}
+              onChange={(v) => {
+                pick(v === 'instructions')
+                if (v !== 'instructions') setDiff(v === 'changes')
+              }}
               options={[
                 { value: 'files', label: t('文件') },
                 { value: 'changes', label: t('变更') },
+                { value: 'instructions', label: t('指令') },
               ]}
             />
-            <Flex gap={4} align="center" className="filter">
+            {picking && <InstructionPicks root={project} manage={instructions} />}
+            <Flex gap={4} align="center" className="filter" hidden={picking}>
               <Input
                 allowClear
                 prefix={<Search />}
@@ -1331,7 +1346,7 @@ export default function Files({
                 </Tooltip>
               )}
             </Flex>
-            <div className="scroll tree">
+            <div className="scroll tree" hidden={picking}>
               {content ? (
                 <Matches id={id} text={term.slice(1).trim()} open={open} />
               ) : diff || term.trim() ? (

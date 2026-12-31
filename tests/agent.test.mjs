@@ -1484,6 +1484,28 @@ test('Claude uses what Kiln gives it without asking, but runs nothing while plan
   assert.equal(seen.mcpServers.kiln, undefined)
   assert.equal(seen.allowedTools, undefined)
 })
+test("the user's own instructions go with every turn, a Bot's too, and are read anew each time", async () => {
+  const chat = sample('instructed')
+  const seen = []
+  const runner = new Runner(
+    () => {},
+    async function* ({ options }) {
+      seen.push(options.systemPrompt.append)
+      yield { type: 'system', subtype: 'init', session_id: 'instructed-session' }
+      yield { type: 'result', subtype: 'success' }
+    },
+  )
+  let text = 'one'
+  runner.instructions = async (c) => (c.root === chat.root ? text : 'another project')
+  await runner.run(chat, 'hello', cfg)
+  text = 'two'
+  await runner.run(chat, 'hello', cfg)
+  const bot = { id: 'b', name: 'b', prompt: 'b', skills: [], servers: [] }
+  await runner.run(chat, 'hello', cfg, { selected: [bot], bot, task: 'hello' })
+  text = ''
+  await runner.run(chat, 'hello', cfg)
+  assert.deepEqual(seen, ['one', 'two', 'two', undefined])
+})
 test('stopping ends the turn quietly, closes open calls, and marks a prompt Claude never saw', async () => {
   const chat = sample('quiet')
   const runner = new Runner(

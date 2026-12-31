@@ -135,6 +135,18 @@ five-hour limit and the lower one the weekly limit. Hover to see the numbers and
 arc turns yellow above 70% used, red above 80%, and crimson above 90%, when the dot in the middle turns too.
 Above 95%, Kiln stops sending until the limit resets.
 
+## Instructions
+
+Instructions are what you would otherwise explain in every new session: how your team uses GitLab, which servers there
+are, how a deployment goes. Write each once in **Settings → Instructions**. Then pick the ones a project needs in the
+**Instructions** tab, beside **Files** and **Changes** in the file panel. The switch beside an instruction in Settings
+gives it to every project.
+
+Claude gets the picked instructions with every message, and a change counts from your next one. They are sent to Claude,
+so leave out passwords and tokens. Each is a Markdown file in `~/.claude/instructions`, which you can also edit
+elsewhere. Kiln is what passes them on: Claude Code in a terminal does not read them. For what should count there too,
+use the project's `CLAUDE.md`.
+
 ## Settings
 
 Settings is at the bottom left. It covers the interface language (English or 简体中文), light or dark, notifications,

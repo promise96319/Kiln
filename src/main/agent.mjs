@@ -571,6 +571,8 @@ export class Runner {
   chrome = () => false
   // What Claude can do in Kiln itself (tools.mjs), for a conversation.
   tools = () => undefined
+  // The user's own instructions for a conversation (instructions.mjs), as text.
+  instructions = async () => ''
   active = new Map()
   approvals = new Map()
   teams = new Map()
@@ -818,6 +820,7 @@ export class Runner {
         this.invoke,
         this.info,
       )
+      worker.instructions = this.instructions
       team.set(worker, child)
       const stop = () => worker.stop(child.id)
       controller.signal.addEventListener('abort', stop, { once: true })
@@ -1106,6 +1109,7 @@ export class Runner {
     try {
       const key = bot ? 'ember-' + bot.id : undefined
       const inKiln = bot ? undefined : this.tools(chat)
+      const instructions = await this.instructions(chat)
       const options = {
         ...connection(bot?.model ? { ...chat, model: bot.model } : chat, config),
         ...(bot
@@ -1147,9 +1151,10 @@ export class Runner {
           // Re-render on resume so a mention changes the role for just this turn.
           snapshot: false,
           // Claude Code's own prompt, with no instructions of Kiln's: Claude is to behave as it does
-          // elsewhere. Only replies this session has not seen are added, when a slash command leaves
-          // no room for them in the message.
-          append: background ? record(background) : undefined,
+          // elsewhere. Only the user's own are added, and replies this session has not seen, when a
+          // slash command leaves no room for them in the message.
+          append:
+            [instructions, background && record(background)].filter(Boolean).join('\n\n') || undefined,
         },
         canUseTool: async (name, input, opts) => {
           // Claude works in Kiln's terminals without asking the user, in every mode that lets it work.
