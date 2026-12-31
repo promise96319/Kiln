@@ -164,6 +164,7 @@ try {
   const prefsPage = page.locator('.center.settings')
   assert.deepEqual(await prefsPage.locator('.prefsNav button').allInnerTexts(), [
     '通用',
+    '指令',
     '权限',
     'Claude Code',
   ])
@@ -1425,6 +1426,89 @@ try {
     (e) => getComputedStyle(e).opacity === '0',
     await asked.locator('.actions').elementHandle(),
   )
+
+  step('instructions are written once in 设置, and a project picks those it needs')
+  {
+    const systems = () => JSON.stringify(requests.at(-1).system)
+    const send = async (words) => {
+      const before = requests.length
+      await area.fill(words)
+      await area.press('Enter')
+      await page.waitForFunction(() => !document.querySelector('.composer [title="停止"]'))
+      while (requests.length === before) await page.waitForTimeout(50)
+      await idle()
+    }
+    const folder = path.join(tmp, 'profile', 'workspace', 'instructions')
+    const settingsPage = page.locator('.center.settings')
+    const content = settingsPage.getByLabel('指令内容')
+    const write = async (name, words) => {
+      await settingsPage.getByRole('button', { name: '新建指令' }).click()
+      const title = settingsPage.getByLabel('指令名称')
+      await title.fill(name)
+      await title.press('Enter')
+      await content.fill(words)
+      await settingsPage.getByTitle('返回全部指令').click()
+      await settingsPage.locator('.instruction').filter({ hasText: name }).waitFor()
+    }
+    await page.locator('.side .foot .prefs').click()
+    await settingsPage.locator('.prefsNav button').filter({ hasText: '指令' }).click()
+    await write('测试机', '测试机的代号是青蛙。')
+    await write('GitLab', '合并请求的标签写蓝鲸。')
+    assert.equal(await readFile(path.join(folder, '测试机.md'), 'utf8'), '测试机的代号是青蛙。')
+    // A name already taken is refused, and the old one stays.
+    await settingsPage.locator('.instruction').filter({ hasText: 'GitLab' }).click()
+    const title = settingsPage.getByLabel('指令名称')
+    await title.fill('测试机')
+    await title.press('Enter')
+    await page.getByText('已有同名的指令').waitFor()
+    await page.waitForFunction(
+      () => document.querySelector('[aria-label="指令名称"]').value === 'GitLab',
+    )
+    // What is changed elsewhere meanwhile is not written over without asking.
+    await writeFile(path.join(folder, 'GitLab.md'), '合并请求的标签写海豚。')
+    await content.fill('合并请求的标签写鲨鱼。')
+    await settingsPage.getByText('这份指令已在别处改过').waitFor()
+    await snap('instruction-editor')
+    await settingsPage.getByRole('button', { name: '用别处的' }).click()
+    await page.waitForFunction(() =>
+      document.querySelector('[aria-label="指令内容"]').value.includes('海豚'),
+    )
+    await settingsPage.getByTitle('返回全部指令').click()
+    await snap('instructions')
+    await page.locator('.threads .thread').first().click()
+    // Not picked, they are not given to Claude.
+    await send('没有指令')
+    assert.ok(!systems().includes('青蛙') && !systems().includes('海豚'))
+    if (!(await page.locator('.files').count())) await page.getByTitle('显示文件面板').click()
+    if (!(await page.locator('.files .fileTree').count())) await page.getByTitle('显示文件树').click()
+    const picks = page.locator('.instructionPicks')
+    await page.locator('.files .fileTree .ant-segmented').getByText('指令', { exact: true }).click()
+    await picks.getByRole('checkbox', { name: '测试机' }).check()
+    // The switch and the box are still moving; the pictures are of where they stop.
+    await page.waitForTimeout(400)
+    await snap('instructions-picked')
+    await page.emulateMedia({ colorScheme: 'light' })
+    await page.waitForTimeout(400)
+    await snap('instructions-picked-light')
+    await page.emulateMedia({ colorScheme: null })
+    await send('有一份指令')
+    assert.ok(systems().includes('青蛙') && !systems().includes('海豚'))
+    // From here to the one to edit; for every project it need not be picked.
+    await picks.locator('.pick').filter({ hasText: 'GitLab' }).hover()
+    await picks.getByTitle('编辑“GitLab”').click()
+    await settingsPage.getByRole('switch', { name: '所有项目都用' }).click()
+    await settingsPage.locator('.instructionUse [aria-checked=true]').waitFor()
+    await content.fill('合并请求的标签写海豹。')
+    await page.locator('.threads .thread').first().click()
+    await page.locator('.files .fileTree .ant-segmented').getByText('指令', { exact: true }).click()
+    await picks.getByText('所有项目都用').waitFor()
+    await send('两份指令')
+    assert.ok(systems().includes('青蛙') && systems().includes('海豹'))
+    // Neither is wanted by the checks after this.
+    await picks.getByRole('checkbox', { name: '测试机' }).uncheck()
+    await page.evaluate(() => window.desktop.call('instructionUse', 'GitLab', null, false))
+    await page.locator('.files .fileTree .ant-segmented').getByText('文件', { exact: true }).click()
+  }
 
   step('Claude shows files and works in the terminal in Kiln itself, without asking')
   const useTool = async (name, input) => {

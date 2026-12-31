@@ -31,6 +31,7 @@ import { Store, blank, place, rebase, truncate } from './store.mjs'
 import { snapshot, seal, edited, putBack } from './undo.mjs'
 import { resources, prepareBot, parseServers, selectedServers } from './bot-resources.mjs'
 import { kilnTools } from './tools.mjs'
+import { Instructions } from './instructions.mjs'
 import { routeBot } from '../shared/bots.mjs'
 import { setLanguage, t } from '../shared/i18n.mjs'
 import { looks, grounds } from '../shared/look.mjs'
@@ -277,6 +278,9 @@ app
     // Kiln runs the local Claude Code. Only the automated tests set KILN_TEST_GATEWAY, which sends
     // new conversations to a mock Anthropic API instead, so they never reach the real service.
     const gateway = process.env.KILN_TEST_GATEWAY ? endpoint(process.env.KILN_TEST_GATEWAY) : ''
+    // Beside Claude Code's own files, where the user can also reach them. The tests keep to their profile.
+    const instructions = new Instructions(path.join(gateway ? data : home(), 'instructions'), store)
+    runner.instructions = (c) => instructions.text(place(c))
     function settings() {
       return {
         cli,
@@ -739,6 +743,13 @@ app
         store.set('prefs', now)
         return settings()
       },
+      instructions: () => instructions.list(),
+      instructionCreate: () => instructions.create(),
+      instructionWrite: (name, text, base) => instructions.write(name, text, base),
+      instructionRename: (name, next) => instructions.rename(name, next),
+      instructionRemove: (name) => instructions.remove(name, (file) => shell.trashItem(file)),
+      // root: null for every project.
+      instructionUse: (name, root, on) => instructions.use(name, root ?? undefined, on),
       // Drops a prompt and everything after it, and hands the prompt back for the composer.
       // scope 'chat' leaves the files as they are.
       async rewindTo(id, uuid, scope) {

@@ -8,6 +8,9 @@ All notable changes to Kiln are recorded here. The format follows
 
 ### Added
 
+- Instructions: write down once what Claude should know, such as how you use GitLab or which servers there are, and pick
+  what each project needs. **Settings → Instructions** has them all; the **Instructions** tab of the file panel's list
+  picks those of the open project. Claude gets what is picked with every message.
 - Comment on parts of a reply. Select some words and press **Comment**, say what is wrong with them, and go on reading.
   The comments are listed over the message box and go with your next message, each under the words it is about.
 

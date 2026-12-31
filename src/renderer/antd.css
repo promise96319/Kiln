@@ -214,6 +214,85 @@ ul.ant-dropdown-menu {
   background: var(--ant-color-error);
 }
 
+/* Instructions: the list and the editor in the settings, and the list to pick from in the file panel. */
+.instructionsHead {
+  margin-bottom: 16px;
+}
+.instructionsHead h2 {
+  margin: 4px 0;
+}
+.instructionsNone {
+  margin: 40px 0;
+}
+.instruction {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.instruction .prefLabel {
+  overflow-wrap: anywhere;
+}
+.instruction:hover .prefLabel {
+  color: var(--ant-color-primary);
+}
+.instructionEditor .ant-input-borderless {
+  font-size: 18px;
+  font-weight: 600;
+}
+.instructionEditor textarea {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  line-height: 1.7;
+}
+.instructionClash {
+  margin-top: 12px;
+  color: var(--ant-color-warning-text);
+}
+.instructionUse {
+  padding: 14px 4px 0;
+}
+.instructionPicks {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 10px 10px;
+}
+.instructionPicks .hint {
+  display: block;
+  padding: 8px 2px;
+}
+.instructionPicks .pick {
+  min-height: 32px;
+}
+.instructionPicks .ant-checkbox-wrapper {
+  min-width: 0;
+}
+.instructionPicks .name {
+  overflow-wrap: anywhere;
+}
+.instructionPicks .everywhere {
+  margin-left: 8px;
+  color: var(--ant-color-text-tertiary);
+  font-size: 12px;
+}
+.instructionPicks .pick > .ant-btn {
+  opacity: 0;
+}
+.instructionPicks .pick:hover > .ant-btn,
+.instructionPicks .pick > .ant-btn:focus-visible {
+  opacity: 1;
+}
+.instructionPicks .manage {
+  margin-top: 8px;
+  padding: 0 2px;
+}
+
 /* Rewind: the turns to pick from, then what a rewind restores. */
 .rewindModal .turns {
   display: flex;

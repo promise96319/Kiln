@@ -3,8 +3,9 @@ import { Alert, Button, Flex, Modal as AntModal, Radio, Segmented, Spin, Switch,
 import { PanelLeft } from 'lucide-react'
 import { call, report, save, type Chat, type Item, type Settings } from './types'
 import { t, language, languages, chooseLanguage } from './i18n'
+import { InstructionList } from './Instructions'
 // The settings page and the rewind dialog.
-type Section = 'general' | 'permissions' | 'cli'
+type Section = 'general' | 'instructions' | 'permissions' | 'cli'
 type Look = NonNullable<Settings['look']>
 const Row = ({ label, help, children }: { label: string; help?: ReactNode; children: ReactNode }) => (
   <div className="prefRow">
@@ -21,16 +22,20 @@ export function SettingsPage({
   update,
   side,
   showSide,
+  instructions,
 }: {
   settings: Settings
   update: (s: Settings) => void
   side: boolean
   showSide: () => void
+  // Set to start at the instructions, at the one it names if any.
+  instructions?: { name?: string }
 }) {
-  const [section, open] = useState<Section>('general')
+  const [section, open] = useState<Section>(instructions ? 'instructions' : 'general')
   const prefs = (v: object) => call('prefs', v).then(update).catch(report)
   const sections: [Section, string][] = [
     ['general', t('通用')],
+    ['instructions', t('指令')],
     ['permissions', t('权限')],
     ['cli', 'Claude Code'],
   ]
@@ -95,6 +100,7 @@ export function SettingsPage({
                   </div>
                 </>
               )}
+              {section === 'instructions' && <InstructionList start={instructions?.name} />}
               {section === 'permissions' && (
                 <>
                   <h2>{t('权限')}</h2>
