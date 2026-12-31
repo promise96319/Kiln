@@ -34,6 +34,15 @@ export default {
     'Context compacted. Earlier messages are still shown above.',
   连接意外中断: 'The connection was interrupted.',
 
+  // Instructions (instructions.mjs)
+  新指令: 'New instruction',
+  请填写指令名称: 'Give the instruction a name.',
+  '指令名称不能超过 80 个字，不能以点开头或结尾，也不能包含 \\ / : * ? " < > |':
+    'A name can have up to 80 characters, can’t start or end with a period, and can’t contain \\ / : * ? " < > |',
+  这份指令已不存在: 'This instruction no longer exists.',
+  这份指令已在别处改过: 'This instruction was changed elsewhere.',
+  已有同名的指令: 'There is already an instruction with this name.',
+
   // Notifications, dialogs and session notices (main.mjs)
   已完成: 'Finished',
   等待你的回答: 'Needs your input',

@@ -174,6 +174,8 @@ type Shared = {
   relocate: (c: Chat, root?: string) => void
   activate: (c: Chat) => void
   prefs: () => void
+  // Opens the settings at the instructions, at one of them if named.
+  instructions: (name?: string) => void
   // The plan limit that is used up, if any: no more messages until it resets.
   blocked?: Window
 }
@@ -657,6 +659,8 @@ function Conversation({ chat, shared }: { chat: Chat; shared: Shared }) {
                 <Files
                   key={chat.root}
                   id={id}
+                  project={place(chat)}
+                  instructions={shared.instructions}
                   listRequest={listRequest}
                   stamp={chat.status + chat.events.filter((e) => e.ended).length}
                   show={(index) => change({ index })}
@@ -803,6 +807,8 @@ function App() {
   const [botEditor, editBot] = useState<BotProfile | null>()
   const [tasks, setTasks] = useState<Schedule[]>([])
   const [task, openTask] = useState<string>()
+  // Where in the settings to start, when not at the top.
+  const [settingsAt, startAt] = useState<{ name?: string }>()
   const [projects, setProjects] = useState<string[]>([])
   const [settings, configure] = useState<Settings>()
   const [id, select] = useState<string>(saved('active', ''))
@@ -1254,6 +1260,10 @@ function App() {
       />,
     ),
   ]
+  const openSettings = (at?: { name?: string }) => {
+    startAt(at)
+    show('settings')
+  }
   const sharedProps = {
     bots,
     settings: settings!,
@@ -1267,7 +1277,8 @@ function App() {
       update(c)
       go(c.id)
     },
-    prefs: () => show('settings'),
+    prefs: () => openSettings(),
+    instructions: (name?: string) => openSettings({ name }),
     blocked: chat?.provider === 'local' ? usage.blocked : undefined,
   }
   return (
@@ -1389,7 +1400,7 @@ function App() {
               className={'prefs' + (area === 'settings' ? ' on' : '')}
               type="text"
               icon={<Gear />}
-              onClick={() => show('settings')}
+              onClick={() => openSettings()}
             >
               {t('设置')}
             </Button>
@@ -1403,7 +1414,13 @@ function App() {
           <Spin className="loading" description={t('正在载入…')} />
         </div>
       ) : area === 'settings' ? (
-        <SettingsPage settings={settings} update={configure} side={side} showSide={() => toggle(true)} />
+        <SettingsPage
+          settings={settings}
+          update={configure}
+          side={side}
+          showSide={() => toggle(true)}
+          instructions={settingsAt}
+        />
       ) : area === 'schedules' ? (
         <SchedulesPage
           tasks={tasks}

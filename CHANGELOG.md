@@ -13,6 +13,9 @@ All notable changes to Kiln are recorded here. The format follows
   session, listed with its task, and you are told when it ends or needs you. Tasks run while Kiln is open; of the runs
   missed, the latest is made up for. Claude Code's own timers, `/loop` among them, never fired in Kiln and are turned off
   there.
+- Instructions: write down once what Claude should know, such as how you use GitLab or which servers there are, and pick
+  what each project needs. **Settings → Instructions** has them all; the **Instructions** tab of the file panel's list
+  picks those of the open project. Claude gets what is picked with every message.
 - Comment on parts of a reply. Select some words and press **Comment**, say what is wrong with them, and go on reading.
   The comments are listed over the message box and go with your next message, each under the words it is about.
 
@@ -20,10 +23,10 @@ All notable changes to Kiln are recorded here. The format follows
 
 - A Markdown file in the file panel reads as a document: on white in both the light and the dark look, with headings of
   clearly different sizes, and code and tables set off from the text.
+- Its outline is a tree. Each level is a step further in, and the arrow beside a heading folds what is under it.
 - Claude opens the changes in the file panel by itself once it has edited your files, and not only when asked.
 - A session forked while it works no longer takes the running turn along. The copy ends with the turn before, so two
   sessions do not go on with the same work in the same folder.
-- Its outline is a tree. Each level is a step further in, and the arrow beside a heading folds what is under it.
 
 ## [0.5.0] - 2026-12-31
 

@@ -276,6 +276,38 @@ export default {
   该内容: 'This item',
   图片已不存在: 'Image no longer available',
   移除图片: 'Remove image',
+  // Instructions (Instructions.tsx)
+  指令: 'Instructions',
+  新建指令: 'New instruction',
+  所有项目都用: 'Used in every project',
+  '{count} 个项目在用': (v) => plural(v.count, 'Used in 1 project', 'Used in {count} projects'),
+  还没有项目使用: 'Not used in any project yet',
+  '{name}：所有项目都用': '{name}: use in every project',
+  '把常用的说明写在这里，比如服务器怎么连、GitLab 怎么用，以后就不用再对 Claude 讲一遍。':
+    'Write down what Claude should know, such as how to reach a server or how you use GitLab, and you won’t have to explain it again.',
+  '打开开关，所有项目都用；只给某个项目用的，在那个项目的文件面板里勾选。改动从下一条消息起生效。':
+    'Turn one on to use it in every project. For a single project, pick it in that project’s file panel. Changes apply from your next message.',
+  '内容会随消息发给 Claude，请不要写密码和令牌。':
+    'They are sent to Claude with your messages, so leave out passwords and tokens.',
+  返回全部指令: 'Back to all instructions',
+  指令名称: 'Instruction name',
+  '删除“{name}”？': 'Delete “{name}”?',
+  '文件会移到废纸篓，用到它的项目不再使用它。':
+    'The file goes to the Trash, and the projects using it stop doing so.',
+  删除指令: 'Delete instruction',
+  '这份指令已在别处改过，你在这里的修改还没有保存。':
+    'This instruction was changed elsewhere. Your edits here aren’t saved yet.',
+  用别处的: 'Use the other version',
+  用这里的: 'Keep mine',
+  指令内容: 'Instruction text',
+  '用自己的话写就行，支持 Markdown。例如：\n\n测试机：test.example.com，用本机密钥登录。\n多人共用，只动自己的容器。':
+    'Use your own words; Markdown works. For example:\n\nTest server: test.example.com, sign in with this computer’s key.\nOthers use it too, so only touch my own containers.',
+  '自动保存在 {file}。内容会随消息发给 Claude，请不要写密码和令牌。':
+    'Saved automatically in {file}. It is sent to Claude with your messages, so leave out passwords and tokens.',
+  '还没有指令。在设置里写好后，可以在这里选用。':
+    'No instructions yet. Write one in Settings, then pick it here.',
+  '编辑“{name}”': 'Edit “{name}”',
+  管理全部指令: 'Manage all instructions',
   // Find bar (Find.tsx)
   在对话中查找: 'Find in session',
   上一处: 'Previous match',

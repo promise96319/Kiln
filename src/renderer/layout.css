@@ -733,6 +733,9 @@ body {
   margin: 0 10px;
   width: auto;
 }
+.files .fileTree > [hidden] {
+  display: none;
+}
 .files .filter .ant-btn {
   flex: none;
 }

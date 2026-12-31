@@ -16,18 +16,19 @@ docs/            Documentation and README images
 
 ## Main process (`src/main`)
 
-| File                | Responsibility                                                                                                                                                          |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `main.mjs`          | App start-up, the window, the IPC actions the interface calls, notifications and settings.                                                                              |
-| `preload.cjs`       | Exposes the `window.desktop` bridge: `call(action, …args)` plus event subscriptions.                                                                                    |
-| `agent.mjs`         | Runs Claude through the Claude Agent SDK and turns SDK events into conversation items. It also handles permission requests, questions, queued messages, background tasks and Bot turns.   |
-| `store.mjs`         | Persists sessions, projects, Bots and preferences in SQLite (`node:sqlite`).                                                                                            |
-| `files.mjs`         | Project tree, file reading, name and content search, Git branch and changes. Every path is kept inside the open project.                                                |
-| `pages.mjs`         | The project's HTML pages, live in the file panel: an address per project, cut off from Kiln's window, serving only what pages are made of.                              |
-| `terminals.mjs`     | The shells behind the terminal panel, one per tab, run with node-pty: where each is, what runs there, the files its output names; also reads Hyper's fonts and colours. |
-| `schedules.mjs`     | The scheduled tasks: when each is due, what to make up for. `main.mjs` starts a run as a session of its own.                                                            |
-| `undo.mjs`          | File snapshots used by rewind.                                                                                                                                          |
-| `bot-resources.mjs` | Finds skills and MCP servers for Bots and prepares what a Bot turn loads.                                                                                               |
+| File                | Responsibility                                                                                                                                                                          |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `main.mjs`          | App start-up, the window, the IPC actions the interface calls, notifications and settings.                                                                                              |
+| `preload.cjs`       | Exposes the `window.desktop` bridge: `call(action, …args)` plus event subscriptions.                                                                                                    |
+| `agent.mjs`         | Runs Claude through the Claude Agent SDK and turns SDK events into conversation items. It also handles permission requests, questions, queued messages, background tasks and Bot turns. |
+| `store.mjs`         | Persists sessions, projects, Bots and preferences in SQLite (`node:sqlite`).                                                                                                            |
+| `files.mjs`         | Project tree, file reading, name and content search, Git branch and changes. Every path is kept inside the open project.                                                                |
+| `pages.mjs`         | The project's HTML pages, live in the file panel: an address per project, cut off from Kiln's window, serving only what pages are made of.                                              |
+| `terminals.mjs`     | The shells behind the terminal panel, one per tab, run with node-pty: where each is, what runs there, the files its output names; also reads Hyper's fonts and colours.                 |
+| `instructions.mjs`  | The user's instructions, a Markdown file each, and which projects use them; puts together the text a turn adds to Claude Code's prompt.                                                 |
+| `schedules.mjs`     | The scheduled tasks: when each is due, what to make up for. `main.mjs` starts a run as a session of its own.                                                                            |
+| `undo.mjs`          | File snapshots used by rewind.                                                                                                                                                          |
+| `bot-resources.mjs` | Finds skills and MCP servers for Bots and prepares what a Bot turn loads.                                                                                                               |
 
 Every session runs the local Claude Code CLI through the SDK. The SDK picks up the user's login,
 settings, permission rules and hooks exactly as the terminal does.
@@ -44,6 +45,7 @@ settings, permission rules and hooks exactly as the terminal does.
 | `Tools.tsx`                           | Tool calls: the line that says what was done, and the block with what went in and came out.                                 |
 | `diagram.ts`                          | Mermaid diagrams as pictures in the palette's colours; loaded with the first one.                                           |
 | `Files.tsx`                           | The file panel and the Monaco viewer and diff editor.                                                                       |
+| `Instructions.tsx`                    | The instructions: the list and editor in Settings, and the picks of a project in the file panel.                            |
 | `Terminal.tsx`                        | The terminal panel under the conversation, drawn with xterm.js: tabs, find, links to files.                                 |
 | `FileIcon.tsx`, `icons/`              | A file's icon by its name or extension; the set is third-party (`icons/LICENSE.md`), rebuilt with `scripts/file-icons.mjs`. |
 | `Bots.tsx`                            | The Bot list and editor.                                                                                                    |

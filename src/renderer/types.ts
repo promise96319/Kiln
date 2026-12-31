@@ -157,6 +157,9 @@ export type Settings = {
   look?: 'system' | 'light' | 'dark'
   chrome?: boolean
 }
+// Something the user wrote for Claude to know (instructions.mjs). projects: the roots of those that picked
+// it, '' being the conversations outside any project.
+export type Instruction = { name: string; path: string; text: string; all: boolean; projects: string[] }
 // normal: thinking and tools folded. thinking: thinking unfolded. verbose: tools unfolded as well.
 export type View = 'normal' | 'thinking' | 'verbose'
 export type Entry = {
