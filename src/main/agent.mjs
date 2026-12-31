@@ -1127,6 +1127,9 @@ export class Runner {
           : inKiln
             ? { mcpServers: { kiln: inKiln }, allowedTools: harmless }
             : {}),
+        // Claude Code's own timers end with the process, and Kiln ends that soon after the turn: Claude
+        // would promise a run that never comes. Kiln's schedule tool is there instead.
+        disallowedTools: ['CronCreate', 'CronDelete', 'CronList', 'ScheduleWakeup'],
         cwd: chat.root,
         resume: chat.session || chat.branch?.session,
         resumeSessionAt: chat.branch?.at ?? chat.at,

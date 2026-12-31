@@ -81,6 +81,25 @@ first. In the sidebar, a session with tasks has a small pulse sign.
 The dot beside a session shows its state: pulsing grey while Claude works, amber when it is waiting for
 you, blue when it has finished and you have not looked yet, and red if it failed.
 
+## Scheduled tasks
+
+**Scheduled** in the sidebar lists the tasks that Kiln runs by itself. Add one there, or just ask in a session: "every
+weekday at 9, go through yesterday's commits and tell me what looks wrong". Claude can also change, pause, run and
+delete them for you.
+
+A task runs every day, on weekdays, on the days of the week you pick, at an interval of at least 5 minutes, or once.
+Each run is a new session in the task's project, with its own model, effort and permission mode. It knows nothing of
+earlier sessions, so its instructions have to say everything it needs. In a mode that asks before it acts, a run stops
+and waits for you; **Auto** seldom does.
+
+Kiln has to be open, though its window may be closed on a Mac, and the computer awake. Of the runs missed meanwhile,
+only the latest is made up for, once Kiln is open again. A run is left out while the one before it is still going.
+
+The runs are listed below the task's settings and not in the sidebar, where a dot beside **Scheduled** tells you that
+one has finished or needs you. Kiln also sends a notification, with the start of the reply, unless it is the app you are in. Write in a run and it
+becomes a session like the others. Of the rest, the latest 50 of each task are kept and older ones deleted, except those
+you pinned.
+
 ## Terminal
 
 <kbd>Ctrl</kbd> <kbd>&#96;</kbd> opens a terminal under the conversation, in the project's folder. Sessions in the same project share

@@ -60,6 +60,7 @@ Browse the project tree, search files by name or content, and step through each 
   branch off a new session.
 - **Reorganise freely.** Drag a session to another project and Claude keeps the context, or start one
   without a project.
+- **Schedule tasks.** Have Kiln start a session by itself every weekday morning, every few hours or once.
 - **See your plan usage.** A ring in the sidebar shows what is left of the five-hour and weekly limits.
 
 ## Install

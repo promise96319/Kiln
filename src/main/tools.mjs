@@ -4,6 +4,7 @@
 // what matters most first. After changing the words, see tests/tools-eval.mjs for what they lead to.
 import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk'
 import { z } from 'zod'
+import { t } from '../shared/i18n.mjs'
 
 export const own = (name) => name.startsWith('mcp__kiln__')
 // Those that change nothing. The others do what Bash can, and are not for planning.
@@ -37,7 +38,8 @@ const told = (s, text) =>
 
 // show({ path, line, changes }): puts it on screen, or throws. shells: see Terminals in terminals.mjs,
 // here for the folder of this conversation.
-export function kilnTools({ show, shells }) {
+// schedules: { list, save, remove, run }, see schedules.mjs.
+export function kilnTools({ show, shells, schedules }) {
   const wait = z.number().min(0).max(120).optional()
   return createSdkMcpServer({
     name: 'kiln',
@@ -160,6 +162,81 @@ export function kilnTools({ show, shells }) {
             wait * 1000,
           )
           return told(shell, printed)
+        }),
+      ),
+      tool(
+        'schedule',
+        words(
+          'Sets up and manages tasks that Kiln runs by itself at a set time: every day, on some days of the week, at an interval, or once.',
+          'Use it whenever the user wants something done later, regularly, or to be reminded: it is the only timer that works here, as nothing of yours keeps running after your turn.',
+          'Do not use it to wait for something within your turn, such as a build: use Bash for that.',
+          'Each run is a new conversation in the folder of this one, with its model and permission mode, and it knows nothing of what was said here: write a prompt that says everything it needs, and what to report.',
+          'Tasks run only while Kiln is open and the computer awake; of the runs missed, the last is made up for once Kiln is back. Tell the user so when it matters to them.',
+          `The user sees all tasks, and what became of each run, under “${t('定时任务')}” in the sidebar, and gets a notification when a run ends or needs them.`,
+          'If you are not sure whether a task exists already, list them first, and update it instead of adding another.',
+        ),
+        {
+          action: z
+            .enum(['create', 'update', 'delete', 'run', 'list'])
+            .describe(
+              '"run" starts a task at once, beside its set times. All but create and list need id',
+            ),
+          id: z.string().optional().describe('The id of the task, from create or list'),
+          title: z.string().optional().describe('A few words the user knows it by, in their language'),
+          prompt: z.string().optional().describe('What each run is asked to do, in full'),
+          time: z
+            .string()
+            .optional()
+            .describe('For a time of day: HH:MM, 24 hours, on the clock of this computer'),
+          days: z
+            .array(z.number().int().min(0).max(6))
+            .optional()
+            .describe('With time: the days it runs on, 0 being Sunday. Left out, every day'),
+          every: z
+            .number()
+            .int()
+            .optional()
+            .describe('For an interval instead: the minutes between runs, at least 5'),
+          once: z
+            .string()
+            .optional()
+            .describe(
+              'For a single run instead: its local date and time, as 2027-01-05T09:00. Look up the time now with Bash first if the user said something like "in an hour"',
+            ),
+          on: z.boolean().optional().describe('false pauses the task, true resumes it'),
+        },
+        tried(async ({ action, id, title, prompt, time, days, every, once, on }) => {
+          const line = (task) =>
+            [
+              `Task ${task.id} "${task.title}"`,
+              task.when.every
+                ? `every ${task.when.every} minutes`
+                : task.when.once
+                  ? 'once'
+                  : `at ${task.when.time} on days ${task.when.days.join(', ')} (0 is Sunday)`,
+              task.on ? 'next run ' + new Date(task.next).toString() : 'not active',
+              task.root || 'outside any project',
+              ...(task.fault ? ['last run did not start: ' + task.fault.text] : []),
+            ].join('; ')
+          if (action === 'list') return schedules.list().map(line).join('\n') || 'There are no tasks.'
+          if (action !== 'create' && !id) throw Error('Give the id of the task; list shows them.')
+          if (action === 'delete') {
+            schedules.remove(id)
+            return 'Deleted. The conversations of its past runs are kept.'
+          }
+          if (action === 'run') {
+            await schedules.run(id)
+            return 'Started, in a conversation of its own. You are not told how it ends.'
+          }
+          const times = [time, every, once].filter((v) => v !== undefined)
+          if (times.length > 1 || (action === 'create' && !times.length))
+            throw Error('Give one of time, every and once.')
+          if (days && time === undefined) throw Error('Give the time of day with the days.')
+          const when =
+            every !== undefined ? { every } : once ? { once: Date.parse(once) } : { time, days }
+          const given = { title, prompt, on, ...(times.length ? { when } : {}) }
+          for (const key of Object.keys(given)) if (given[key] === undefined) delete given[key]
+          return line(schedules.save({ ...given, ...(action === 'update' ? { id } : {}) }))
         }),
       ),
     ],

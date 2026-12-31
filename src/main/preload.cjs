@@ -35,6 +35,12 @@ contextBridge.exposeInMainWorld('desktop', {
     ipcRenderer.on('shell', listener)
     return () => ipcRenderer.off('shell', listener)
   },
+  // The scheduled tasks, after any of them has changed (schedules.mjs), and the runs dropped as too old.
+  schedules(fn) {
+    const listener = (_event, list, gone) => fn(list, gone)
+    ipcRenderer.on('schedules', listener)
+    return () => ipcRenderer.off('schedules', listener)
+  },
   subscribe(fn) {
     const listener = (_event, chat) => fn(chat)
     ipcRenderer.on('changed', listener)

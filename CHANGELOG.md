@@ -8,6 +8,11 @@ All notable changes to Kiln are recorded here. The format follows
 
 ### Added
 
+- **Scheduled** in the sidebar: tasks that Kiln runs by itself every day, on some days of the week, at an interval or
+  once. Add them there, or ask in a session: "every weekday at 9, go through yesterday's commits". Each run is a new
+  session, listed with its task, and you are told when it ends or needs you. Tasks run while Kiln is open; of the runs
+  missed, the latest is made up for. Claude Code's own timers, `/loop` among them, never fired in Kiln and are turned off
+  there.
 - Comment on parts of a reply. Select some words and press **Comment**, say what is wrong with them, and go on reading.
   The comments are listed over the message box and go with your next message, each under the words it is about.
 

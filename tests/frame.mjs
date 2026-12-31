@@ -115,7 +115,7 @@ try {
   await snap('home')
   assert.deepEqual(
     (await names('.nav [role=menuitem]')).map((t) => t.replace(/\s*Ctrl \w$/, '')),
-    ['新建会话', '新建项目', '搜索', 'Bot'],
+    ['新建会话', '新建项目', '搜索', '定时任务', 'Bot'],
   )
   const actions = page.locator('header.head')
   const box = async (s) => (await actions.getByTitle(s).boundingBox()) ?? assert.fail(s)
@@ -1907,7 +1907,7 @@ try {
     .waitFor()
   assert.deepEqual(
     (await names('.nav [role=menuitem]')).map((s) => s.replace(/\s*(Ctrl|⌘) ?\w$/, '')),
-    [english('新建会话'), english('新建项目'), english('搜索'), 'Bot'],
+    [english('新建会话'), english('新建项目'), english('搜索'), english('定时任务'), 'Bot'],
   )
   await page.locator('.settings .language').waitFor()
   assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark')

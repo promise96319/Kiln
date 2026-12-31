@@ -29,6 +29,7 @@ import {
   Server,
   ArrowUpToLine,
   Activity,
+  CalendarClock,
 } from 'lucide-react'
 import {
   Message,
@@ -49,6 +50,8 @@ import { Usage, usePlanUsage, type Window } from './Usage'
 import { Find } from './Find'
 import { Notes, type Note } from './Notes'
 import { Rail } from './Rail'
+import { SchedulesPage } from './Schedules'
+import { Dot, dot, mark, states, unread } from './States'
 import { Tasks } from './Tasks'
 import { Rewind, SettingsPage } from './Dialogs'
 import { fileReference } from '../shared/bots.mjs'
@@ -90,6 +93,7 @@ import {
   type Todo,
   type Tab,
   type BotProfile,
+  type Schedule,
   tabId,
   terminalKey,
   activeKey,
@@ -99,13 +103,6 @@ import './antd.css'
 const Files = lazy(() => import('./Files'))
 const Terminal = lazy(() => import('./Terminal'))
 
-const states: Record<string, string> = {
-  busy: t('执行中'),
-  waiting: t('等待回答'),
-  done: t('已完成'),
-  error: t('执行失败'),
-  idle: t('空闲'),
-}
 // A conversation's title; the default one follows the interface language. i18n: zh (the stored default)
 const titleOf = (c: Chat) => (either(c.title, '新对话') ? t('新对话') : c.title)
 function Match({ value, term }: { value: string; term: string }) {
@@ -120,19 +117,6 @@ function Match({ value, term }: { value: string; term: string }) {
     </>
   )
 }
-const unread = (c: Chat) => c.status === 'done' || !!c.unread
-// The dot at the end of a sidebar row: grey while running, amber while waiting for an answer, blue once
-// finished and red if it failed, until the conversation is opened.
-const dot = (c: Chat) =>
-  c.status === 'busy'
-    ? 'busy'
-    : c.status === 'waiting'
-      ? 'waiting'
-      : c.status === 'error'
-        ? 'error'
-        : unread(c)
-          ? 'done'
-          : ''
 // Text a search can match inside a conversation: prompts, replies and tool output.
 const said = (c: Chat) => c.events.flatMap((e) => [e.text, e.output].filter((t): t is string => !!t))
 
@@ -811,9 +795,14 @@ function BotArea({
 function App() {
   const [chats, setChats] = useState<Chat[]>([])
   const [bots, setBots] = useState<BotProfile[]>([])
-  // The right side shows a conversation, or the Bot area: its list, or one Bot being edited.
-  const [area, show] = useState<'chat' | 'bots' | 'settings'>(switched ? 'settings' : 'chat')
+  // The right side shows a conversation, or the Bot area: its list, or one Bot being edited; the
+  // scheduled tasks likewise.
+  const [area, show] = useState<'chat' | 'bots' | 'schedules' | 'settings'>(
+    switched ? 'settings' : 'chat',
+  )
   const [botEditor, editBot] = useState<BotProfile | null>()
+  const [tasks, setTasks] = useState<Schedule[]>([])
+  const [task, openTask] = useState<string>()
   const [projects, setProjects] = useState<string[]>([])
   const [settings, configure] = useState<Settings>()
   const [id, select] = useState<string>(saved('active', ''))
@@ -829,7 +818,9 @@ function App() {
   const finder = useRef<InputRef>(null)
   const [query, filter] = useState(''),
     [cursor, point] = useState(0)
-  const live = chats
+  // The runs of scheduled tasks are listed with their task.
+  const listable = (c: Chat) => !c.aside || !!c.pinned
+  const live = chats.filter(listable)
   const usage = usePlanUsage(chats)
   const roots = [...new Set([...projects, ...live.map(place)])].filter(Boolean)
   const chat = chats.find((c) => c.id === id) ?? live[0]
@@ -857,14 +848,19 @@ function App() {
     window.addEventListener('openChat', opened)
     const offOpened = window.desktop.opened((key) => go(key))
     const off = window.desktop.subscribe(update)
+    const offTasks = window.desktop.schedules((list, gone) => {
+      setTasks(list)
+      if (gone.length) setChats((chats) => chats.filter((c) => !gone.includes(c.id)))
+    })
     call('init')
       .then((d) => {
         configure(d.settings)
         setBots(d.bots)
         setProjects(d.projects)
+        setTasks(d.schedules)
         setChats(d.chats.sort((a: Chat, b: Chat) => b.updated - a.updated))
-        const open = d.chats.find((c: Chat) => c.id === id) ?? d.chats[0]
-        if (open) collapse((f) => ({ [place(open)]: false, ...f }))
+        const open = d.chats.find((c: Chat) => c.id === id) ?? d.chats.find(listable)
+        if (open && listable(open)) collapse((f) => ({ [place(open)]: false, ...f }))
       })
       .catch(report)
     const narrow = matchMedia('(max-width:759px)')
@@ -874,6 +870,7 @@ function App() {
     narrow.addEventListener('change', changed)
     return () => {
       off()
+      offTasks()
       offOpened()
       narrow.removeEventListener('change', changed)
       window.removeEventListener('openChat', opened)
@@ -891,12 +888,17 @@ function App() {
     save('active', key)
     // Its project opens, so that the conversation is seen in the sidebar.
     const c = chats.find((x) => x.id === key)
-    if (c && !c.pinned && fold[place(c)] !== false) folds({ ...fold, [place(c)]: false })
+    if (c && !c.aside && !c.pinned && fold[place(c)] !== false) folds({ ...fold, [place(c)]: false })
     modal(undefined)
     pop(undefined)
     edit(undefined)
     if (innerWidth < 760) toggle(false)
   }
+  // A run of a scheduled task joins the sidebar once the user writes in it, and is to be seen there.
+  useEffect(() => {
+    if (chat && !chat.aside && !chat.pinned && fold[place(chat)] !== false)
+      folds({ ...fold, [place(chat)]: false })
+  }, [chat?.aside])
   const known = (dir: string) => {
     if (dir) setProjects((list) => (list.includes(dir) ? list : [dir, ...list]))
     if (dir) folds({ ...fold, [dir]: false })
@@ -1126,7 +1128,7 @@ function App() {
                 aria-label={t('{count} 个后台任务运行中', { count: c.background.length })}
               />
             )}
-            {dot(c) && <span className={'threadDot ' + dot(c)} aria-label={states[dot(c)]} />}
+            <Dot state={dot(c)} />
             <Button
               type="text"
               size="small"
@@ -1148,8 +1150,7 @@ function App() {
     const rows = live.filter((c) => !c.pinned && place(c) === root)
     const open = fold[root] === false
     // A folded project shows the state that most needs the user among its conversations.
-    const mark =
-      !open && ['waiting', 'error', 'done', 'busy'].find((d) => rows.some((c) => dot(c) === d))
+    const state = open ? undefined : mark(rows)
     return {
       key: 'project:' + root,
       className:
@@ -1180,7 +1181,7 @@ function App() {
           }}
         >
           <span className="threadTitle">{name}</span>
-          {mark && <span className={'threadDot ' + mark} aria-label={states[mark]} />}
+          <Dot state={state} />
           <Button
             type="text"
             size="small"
@@ -1285,11 +1286,27 @@ function App() {
           <AntMenu
             className="nav"
             mode="inline"
-            selectedKeys={area === 'bots' ? ['bots'] : []}
+            selectedKeys={
+              area === 'bots'
+                ? ['bots']
+                : area === 'schedules' || (area === 'chat' && chat && !listable(chat))
+                  ? ['schedules']
+                  : []
+            }
             items={[
               { key: 'new', icon: <SquarePen />, label: t('新建会话'), extra: shortcut('N') },
               { key: 'project', icon: <FolderPlus />, label: t('新建项目') },
               { key: 'search', icon: <Search />, label: t('搜索'), extra: shortcut('K') },
+              {
+                key: 'schedules',
+                icon: <CalendarClock />,
+                label: (
+                  <span className="threadRow">
+                    <span className="threadTitle">{t('定时任务')}</span>
+                    <Dot state={mark(chats.filter((c) => c.aside))} />
+                  </span>
+                ),
+              },
               { key: 'bots', icon: <Bot />, label: 'Bot' },
             ]}
             onClick={({ key }) =>
@@ -1300,6 +1317,17 @@ function App() {
                   project: () => add(),
                   search: () => search(),
                   bots: () => show('bots'),
+                  // From one of its runs back to the task; from the task to the list.
+                  schedules: () => {
+                    openTask(
+                      area === 'chat' && chat && !listable(chat)
+                        ? chat.schedule
+                        : area === 'schedules'
+                          ? undefined
+                          : task,
+                    )
+                    show('schedules')
+                  },
                 }) as Record<string, () => void>
               )[key]?.()
             }
@@ -1376,6 +1404,19 @@ function App() {
         </div>
       ) : area === 'settings' ? (
         <SettingsPage settings={settings} update={configure} side={side} showSide={() => toggle(true)} />
+      ) : area === 'schedules' ? (
+        <SchedulesPage
+          tasks={tasks}
+          chats={chats}
+          projects={roots}
+          settings={settings}
+          root={chat ? place(chat) : ''}
+          side={side}
+          showSide={() => toggle(true)}
+          current={task}
+          select={openTask}
+          open={openThread}
+        />
       ) : area === 'bots' ? (
         <BotArea
           bots={bots}

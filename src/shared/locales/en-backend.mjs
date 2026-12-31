@@ -166,4 +166,16 @@ export default {
   '{title}（分叉）': '{title} (fork)',
   '找不到文件夹：{folder}': 'Couldn’t find the folder: {folder}',
   找不到对话: 'Couldn’t find this session.',
+
+  // Scheduled tasks (schedules.mjs)
+  '间隔要在 {least} 分钟到 30 天之间': 'Choose an interval between {least} minutes and 30 days.',
+  请选择日期和时间: 'Choose a date and time.',
+  请选择时间: 'Choose a time.',
+  请至少选择一天: 'Choose at least one day.',
+  这个定时任务已不存在: 'This scheduled task no longer exists.',
+  请填写名称: 'Enter a name.',
+  请写清楚要做什么: 'Say what is to be done.',
+  未知的权限模式: 'Unknown permission mode.',
+  '这个时间已经过去，请换一个': 'This time has passed. Choose another one.',
+  '上一次还没结束，这次没有运行': 'the run before it had not finished yet',
 }

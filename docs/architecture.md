@@ -25,6 +25,7 @@ docs/            Documentation and README images
 | `files.mjs`         | Project tree, file reading, name and content search, Git branch and changes. Every path is kept inside the open project.                                                |
 | `pages.mjs`         | The project's HTML pages, live in the file panel: an address per project, cut off from Kiln's window, serving only what pages are made of.                              |
 | `terminals.mjs`     | The shells behind the terminal panel, one per tab, run with node-pty: where each is, what runs there, the files its output names; also reads Hyper's fonts and colours. |
+| `schedules.mjs`     | The scheduled tasks: when each is due, what to make up for. `main.mjs` starts a run as a session of its own.                                                            |
 | `undo.mjs`          | File snapshots used by rewind.                                                                                                                                          |
 | `bot-resources.mjs` | Finds skills and MCP servers for Bots and prepares what a Bot turn loads.                                                                                               |
 
@@ -46,6 +47,8 @@ settings, permission rules and hooks exactly as the terminal does.
 | `Terminal.tsx`                        | The terminal panel under the conversation, drawn with xterm.js: tabs, find, links to files.                                 |
 | `FileIcon.tsx`, `icons/`              | A file's icon by its name or extension; the set is third-party (`icons/LICENSE.md`), rebuilt with `scripts/file-icons.mjs`. |
 | `Bots.tsx`                            | The Bot list and editor.                                                                                                    |
+| `Schedules.tsx`                       | The scheduled tasks: their list, and one with its settings and runs.                                                        |
+| `States.tsx`                          | What the dot beside a session says.                                                                                         |
 | `Dialogs.tsx`                         | The Settings page and the rewind dialog.                                                                                    |
 | `Usage.tsx`                           | Plan usage: the ring at the foot of the sidebar.                                                                            |
 | `themes.ts`, `tokens.ts`, `theme.tsx` | The light and dark palettes, given to Ant Design as its theme and to CSS as `--e-…` variables.                              |
@@ -66,8 +69,8 @@ every `t()` has an English entry with matching placeholders, and that no Chinese
   mock API. Cases that need a local Claude Code are skipped when it is missing.
 - `tests/frame.mjs` (`npm run test:ui`) launches the app with Playwright and a temporary profile, sets
   `KILN_TEST_GATEWAY` so sessions talk to `tests/gateway.mjs` instead of the real API, and walks the
-  main flows. `tests/terminal.mjs`, part of the same command, does so for the terminal and can run beside
-  it. Screenshots land in `test-results/`.
+  main flows. `tests/terminal.mjs`, part of the same command, does so for the terminal, and `tests/schedule.mjs` for
+  scheduled tasks; each can run beside the others. Screenshots land in `test-results/`.
 
 ## Packaging
 
