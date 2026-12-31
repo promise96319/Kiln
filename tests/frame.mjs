@@ -706,7 +706,10 @@ try {
     path.join(project, 'icon.md'),
     '# 手册\n\n' +
       ['安装', '配置', '用法'].map((n) => chapter(n) + chapter(n + '的细节', '###')).join('') +
-      '```md\n# 不是标题\n```\n\n## 最后\n\n完。\n',
+      '```md\n# 不是标题\n```\n\n' +
+      '#### 例子\n\n用 `run` 运行，见 **下面**：\n\n```ts\n// 注释\nexport const a: string = "1"\n```\n\n' +
+      '| 名称 | 值 |\n| --- | --- |\n| `a` | 1 |\n\n> 引用\n\n```mermaid\nflowchart LR\n  A[开始] --> B[结束]\n```\n\n' +
+      '- 一\n  - 二\n\n## 最后\n\n完。\n',
   )
   await page.locator('.files .tree').getByText('icon.md', { exact: true }).click()
   const doc = page.locator('.files .doc')
@@ -715,9 +718,10 @@ try {
   const width = await doc.locator('h1').evaluate((e) => e.clientWidth)
   assert.equal(await outline.locator('nav').count(), 0)
   await outline.getByTitle('展开大纲').click()
-  assert.deepEqual(await outline.locator('nav button').allInnerTexts(), [
+  assert.deepEqual(await outline.locator('nav .entry').allInnerTexts(), [
     '手册',
     ...['安装', '配置', '用法'].flatMap((n) => [n, n + '的细节']),
+    '例子',
     '最后',
   ])
   assert.equal(await doc.locator('h1').evaluate((e) => e.clientWidth), width)
@@ -730,6 +734,33 @@ try {
     .evaluate((e) => e.getBoundingClientRect().top - e.closest('.doc').getBoundingClientRect().top)
   assert.ok(offset >= 0 && offset < 40, 'the heading is at the top: ' + offset)
   await snap('outline')
+  // It is read on white in both looks, box and code included.
+  const styleOf = (target, name) => target.evaluate((e, n) => getComputedStyle(e)[n], name)
+  assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark')
+  assert.equal(await styleOf(doc, 'backgroundColor'), 'rgb(255, 255, 255)')
+  assert.equal(await styleOf(outline, 'backgroundColor'), 'rgb(255, 255, 255)')
+  assert.equal(await styleOf(doc.locator('h1'), 'fontSize'), '30px')
+  const keyword = doc.locator('.codeblock pre span', { hasText: /^export$/ })
+  assert.equal(await styleOf(keyword, 'color'), 'rgb(148, 57, 127)')
+  assert.equal(
+    await doc.locator('.codeblock pre', { hasText: 'export const' }).innerText(),
+    '// 注释\nexport const a: string = "1"',
+  )
+  await doc.locator('.diagram').waitFor()
+  await outline.getByText('例子', { exact: true }).click()
+  await snap('document')
+  // An arrow folds what stands under a heading, which then stands for all of it.
+  const indents = await outline
+    .locator('nav .entry')
+    .evaluateAll((list) => list.slice(0, 3).map((e) => e.getBoundingClientRect().left))
+  assert.ok(indents[1] - indents[0] >= 16 && indents[2] - indents[1] >= 16, 'indented: ' + indents)
+  await outline.getByRole('button', { name: '折叠 用法', exact: true }).click()
+  assert.equal(await outline.getByText('用法的细节', { exact: true }).count(), 0)
+  assert.equal(await outline.getByText('例子', { exact: true }).count(), 0)
+  assert.equal(await here.innerText(), '用法')
+  await snap('outline-folded')
+  await outline.getByRole('button', { name: '展开 用法', exact: true }).click()
+  assert.equal(await here.innerText(), '例子')
   // Scrolled by hand, it says where the reader is, down to the last heading.
   await page.waitForTimeout(350)
   await doc.evaluate((e) => (e.scrollTop = e.scrollHeight))

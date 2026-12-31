@@ -15,6 +15,7 @@ import {
   FileDiff,
   ChevronUp,
   ChevronDown,
+  ChevronRight,
   Rows2,
   Columns2,
   FlaskConicalOff,
@@ -37,7 +38,7 @@ import {
 } from 'antd'
 import Worker from 'monaco-editor/esm/vs/editor/editor.worker.js?worker'
 import { editor, paint } from './colorize'
-import { useLook } from './theme'
+import { Paper, useLook } from './theme'
 import { Mark } from './Markdown'
 import { Lines } from './Tools'
 import { FileIcon } from './FileIcon'
@@ -876,13 +877,30 @@ function Preview({
   )
 }
 
+// A heading, known by its text and those it stands under, so that a file saved again keeps what is folded.
+type Heading = { text: string; key: string; parents: string[] }
+function outlineOf(found: { text: string; level: number }[]) {
+  const above: { level: number; key: string }[] = []
+  const seen = new Map<string, number>()
+  return found.map(({ text, level }): Heading => {
+    while (above.length && above[above.length - 1].level >= level) above.pop()
+    const parents = above.map((h) => h.key)
+    const path = [...parents.slice(-1), text].join('\n')
+    const nth = seen.get(path) ?? 0
+    seen.set(path, nth + 1)
+    const key = path + '\t' + nth
+    above.push({ level, key })
+    return { text, key, parents }
+  })
+}
 // A Markdown file as it reads, with its headings in a box over the top right corner that a button opens
 // and closes. The box lies on the text, so that the text keeps its width.
 function Doc({ text }: { text: string }) {
   const scroll = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(saved('outline', false))
-  const [list, setList] = useState<{ text: string; level: number }[]>([])
+  const [list, setList] = useState<Heading[]>([])
+  const [folded, fold] = useState<ReadonlySet<string>>(new Set())
   const [here, reach] = useState(0)
   // Until when scrolling comes from a click in the box, which has already said where it goes.
   const jumping = useRef(0)
@@ -902,14 +920,14 @@ function Doc({ text }: { text: string }) {
     reach(Math.max(0, headings().filter((el) => topOf(el) <= line).length - 1))
   }
   useLayoutEffect(() => {
-    const found = headings().map((el) => ({ text: el.innerText.trim(), level: Number(el.tagName[1]) }))
-    const least = Math.min(...found.map((h) => h.level))
-    setList(found.map((h) => ({ ...h, level: h.level - least })))
+    setList(
+      outlineOf(headings().map((el) => ({ text: el.innerText.trim(), level: Number(el.tagName[1]) }))),
+    )
     follow()
   }, [text])
   useEffect(() => {
     box.current?.querySelector('.here')?.scrollIntoView({ block: 'nearest' })
-  }, [here, open])
+  }, [here, open, folded])
   function jump(index: number) {
     const el = headings()[index]
     if (!el) return
@@ -917,9 +935,12 @@ function Doc({ text }: { text: string }) {
     reach(index)
     scroll.current!.scrollTop += topOf(el) - 14
   }
+  // The heading being read, or the one it is folded away under.
+  const hidden = list[here]?.parents.find((p) => folded.has(p))
+  const shown = hidden ? list.findIndex((h) => h.key === hidden) : here
   const name = open ? t('收起大纲') : t('展开大纲')
   return (
-    <div className="docframe">
+    <Paper className="docframe">
       <div className="scroll doc" ref={scroll} onScroll={follow}>
         <Mark text={text} />
       </div>
@@ -943,24 +964,54 @@ function Doc({ text }: { text: string }) {
           </Flex>
           {open && (
             <nav>
-              {list.map((h, i) => (
-                <button
-                  type="button"
-                  key={i}
-                  className={i === here ? 'here' : ''}
-                  aria-current={i === here || undefined}
-                  title={h.text}
-                  style={{ paddingLeft: 10 + h.level * 12 }}
-                  onClick={() => jump(i)}
-                >
-                  {h.text}
-                </button>
-              ))}
+              {list.map(
+                (h, i) =>
+                  !h.parents.some((p) => folded.has(p)) && (
+                    <Flex key={i} align="center" className={'line ' + (i === shown ? 'here' : '')}>
+                      {h.parents.map((p) => (
+                        <span key={p} className="stem" />
+                      ))}
+                      {list[i + 1]?.parents.includes(h.key) ? (
+                        <button
+                          type="button"
+                          className="twist"
+                          aria-label={
+                            folded.has(h.key)
+                              ? t('展开 {name}', { name: h.text })
+                              : t('折叠 {name}', { name: h.text })
+                          }
+                          aria-expanded={!folded.has(h.key)}
+                          onClick={() => {
+                            const next = new Set(folded)
+                            if (!next.delete(h.key)) next.add(h.key)
+                            fold(next)
+                          }}
+                        >
+                          <ChevronRight />
+                        </button>
+                      ) : (
+                        <span className="twist" />
+                      )}
+                      <button
+                        type="button"
+                        className={'entry depth' + Math.min(h.parents.length, 2)}
+                        aria-current={i === shown || undefined}
+                        // The whole of it, when it is cut off.
+                        onMouseEnter={({ currentTarget: e }) =>
+                          (e.title = e.scrollWidth > e.clientWidth ? h.text : '')
+                        }
+                        onClick={() => jump(i)}
+                      >
+                        {h.text}
+                      </button>
+                    </Flex>
+                  ),
+              )}
             </nav>
           )}
         </div>
       )}
-    </div>
+    </Paper>
   )
 }
 

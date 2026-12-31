@@ -56,6 +56,7 @@ type Derived = {
   block: string // code blocks, table heads and diffs in the conversation, set off from the page
   blockEdge: string // the line around them
   inline: string // code within a sentence
+  inlineText: string
   chip: string // grey tags
   raisedHover: string
   strong: string // text that stands out more than text
@@ -122,6 +123,7 @@ function member(id: string, name: string, family: Family, base: Base, own: Parti
     block: mix(base.window, ink, dark ? 0.06 : 0.035),
     blockEdge: mix(base.window, ink, dark ? 0.13 : 0.11),
     inline: alpha(ink, dark ? 0.1 : 0.065), // see-through, as it also stands on cards and bubbles
+    inlineText: base.text,
     chip: mix(base.raised, base.text, dark ? 0.08 : 0.07),
     raisedHover: mix(base.raised, base.text, 0.1),
     strong: ink,
@@ -222,50 +224,72 @@ const emberDark = member(
   },
 )
 // Ember's light look is its own: warm paper, the same orange send button.
-const emberLight = member(
-  'ember-light',
-  t('Ember 亮色'),
+const light: Base = {
+  mode: 'light',
+  window: grounds.light,
+  sidebar: '#f2f0e8',
+  popup: '#ffffff',
+  raised: '#ffffff',
+  card: '#ffffff',
+  code: '#f3f1ea',
+  text: '#1f1e1d',
+  secondary: '#6b6a65',
+  line: '#dcdad1',
+  rule: '#e6e4dc',
+  pick: '#2c84db',
+  check: '#1f6fc0',
+  send: '#d97757',
+  onSend: '#ffffff',
+  danger: '#c0453a',
+  warning: '#a8620b',
+  success: '#2f7d4a',
+  usageWarm: '#c48a00',
+  usageHot: '#dc4a2f',
+  usageCritical: '#a50d3a',
+  // Monaco's own light colours are pure blue and green, louder than anything else on the paper.
+  syntax: {
+    comment: '#767469',
+    keyword: '#94397f',
+    string: '#3d7336',
+    number: '#9a5a08',
+    type: '#1f6a82',
+    func: '#2a62a6',
+    variable: '#1f1e1d',
+    tag: '#a8402f',
+    attr: '#85560a',
+    regexp: '#a8402f',
+  },
+}
+const emberLight = member('ember-light', t('Ember 亮色'), 'ember', light, {
+  quiet: '#706f69',
+  faint: '#797871',
+  waiting: '#c87400', // the warning colour is dark enough for text, and looks brown as a dot
+})
+// Documents in the file panel are read on white in both looks: there, code and tables stand out from the
+// text more than they can on a dark ground.
+export const paper = member(
+  'paper',
+  '',
   'ember',
   {
-    mode: 'light',
-    window: grounds.light,
-    sidebar: '#f2f0e8',
-    popup: '#ffffff',
-    raised: '#ffffff',
-    card: '#ffffff',
-    code: '#f3f1ea',
-    text: '#1f1e1d',
-    secondary: '#6b6a65',
-    line: '#dcdad1',
-    rule: '#e6e4dc',
-    pick: '#2c84db',
-    check: '#1f6fc0',
-    send: '#d97757',
-    onSend: '#ffffff',
-    danger: '#c0453a',
-    warning: '#a8620b',
-    success: '#2f7d4a',
-    usageWarm: '#c48a00',
-    usageHot: '#dc4a2f',
-    usageCritical: '#a50d3a',
-    // Monaco's own light colours are pure blue and green, louder than anything else on the paper.
-    syntax: {
-      comment: '#767469',
-      keyword: '#94397f',
-      string: '#3d7336',
-      number: '#9a5a08',
-      type: '#1f6a82',
-      func: '#2a62a6',
-      variable: '#1f1e1d',
-      tag: '#a8402f',
-      attr: '#85560a',
-      regexp: '#a8402f',
-    },
+    ...light,
+    window: '#ffffff',
+    sidebar: '#f5f6f8',
+    code: '#f5f6f8',
+    text: '#24292f',
+    secondary: '#57606a',
+    line: '#d8dee4',
+    rule: '#e1e4e8',
+    check: '#0b62c4',
+    syntax: { ...light.syntax!, comment: '#6b7280', variable: '#24292f' },
   },
   {
-    quiet: '#706f69',
-    faint: '#797871',
-    waiting: '#c87400', // the warning colour is dark enough for text, and looks brown as a dot
+    block: '#f5f6f8',
+    blockEdge: '#e1e4e8',
+    inline: '#eef0f3',
+    inlineText: '#a8324a',
+    strong: '#0d1117',
+    muted: '#57606a',
   },
 )
 // The light or the dark palette.

@@ -207,6 +207,8 @@ export default {
   '跳到消息：{text}': 'Go to message: {text}',
   大纲: 'Outline',
   展开大纲: 'Show outline',
+  '展开 {name}': 'Expand {name}',
+  '折叠 {name}': 'Collapse {name}',
   收起大纲: 'Hide outline',
   隐藏文件树: 'Hide file tree',
   显示文件树: 'Show file tree',

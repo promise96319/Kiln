@@ -5,12 +5,13 @@ import {
   useLayoutEffect,
   useMemo,
   useState,
+  type CSSProperties,
   type ReactNode,
 } from 'react'
 import { App as AntApp, ConfigProvider } from 'antd'
 import { StyleProvider } from '@ant-design/cssinjs'
 import { config } from './tokens'
-import { resolve, variables, type Palette } from './themes'
+import { paper, resolve, variables, type Palette } from './themes'
 import { antdLocale } from './i18n'
 
 const Look = createContext<{ palette: Palette }>({ palette: resolve(true) })
@@ -56,3 +57,18 @@ export function Theme({ children }: { children: ReactNode }) {
     </Look.Provider>
   )
 }
+
+// A part of the window that is white whatever the look: it carries its own palette, for this app's
+// styles and Ant Design's alike.
+const onPaper = { palette: paper }
+const paperTheme = config(paper)
+const paperStyle = { ...variables(paper), colorScheme: 'light' } as CSSProperties
+export const Paper = ({ className, children }: { className: string; children: ReactNode }) => (
+  <Look.Provider value={onPaper}>
+    <ConfigProvider theme={paperTheme}>
+      <AntApp className={'paper ' + className} style={paperStyle}>
+        {children}
+      </AntApp>
+    </ConfigProvider>
+  </Look.Provider>
+)

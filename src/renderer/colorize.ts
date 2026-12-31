@@ -29,7 +29,7 @@ import 'monaco-editor/esm/vs/basic-languages/less/less.contribution.js'
 import 'monaco-editor/esm/vs/basic-languages/graphql/graphql.contribution.js'
 import 'monaco-editor/esm/vs/basic-languages/lua/lua.contribution.js'
 
-import { monacoTheme, type Palette } from './themes'
+import { monacoTheme, paper, type Palette } from './themes'
 
 export { editor }
 // Puts Monaco in the palette's colours and gives the theme's name. Monaco has one theme for the whole
@@ -78,12 +78,40 @@ const names: Record<string, string> = {
   docker: 'dockerfile',
   gql: 'graphql',
 }
+// The colour of a kind of token, such as string.escape.js: that of the longest name in the theme that it
+// starts with.
+const inks = new Map(monacoTheme(paper).rules.map((r) => [r.token, r.foreground]))
+function ink(type: string): string {
+  const found = inks.get(type)
+  return found || !type ? '#' + found : ink(type.slice(0, Math.max(0, type.lastIndexOf('.'))))
+}
+const escaped = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+// Code on paper has its colours written into it: Monaco's own are the window's, which may be dark.
+function written(text: string, id: string) {
+  const lines = text.split('\n')
+  return editor
+    .tokenize(text, id)
+    .map((tokens, i) =>
+      tokens
+        .map((token, n) => {
+          const part = lines[i].slice(token.offset, tokens[n + 1]?.offset)
+          return `<span style="color:${ink(token.type)}">${escaped(part)}</span>`
+        })
+        .join(''),
+    )
+    .join('<br/>')
+}
 // Coloured HTML for a piece of code, or '' when the language is unknown. The HTML names colours by
 // the theme in use, so it is made again when the theme changes.
 export async function colorize(text: string, language: string, palette: Palette) {
   const name = language.toLowerCase()
   const id = names[name] ?? name
   if (!languages.getLanguages().some((l) => l.id === id)) return ''
+  const code = text.replace(/\r\n?/g, '\n').replace(/\n$/, '')
+  if (palette === paper) {
+    await editor.colorize('', id, {}) // the language is loaded with this
+    return written(code, id)
+  }
   paint(palette)
-  return editor.colorize(text.replace(/\n$/, ''), id, { tabSize: 2 })
+  return editor.colorize(code, id, { tabSize: 2 })
 }

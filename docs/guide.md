@@ -40,7 +40,7 @@ The filters over **Files** and **Changes** take the same signs:
 While you search inside files, the box below takes the same signs to say in which. In **Changes**, the button beside
 the filter hides tests, lock files and generated files. It stays on until you turn it off, and the list says how many are hidden.
 
-A Markdown file in the file panel has an outline: open it with the button over the top right corner, and click a heading to go there.
+A Markdown file in the file panel has an outline: open it with the button over the top right corner, and click a heading to go there. The arrow beside a heading folds what is under it. The document itself is always on white, also when Kiln is dark.
 
 ## Moving through a conversation
 

@@ -6,6 +6,12 @@ All notable changes to Kiln are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- A Markdown file in the file panel reads as a document: on white in both the light and the dark look, with headings of
+  clearly different sizes, and code and tables set off from the text.
+- Its outline is a tree. Each level is a step further in, and the arrow beside a heading folds what is under it.
+
 ## [0.5.0] - 2026-12-31
 
 ### Added
