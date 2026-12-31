@@ -1,3 +1,5 @@
+import type { When } from '../shared/schedule.mjs'
+
 export type Question = {
   header: string
   question: string
@@ -106,6 +108,27 @@ export type Chat = {
   // What Claude Code guesses the user will ask next, after the last turn.
   suggestion?: string
   queue?: { id: string; text: string; parallel?: boolean; now?: boolean; images?: Picture[] }[]
+  // For a run of a scheduled task: the task, when it started, and when it should have if that was missed.
+  schedule?: string
+  started?: number
+  late?: number
+  // It is listed with its task only, until the user writes in it.
+  aside?: boolean
+}
+// A scheduled task (schedules.mjs). root is '' outside any project; fault is why its last run did not start.
+export type Schedule = {
+  id: string
+  title: string
+  prompt: string
+  root: string
+  model: string
+  effort: string
+  mode: string
+  when: When
+  on: boolean
+  created: number
+  next?: number
+  fault?: { time: number; text: string }
 }
 export type BotRun = { id: string; name: string; avatar?: string; model: string; state: string }
 export type BotProfile = {
@@ -182,6 +205,7 @@ declare global {
       closeFile: (cb: () => void) => () => void
       shell: (cb: (key: string, event: Shell) => void) => () => void
       shown: (cb: (chat: string, what: Shown) => void) => () => void
+      schedules: (cb: (tasks: Schedule[], gone: string[]) => void) => () => void
     }
   }
 }

@@ -1,6 +1,7 @@
 // English for the panels, dialogs, Bot pages and the sidebar's usage and the composer's branch; see src/shared/i18n.mjs.
 // Keys are the Chinese source texts.
 const plural = (count, one, many) => (count === 1 ? one : many.replace('{count}', count))
+
 /** @type {Record<string, string | ((v: Record<string, any>) => string)>} */
 export default {
   '这个页面还没有构建：它要用的 {file} 浏览器不能直接运行，所以页面可能是空白的。请打开构建后生成的页面。':
@@ -312,4 +313,68 @@ export default {
   上一处: 'Previous match',
   下一处: 'Next match',
   关闭查找: 'Close find bar',
+  // Scheduled tasks (Schedules.tsx)
+  '今天 {time}': 'today {time}',
+  '明天 {time}': 'tomorrow {time}',
+  '{day} {time}': '{day} {time}',
+  分钟: 'minutes',
+  小时: 'hours',
+  天: 'days',
+  '{time}，只运行一次': 'Once, {time}',
+  '每 {count} 分钟': (v) => plural(v.count, 'Every minute', 'Every {count} minutes'),
+  '每 {count} 小时': (v) => plural(v.count, 'Every hour', 'Every {count} hours'),
+  '每 {count} 天': (v) => plural(v.count, 'Every 24 hours', 'Every {count} days'),
+  '每天 {time}': 'Daily at {time}',
+  '工作日 {time}': 'Weekdays at {time}',
+  '每{days} {time}': '{days} at {time}',
+  '、': ', ',
+  每天: 'Every day',
+  工作日: 'Weekdays',
+  每周: 'Every week',
+  每隔一段时间: 'At an interval',
+  只运行一次: 'Once',
+  已保存: 'Saved',
+  名称: 'Name',
+  '例如：早上看一遍待办': 'For example: Morning look at the to-dos',
+  要做什么: 'Instructions',
+  '每次都是一个新会话，看不到之前的对话，请把需要的信息写全。':
+    'Every run is a new session that knows nothing of earlier ones, so include all it needs.',
+  '例如：看看昨天以来的提交，列出可能有问题的改动':
+    'For example: Look at the commits since yesterday and list the changes that may cause trouble',
+  什么时候: 'When',
+  频率: 'Frequency',
+  间隔: 'Interval',
+  单位: 'Unit',
+  日期和时间: 'Date and time',
+  时间: 'Time',
+  星期: 'Days of the week',
+  创建: 'Create',
+  运行记录: 'Runs',
+  还没有运行过: 'No runs yet',
+  '原定 {time}，当时 Kiln 没有开着，或电脑在休眠':
+    'Was due {time}, while Kiln was closed or the computer asleep',
+  补跑: 'Late',
+  '下次 {time}': 'Next run {time}',
+  '{time} 没能运行：{error}': 'Did not run {time}: {error}',
+  '放弃没有保存的修改？': 'Discard unsaved changes?',
+  放弃修改: 'Discard',
+  继续编辑: 'Keep editing',
+  返回定时任务列表: 'Back to scheduled tasks',
+  定时任务: 'Scheduled',
+  '定时任务##tool': 'scheduled tasks',
+  新建定时任务: 'New scheduled task',
+  启用: 'Turn on',
+  '启用 {title}': 'Turn on {title}',
+  暂停: 'Pause',
+  已停用: 'Off',
+  请先保存修改: 'Save the changes first',
+  已开始运行: 'Run started',
+  立即运行: 'Run now',
+  '到了时间，Kiln 会新开一个会话去做。Kiln 要开着、电脑要醒着；错过的，等 Kiln 再打开时补跑最近的一次。':
+    'At its time, each task runs in a new session. Kiln has to be open and the computer awake; of the runs missed, the latest is made up for once Kiln is open again.',
+  '还没有定时任务。可以在这里新建，也可以在会话里直接说，例如“每个工作日早上 9 点看一遍昨天的提交”。':
+    'No scheduled tasks yet. Add one here, or just ask in a session, for example “every weekday at 9, go through yesterday’s commits”.',
+  '删除定时任务？': 'Delete this scheduled task?',
+  '以后不再运行。以前运行的会话会保留，可以用搜索找到。':
+    'It won’t run again. The sessions of its past runs are kept, and search finds them.',
 }

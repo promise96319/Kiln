@@ -294,7 +294,11 @@ async function shoot(language) {
   const server = await claude(w, root)
   const app = await electron.launch({
     args: ['--user-data-dir=' + path.join(tmp, 'profile'), '.'],
-    env: { ...process.env, KILN_TEST_GATEWAY: 'http://127.0.0.1:' + server.address().port },
+    env: {
+      ...process.env,
+      KILN_TEST_UNSEEN: '1',
+      KILN_TEST_GATEWAY: 'http://127.0.0.1:' + server.address().port,
+    },
     colorScheme: 'dark', // Playwright's own default, light, would win over the app's
   })
   try {

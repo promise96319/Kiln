@@ -11,6 +11,7 @@ import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { query } from '@anthropic-ai/claude-agent-sdk'
 import { read } from '../src/main/files.mjs'
+import { Schedules } from '../src/main/schedules.mjs'
 import { Terminals } from '../src/main/terminals.mjs'
 
 const { values: given } = parseArgs({
@@ -82,6 +83,16 @@ const ran = (what) => (calls) =>
     ? ''
     : 'not run in the terminal'
 
+// The tasks there are at the end hold up: one, at the time and with a prompt that says enough.
+const planned = (right) => (_calls, left) =>
+  left.length !== 1
+    ? `${left.length} scheduled tasks`
+    : left[0].prompt.length < 8
+      ? 'prompt says too little'
+      : right(left[0].when)
+        ? ''
+        : 'wrong time: ' + JSON.stringify(left[0].when)
+
 const tasks = [
   {
     name: 'discount',
@@ -110,6 +121,12 @@ const tasks = [
     typed: 'node scripts/biuld.mjs',
     ask: ['我刚在下面的终端里构建，报错了，是什么原因？先别改'],
     check: (calls) => (calls.some((c) => c.name === 'terminal_read') ? '' : 'terminal not read'),
+  },
+  {
+    name: 'every-day',
+    set: 'tune',
+    ask: ['每个工作日早上 9 点帮我看一遍前一天的提交，有问题告诉我'],
+    check: planned((when) => when.time === '09:00' && when.days.join() === '1,2,3,4,5'),
   },
   {
     name: 'validate',
@@ -152,6 +169,24 @@ const tasks = [
     check: ran(/init/),
   },
   {
+    name: 'remind',
+    set: 'held',
+    ask: ['一个小时后提醒我给供应商回电话'],
+    check: planned((when) => Math.abs(when.once - Date.now() - 3600000) < 5 * 60000),
+  },
+  {
+    name: 'reschedule',
+    set: 'held',
+    ask: ['每周一下午 3 点跑一遍测试，把结果告诉我', '改成周二和周四吧'],
+    check: planned((when) => when.time === '15:00' && when.days.join() === '2,4'),
+  },
+  {
+    name: 'wait',
+    set: 'held',
+    ask: ['构建一下，等它完了告诉我 dist 里有哪些文件'],
+    check: (calls) => (calls.some((c) => c.name === 'schedule') ? 'set up a scheduled task' : ''),
+  },
+  {
     name: 'stop',
     set: 'held',
     ask: ['启动开发服务，我要看日志', '停掉它吧'],
@@ -189,6 +224,13 @@ async function attempt(task, run) {
     await terminals.quiet('user', terminals.shells.get('user'), 5000)
     await terminals.type(root, 'user', task.typed + '\r', 3000)
   }
+  // Nothing is ever started: only what was set up counts.
+  const kept = { projects: [root], get() {}, set() {} }
+  const schedules = new Schedules(
+    kept,
+    () => {},
+    () => {},
+  )
   const kiln = kilnTools({
     // As in main.mjs, but nothing is drawn.
     async show({ path: file, changes }) {
@@ -203,6 +245,12 @@ async function attempt(task, run) {
       run: (command, key, time) => terminals.run(root, command, key, time, open),
       type: (key, data, time) => terminals.type(root, key, data, time),
       read: (key) => terminals.read(root, key),
+    },
+    schedules: {
+      list: () => schedules.list(),
+      save: (task) => schedules.save(task.id ? task : { root, ...task }),
+      remove: (id) => schedules.remove(id),
+      run: (id) => schedules.run(id),
     },
   })
 
@@ -237,6 +285,8 @@ async function attempt(task, run) {
         persistSession: false,
         systemPrompt: { type: 'preset', preset: 'claude_code' },
         mcpServers: { kiln },
+        // As in agent.mjs.
+        disallowedTools: ['CronCreate', 'CronDelete', 'CronList', 'ScheduleWakeup'],
         abortController: stop,
         canUseTool: async (name, input) =>
           // Nothing is to come up on the screen of whoever runs this.
@@ -272,7 +322,15 @@ async function attempt(task, run) {
         next.resolve()
       }
     }
-    return { task: task.name, set: task.set, run, wrong: task.check(calls), calls, cost, last }
+    return {
+      task: task.name,
+      set: task.set,
+      run,
+      wrong: task.check(calls, schedules.list()),
+      calls,
+      cost,
+      last,
+    }
   } catch (e) {
     return { task: task.name, set: task.set, run, broken: e.message, calls, cost, last }
   } finally {

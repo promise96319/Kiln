@@ -30,6 +30,7 @@ import { promisify } from 'node:util'
 import { Store, blank, place, rebase, truncate } from './store.mjs'
 import { snapshot, seal, edited, putBack } from './undo.mjs'
 import { resources, prepareBot, parseServers, selectedServers } from './bot-resources.mjs'
+import { Schedules } from './schedules.mjs'
 import { kilnTools } from './tools.mjs'
 import { Instructions } from './instructions.mjs'
 import { routeBot } from '../shared/bots.mjs'
@@ -74,6 +75,14 @@ import { Terminals, hyper } from './terminals.mjs'
 
 const usageCache = { value: undefined, pending: undefined }
 app.setName('Kiln')
+// The tests run Kiln unseen, so that it neither takes the keyboard from whoever is at the computer nor
+// gets their mouse: the window is drawn as ever but invisible, and no notification comes up.
+const unseen = !!process.env.KILN_TEST_UNSEEN
+if (unseen) {
+  if (process.platform === 'darwin') app.setActivationPolicy('accessory')
+  app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
+  Notification.prototype.show = () => {}
+}
 // Kiln was called Ember: its data stays where Ember kept it, so conversations, settings and Bots carry
 // over, and one lock still keeps a single copy running. A --user-data-dir given at launch (the tests)
 // still wins.
@@ -137,6 +146,7 @@ app
     function present() {
       if (!win || win.isDestroyed()) return
       if (win.isMinimized()) win.restore()
+      if (unseen) return win.showInactive()
       win.show()
       win.focus()
     }
@@ -188,7 +198,15 @@ app
       if (!was || was === chat.status || !body || chat.queue?.length) return
       if (!win || win.isDestroyed() || win.isFocused() || !Notification.isSupported()) return
       if (store.get('prefs')?.quiet) return
-      const note = new Notification({ title: chat.title, body })
+      // Of a scheduled run, such as a reminder, what it came to is the news.
+      const reply =
+        chat.schedule &&
+        chat.status === 'done' &&
+        chat.events
+          .findLast((e) => e.kind === 'assistant')
+          ?.text.trim()
+          .split('\n')[0]
+      const note = new Notification({ title: chat.title, body: reply?.slice(0, 200) || body })
       note.on('click', () => {
         if (win.isDestroyed()) return
         present()
@@ -247,6 +265,22 @@ app
             broadcast(c)
           }
           tell({ file: { path: name, diff, line } })
+        },
+        // As the conversation works itself, but never without any check: nobody may be there to look on.
+        schedules: {
+          list: () => schedules.list(),
+          save: (task) => {
+            if (!task.id && c.aside)
+              throw Error(
+                'A scheduled run cannot set up tasks of its own. The user can, in this conversation.',
+              )
+            const mode = ['plan', 'bypassPermissions'].includes(c.mode) ? 'auto' : c.mode
+            return schedules.save(
+              task.id ? task : { root: place(c), model: c.model, effort: c.effort, mode, ...task },
+            )
+          },
+          remove: (id) => actions.removeSchedule(id),
+          run: (id) => schedules.run(id),
         },
         shells: {
           run: (command, key, time) =>
@@ -556,6 +590,7 @@ app
         projects: store.projects,
         chats: store.chats,
         bots: profiles(),
+        schedules: schedules.list(),
         settings: settings(),
       }),
       async botModels(id, provider) {
@@ -674,6 +709,8 @@ app
       // tasks and runs that cannot take a message mid-turn are queued either way.
       async send(id, text, parallel, images, later) {
         const c = store.find(id)
+        // The user has taken a scheduled run up: from now on it is a conversation like any other.
+        delete c.aside
         if (!runner.active.has(id)) return (await prepare(c, text, parallel, images))()
         if (typeof text !== 'string' || (!text.trim() && !images?.length)) throw Error(t('当前无法发送'))
         if ((c.queue?.length ?? 0) >= 20) throw Error(t('排队的消息太多，请先处理一些'))
@@ -900,6 +937,58 @@ app
         }
       }
     }
+    const keptRuns = 50
+    // A scheduled task's run is a conversation set apart (aside): it is listed with its task, not in the
+    // sidebar, until the user writes in it.
+    const schedules = new Schedules(
+      store,
+      async (task, due) => {
+        if (store.chats.some((c) => c.schedule === task.id && runner.active.has(c.id)))
+          throw Error(t('上一次还没结束，这次没有运行'))
+        if (task.root && !existsSync(task.root))
+          throw Error(t('找不到文件夹：{folder}', { folder: task.root }))
+        const chat = store.create(task.root, gateway ? 'custom' : 'local')
+        Object.assign(chat, {
+          title: task.title,
+          named: true,
+          schedule: task.id,
+          aside: true,
+          started: Date.now(),
+          mode: modes().includes(task.mode) ? task.mode : 'auto',
+          ...(gateway ? {} : { model: task.model, effort: task.effort }),
+          ...(due && Date.now() - due > 5 * 60000 ? { late: due } : {}),
+        })
+        try {
+          ;(await prepare(chat, task.prompt))()
+        } catch (e) {
+          store.remove(chat.id)
+          throw e
+        }
+        void clear(task.id)
+        return chat
+      },
+      (list) => told(list),
+    )
+    const told = (list, gone = []) => {
+      if (win && !win.isDestroyed()) win.webContents.send('schedules', list, gone)
+    }
+    // A task that runs often would pile up conversations without end: beyond the latest runs, those the
+    // user neither pinned nor went on with are deleted.
+    async function clear(id) {
+      const old = store.chats
+        .filter((c) => c.schedule === id && c.aside && !c.pinned)
+        .sort((a, b) => b.started - a.started)
+        .slice(keptRuns)
+        .filter((c) => !runner.active.has(c.id) && !c.background?.length)
+      for (const c of old) {
+        try {
+          await actions.remove(c.id)
+          told(schedules.list(), [c.id])
+        } catch (e) {
+          console.error(e)
+        }
+      }
+    }
     const openers = [
       { id: 'cursor', name: 'Cursor', command: 'cursor' },
       { id: 'code', name: 'VS Code', command: 'code' },
@@ -908,6 +997,17 @@ app
     ]
     let found
     Object.assign(actions, {
+      saveSchedule: (task) => schedules.save(task),
+      removeSchedule(id) {
+        schedules.remove(id)
+        // With its task gone a run at work, or one the user has not seen, would be nowhere to be found.
+        for (const c of store.chats) {
+          if (c.schedule !== id || !c.aside || c.status === 'idle') continue
+          delete c.aside
+          broadcast(c)
+        }
+      },
+      runSchedule: (id) => schedules.run(id),
       answer: (id, request, decision) => runner.answer(store.find(id), request, decision),
       stop: (id) => runner.stop(id),
       // Without a task, all that run in the background.
@@ -1092,6 +1192,7 @@ app
         minHeight: 550,
         backgroundColor: ground(),
         autoHideMenuBar: true,
+        ...(unseen ? { show: false, opacity: 0, focusable: false } : {}),
         // On macOS the sidebar runs up to the top edge, with the window's buttons on its first row
         // (46px high, see layout.css). Windows keeps its own title bar.
         ...(process.platform === 'darwin'
@@ -1102,8 +1203,13 @@ app
           sandbox: true,
           contextIsolation: true,
           nodeIntegration: false,
+          backgroundThrottling: !unseen,
         },
       })
+      if (unseen) {
+        win.setIgnoreMouseEvents(true)
+        win.showInactive()
+      }
       win.removeMenu()
       // In full screen macOS hides the window's buttons, and the room kept for them goes too.
       const full = (on) => win.webContents.send('fullscreen', on)
@@ -1171,12 +1277,18 @@ app
       })
       win.loadFile(path.join(base, '../../dist/index.html'))
     }
+    open()
+    // The first look waits for the window, to which what was missed is then shown.
+    const tick = () => void schedules.tick().catch(console.error)
+    win.webContents.once('did-finish-load', () => {
+      setTimeout(tick, 3000)
+      setInterval(tick, 15000).unref()
+    })
     app.on('window-all-closed', () => app.quit())
     app.on('will-quit', () => {
       terminals.stop()
       for (const id of [...runner.active.keys(), ...runner.tails.keys()]) runner.stop(id, true)
     })
-    open()
   })
   .catch((err) => {
     console.error(err)

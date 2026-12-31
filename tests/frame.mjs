@@ -115,7 +115,7 @@ try {
   await snap('home')
   assert.deepEqual(
     (await names('.nav [role=menuitem]')).map((t) => t.replace(/\s*Ctrl \w$/, '')),
-    ['新建会话', '新建项目', '搜索', 'Bot'],
+    ['新建会话', '新建项目', '搜索', '定时任务', 'Bot'],
   )
   const actions = page.locator('header.head')
   const box = async (s) => (await actions.getByTitle(s).boundingBox()) ?? assert.fail(s)
@@ -205,6 +205,8 @@ try {
     .locator('.modelpick')
     .filter({ hasText: /sonnet.?4.6/i })
     .waitFor()
+  // The blank one there goes a moment after the other has come.
+  await page.locator('.thread').nth(1).waitFor({ state: 'detached' })
   assert.equal(await page.locator('.thread').count(), 1)
   assert.equal(await page.locator('.composer .tag').count(), 0)
   await snap('custom')
@@ -1834,7 +1836,11 @@ try {
 
   step('move it into a project from its row menu')
   await loose.first().click({ button: 'right' })
-  await page.locator('.rowMenu').getByText('移动到项目', { exact: true }).hover()
+  // It stays while the mouse passes over it and beyond.
+  await page.locator('.rowMenu').getByText('重命名', { exact: true }).hover()
+  await page.mouse.move(700, 400)
+  await page.waitForTimeout(400)
+  await page.locator('.rowMenu').getByText('移动到项目', { exact: true }).hover({ timeout: 2000 })
   await page
     .locator('.placeMenu')
     .getByRole('menuitem', { name: 'notes-desktop', exact: true })
@@ -1991,7 +1997,7 @@ try {
     .waitFor()
   assert.deepEqual(
     (await names('.nav [role=menuitem]')).map((s) => s.replace(/\s*(Ctrl|⌘) ?\w$/, '')),
-    [english('新建会话'), english('新建项目'), english('搜索'), 'Bot'],
+    [english('新建会话'), english('新建项目'), english('搜索'), english('定时任务'), 'Bot'],
   )
   await page.locator('.settings .language').waitFor()
   assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark')

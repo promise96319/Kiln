@@ -2816,6 +2816,79 @@ body {
   align-self: flex-start;
 }
 
+/* Scheduled tasks: the list is made of the Bot list's cards; below a task's settings are its runs. */
+.schedules .botcard.off .ant-card-meta {
+  opacity: 0.6;
+}
+.schedules .fault {
+  font-size: 12px;
+  white-space: normal;
+}
+.schedules .head .ant-switch {
+  margin-inline-end: 8px;
+}
+.scheduleForm :is(.kind, .moment) {
+  width: 200px;
+}
+.scheduleForm .clock {
+  width: 120px;
+}
+.scheduleForm .unit {
+  width: 96px;
+}
+.scheduleForm .days {
+  margin-top: 8px;
+}
+.scheduleForm .pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 16px;
+}
+.scheduleRuns {
+  margin-top: 32px;
+}
+.scheduleRuns h2 {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.scheduleRuns > button:not(.ant-btn) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: calc(100% + 20px);
+  margin: 0 -10px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.scheduleRuns > button:not(.ant-btn):hover {
+  background: var(--e-row-hover);
+}
+.scheduleRuns time {
+  flex: none;
+  min-width: 96px;
+  font-variant-numeric: tabular-nums;
+}
+.scheduleRuns .about {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ant-color-text-secondary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.scheduleRuns .late {
+  flex: none;
+  color: var(--ant-color-text-tertiary);
+  font-size: 12px;
+}
+
 /* Narrow windows: the sidebar lies over the content, with a shade behind it. */
 .shade {
   display: none;

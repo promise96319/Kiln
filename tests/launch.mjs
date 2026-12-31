@@ -8,6 +8,8 @@ export const launchOptions = (profile, env) => ({
   args: ['--user-data-dir=' + profile, ...(packaged ? [] : ['.'])],
   env: {
     ...process.env,
+    // Out of the way of whoever is at the computer. KILN_TEST_UNSEEN= shows the window.
+    KILN_TEST_UNSEEN: process.env.KILN_TEST_UNSEEN ?? '1',
     ...env,
     // The packaged app has no Claude Code of its own, so the tests lend it the SDK's.
     KILN_TEST_CLI: createRequire(import.meta.url).resolve(
