@@ -1491,6 +1491,8 @@ function App() {
         <Dropdown
           key={menu.id + menu.x + ',' + menu.y}
           open
+          // Not the default, hover, which closes the menu as soon as the mouse is beside it.
+          trigger={['click']}
           rootClassName="rowMenu"
           onOpenChange={(open) => !open && pop(undefined)}
           menu={{

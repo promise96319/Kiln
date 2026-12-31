@@ -1836,7 +1836,11 @@ try {
 
   step('move it into a project from its row menu')
   await loose.first().click({ button: 'right' })
-  await page.locator('.rowMenu').getByText('移动到项目', { exact: true }).hover()
+  // It stays while the mouse passes over it and beyond.
+  await page.locator('.rowMenu').getByText('重命名', { exact: true }).hover()
+  await page.mouse.move(700, 400)
+  await page.waitForTimeout(400)
+  await page.locator('.rowMenu').getByText('移动到项目', { exact: true }).hover({ timeout: 2000 })
   await page
     .locator('.placeMenu')
     .getByRole('menuitem', { name: 'notes-desktop', exact: true })
