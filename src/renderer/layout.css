@@ -1206,12 +1206,12 @@ body {
   font-size: 15px;
   line-height: 22px;
 }
-.composer .entry .post {
+:is(.composer .entry, .ask) .post {
   border-radius: 10px;
   background: var(--e-send);
   color: var(--e-on-send);
 }
-.composer .entry .post:not(:disabled):hover {
+:is(.composer .entry, .ask) .post:not(:disabled):hover {
   background: var(--e-send-hover);
   color: var(--e-on-send);
 }
@@ -2816,6 +2816,27 @@ body {
   align-self: flex-start;
 }
 
+/* Where Claude is told to set something up, over a list: made like the message box. */
+.ask {
+  margin-bottom: 16px;
+  padding: 7px;
+  border: 1px solid var(--ant-color-border);
+  border-radius: 15px;
+  background: var(--e-raised);
+  transition: border-color var(--ant-motion-duration-mid);
+}
+.ask:focus-within {
+  border-color: var(--e-line-hover);
+}
+.ask textarea {
+  padding: 4px 7px;
+  outline: none;
+}
+.ask .ant-select {
+  max-width: 240px;
+  color: var(--ant-color-text-secondary);
+}
+
 /* Scheduled tasks: the list is made of the Bot list's cards; below a task's settings are its runs. */
 .schedules .botcard.off .ant-card-meta {
   opacity: 0.6;
@@ -3048,7 +3069,7 @@ body {
 .composer .entry .line .ant-input {
   min-width: 0;
 }
-.composer .entry .post:disabled {
+:is(.composer .entry, .ask) .post:disabled {
   background: var(--e-chip);
   color: var(--ant-color-text-quaternary);
 }

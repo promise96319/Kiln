@@ -1473,6 +1473,9 @@ try {
     }
     await page.locator('.side .foot .prefs').click()
     await settingsPage.locator('.prefsNav button').filter({ hasText: '指令' }).click()
+    await settingsPage.getByLabel('让 Claude 写指令').waitFor()
+    await page.waitForTimeout(300)
+    await snap('instructions-ask')
     await write('测试机', '测试机的代号是青蛙。')
     await write('GitLab', '合并请求的标签写蓝鲸。')
     assert.equal(await readFile(path.join(folder, '测试机.md'), 'utf8'), '测试机的代号是青蛙。')
@@ -1561,6 +1564,21 @@ try {
     [chatNow, path.join(tmp, 'other.md')],
   )
   assert.match(refusedRead, /项目内/)
+  // An instruction it writes is on screen in full. The list of them in the panel follows what it does.
+  const chosen = page.locator('.instructionPicks')
+  await useTool('instruction', { action: 'create', name: '发布', text: '# 发布\n\n先跑测试' })
+  await page.locator('.files .markdown').filter({ hasText: '先跑测试' }).waitFor()
+  await page.locator('.files .fileTree .ant-segmented').getByText('指令', { exact: true }).click()
+  await chosen.getByRole('checkbox', { name: '发布', checked: true }).waitFor()
+  await snap('tool-instruction')
+  const ruleFile = path.join(tmp, 'profile', 'workspace', 'instructions', '发布.md')
+  // Not over a text it has not read; the test's turns each start without having read any.
+  await useTool('instruction', { action: 'update', name: '发布', text: '# 发布\n\n再打标签' })
+  assert.match(await readFile(ruleFile, 'utf8'), /先跑测试/)
+  await useTool('instruction', { action: 'update', name: '发布', use: 'none' })
+  await chosen.getByRole('checkbox', { name: '发布', checked: false }).waitFor()
+  await page.evaluate(() => window.desktop.call('instructionRemove', '发布'))
+  await page.locator('.files .fileTree .ant-segmented').getByText('文件', { exact: true }).click()
   await useTool('open_file', { view: 'changes' })
   await page.locator('.files .fileTree').getByText('shown.md').first().waitFor()
   // One it cannot show is said to Claude, not to the user.

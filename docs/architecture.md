@@ -50,6 +50,7 @@ settings, permission rules and hooks exactly as the terminal does.
 | `FileIcon.tsx`, `icons/`              | A file's icon by its name or extension; the set is third-party (`icons/LICENSE.md`), rebuilt with `scripts/file-icons.mjs`. |
 | `Bots.tsx`                            | The Bot list and editor.                                                                                                    |
 | `Schedules.tsx`                       | The scheduled tasks: their list, and one with its settings and runs.                                                        |
+| `Ask.tsx`                             | The box over the scheduled tasks and the instructions that has Claude set one up, in a session of its own.                  |
 | `States.tsx`                          | What the dot beside a session says.                                                                                         |
 | `Dialogs.tsx`                         | The Settings page and the rewind dialog.                                                                                    |
 | `Usage.tsx`                           | Plan usage: the ring at the foot of the sidebar.                                                                            |

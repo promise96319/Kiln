@@ -369,6 +369,7 @@ export function SchedulesPage({
   current,
   select,
   open,
+  ask,
 }: {
   tasks: Schedule[]
   chats: Chat[]
@@ -381,6 +382,8 @@ export function SchedulesPage({
   current?: string
   select: (id?: string) => void
   open: (chat: string) => void
+  // Where Claude is told to set one up.
+  ask: React.ReactNode
 }) {
   const task = tasks.find((x) => x.id === current)
   const listing = current === undefined || (!!current && !task)
@@ -468,6 +471,7 @@ export function SchedulesPage({
                     '到了时间，Kiln 会新开一个会话去做。Kiln 要开着、电脑要醒着；错过的，等 Kiln 再打开时补跑最近的一次。',
                   )}
                 </Typography.Paragraph>
+                {ask}
                 {tasks.map((task) => (
                   <Card
                     key={task.id}
@@ -503,13 +507,7 @@ export function SchedulesPage({
                     />
                   </Card>
                 ))}
-                {!tasks.length && (
-                  <Empty
-                    description={t(
-                      '还没有定时任务。可以在这里新建，也可以在会话里直接说，例如“每个工作日早上 9 点看一遍昨天的提交”。',
-                    )}
-                  />
-                )}
+                {!tasks.length && <Empty description={t('还没有定时任务')} />}
               </>
             ) : (
               <>

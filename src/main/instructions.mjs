@@ -65,14 +65,16 @@ export class Instructions {
     if (!found) throw Error(t('这份指令已不存在'))
     return found
   }
-  // An empty one to write in, under a name not taken yet.
-  async create() {
+  // Without a name an empty one to write in, under a name not taken yet.
+  async create(wanted, text = '') {
     const list = await this.list()
-    const base = t('新指令')
+    const taken = (name) => list.some((i) => same(i.name, name))
+    const base = wanted === undefined ? t('新指令') : valid(wanted)
     let name = base
-    for (let n = 2; list.some((i) => same(i.name, name)); n++) name = base + ' ' + n
+    if (wanted === undefined) for (let n = 2; taken(name); n++) name = base + ' ' + n
+    else if (taken(name)) throw Error(t('已有同名的指令'))
     await fs.mkdir(this.folder, { recursive: true })
-    await fs.writeFile(this.file(name), '', { flag: 'wx' })
+    await fs.writeFile(this.file(name), String(text), { flag: 'wx' })
     return this.find(name)
   }
   // base: the text the change was made to. What someone else, such as Claude, wrote since is not lost.

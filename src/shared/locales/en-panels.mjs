@@ -278,6 +278,7 @@ export default {
   移除图片: 'Remove image',
   // Instructions (Instructions.tsx)
   指令: 'Instructions',
+  '指令##tool': 'instructions',
   新建指令: 'New instruction',
   所有项目都用: 'Used in every project',
   '{count} 个项目在用': (v) => plural(v.count, 'Used in 1 project', 'Used in {count} projects'),
@@ -304,8 +305,8 @@ export default {
     'Use your own words; Markdown works. For example:\n\nTest server: test.example.com, sign in with this computer’s key.\nOthers use it too, so only touch my own containers.',
   '自动保存在 {file}。内容会随消息发给 Claude，请不要写密码和令牌。':
     'Saved automatically in {file}. It is sent to Claude with your messages, so leave out passwords and tokens.',
-  '还没有指令。在设置里写好后，可以在这里选用。':
-    'No instructions yet. Write one in Settings, then pick it here.',
+  '还没有指令。在设置里写好后，可以在这里选用；也可以直接让 Claude 写一份。':
+    'No instructions yet. Write one in Settings, then pick it here, or just ask Claude to write one.',
   '编辑“{name}”': 'Edit “{name}”',
   管理全部指令: 'Manage all instructions',
   // Find bar (Find.tsx)
@@ -313,6 +314,17 @@ export default {
   上一处: 'Previous match',
   下一处: 'Next match',
   关闭查找: 'Close find bar',
+  // Having Claude set something up (Ask.tsx)
+  用于哪个项目: 'Project it is for',
+  '交给 Claude (Enter)': 'Hand to Claude (Enter)',
+  '让 Claude 写指令': 'Have Claude write an instruction',
+  '说一句，让 Claude 来写。例如：测试机是 test.example.com，用本机密钥登录，多人共用，只动自己的容器。要改已有的，也在这里说。':
+    'Say it in a few words and Claude writes it down, for example: the test server is test.example.com, sign in with this computer’s key, others use it too, so only touch my own containers. Ask here for changes too.',
+  '帮我设置 Kiln 的指令：{text}': 'Help me with my instructions in Kiln: {text}',
+  '让 Claude 设置定时任务': 'Have Claude set up a scheduled task',
+  '说一句，让 Claude 来设置。例如：每个工作日早上 9 点看一遍昨天的提交，有问题告诉我。要改已有的，也在这里说。':
+    'Say it in a few words and Claude sets it up, for example: every weekday at 9, go through yesterday’s commits and tell me what looks wrong. Ask here for changes too.',
+  '帮我设置定时任务：{text}': 'Help me with my scheduled tasks: {text}',
   // Scheduled tasks (Schedules.tsx)
   '今天 {time}': 'today {time}',
   '明天 {time}': 'tomorrow {time}',
@@ -372,8 +384,7 @@ export default {
   立即运行: 'Run now',
   '到了时间，Kiln 会新开一个会话去做。Kiln 要开着、电脑要醒着；错过的，等 Kiln 再打开时补跑最近的一次。':
     'At its time, each task runs in a new session. Kiln has to be open and the computer awake; of the runs missed, the latest is made up for once Kiln is open again.',
-  '还没有定时任务。可以在这里新建，也可以在会话里直接说，例如“每个工作日早上 9 点看一遍昨天的提交”。':
-    'No scheduled tasks yet. Add one here, or just ask in a session, for example “every weekday at 9, go through yesterday’s commits”.',
+  还没有定时任务: 'No scheduled tasks yet',
   '删除定时任务？': 'Delete this scheduled task?',
   '以后不再运行。以前运行的会话会保留，可以用搜索找到。':
     'It won’t run again. The sessions of its past runs are kept, and search finds them.',

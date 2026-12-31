@@ -83,9 +83,10 @@ you, blue when it has finished and you have not looked yet, and red if it failed
 
 ## Scheduled tasks
 
-**Scheduled** in the sidebar lists the tasks that Kiln runs by itself. Add one there, or just ask in a session: "every
-weekday at 9, go through yesterday's commits and tell me what looks wrong". Claude can also change, pause, run and
-delete them for you.
+**Scheduled** in the sidebar lists the tasks that Kiln runs by itself. Say in the box at the top what you want: "every
+weekday at 9, go through yesterday's commits and tell me what looks wrong". Pick the project it is for below. A session
+opens in which Claude sets the task up, and asks if something is missing, such as the time. You can ask for this in any
+session, also to change, pause, run or delete a task. **New scheduled task** has a form instead.
 
 A task runs every day, on weekdays, on the days of the week you pick, at an interval of at least 5 minutes, or once.
 Each run is a new session in the task's project, with its own model, effort and permission mode. It knows nothing of
@@ -157,9 +158,14 @@ Above 95%, Kiln stops sending until the limit resets.
 ## Instructions
 
 Instructions are what you would otherwise explain in every new session: how your team uses GitLab, which servers there
-are, how a deployment goes. Write each once in **Settings → Instructions**. Then pick the ones a project needs in the
-**Instructions** tab, beside **Files** and **Changes** in the file panel. The switch beside an instruction in Settings
-gives it to every project.
+are, how a deployment goes. Each is written once and kept in **Settings → Instructions**. Pick the ones a project needs
+in the **Instructions** tab, beside **Files** and **Changes** in the file panel. The switch beside an instruction in
+Settings gives it to every project.
+
+You need not write them yourself. Say in the box at the top of the list what Claude should know, or ask in any session.
+Claude writes it down, asks for what is missing, and has the project of that session use it unless you say otherwise.
+The full text then opens in the file panel, so you can check it. Changing and deleting work the same way. A run of a
+scheduled task cannot change instructions.
 
 Claude gets the picked instructions with every message, and a change counts from your next one. They are sent to Claude,
 so leave out passwords and tokens. Each is a Markdown file in `~/.claude/instructions`, which you can also edit

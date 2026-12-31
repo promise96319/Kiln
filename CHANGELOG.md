@@ -16,6 +16,9 @@ All notable changes to Kiln are recorded here. The format follows
 - Instructions: write down once what Claude should know, such as how you use GitLab or which servers there are, and pick
   what each project needs. **Settings → Instructions** has them all; the **Instructions** tab of the file panel's list
   picks those of the open project. Claude gets what is picked with every message.
+- Leave the writing to Claude. Over the list of scheduled tasks and that of instructions is a box: say in a few words
+  what you want, and a session opens in which Claude sets it up, asking for what is missing. Any session can do it too.
+  What Claude writes as an instruction opens in the file panel, so you see all of it.
 - Comment on parts of a reply. Select some words and press **Comment**, say what is wrong with them, and go on reading.
   The comments are listed over the message box and go with your next message, each under the words it is about.
 
