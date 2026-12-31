@@ -68,8 +68,8 @@ context, but files changed before the move can no longer be restored from that s
 Drag a project up or down to put the ones you work in first, or right-click it and choose **Move to top**. The
 first five are listed, and the rest wait behind **Show more**.
 
-**Fork** in a session's menu continues it in a copy, even while Claude works: the copy has everything up to the
-last finished step, and the original goes on. Both work in the same folder, so avoid having them change the same
+**Fork** in a session's menu continues it in a copy, even while Claude works: the copy has the turns
+before, without the one still running, and the original goes on. Both work in the same folder, so avoid having them change the same
 files. **Fork from here** beside a reply or a prompt starts from that point instead.
 
 When Claude leaves a command running in the background, a button with the number of tasks appears at the top right.
