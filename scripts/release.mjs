@@ -80,6 +80,7 @@ try {
     run('npm run dmg'),
     run('node tests/frame.mjs', app),
     run('node tests/terminal.mjs', app),
+    run('node tests/schedule.mjs', app),
   )
 
   const name = `Kiln-${version}-arm64.dmg`
