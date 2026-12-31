@@ -50,6 +50,7 @@ import { Usage, usePlanUsage, type Window } from './Usage'
 import { Find } from './Find'
 import { Notes, type Note } from './Notes'
 import { Rail } from './Rail'
+import { Ask } from './Ask'
 import { SchedulesPage } from './Schedules'
 import { Dot, dot, mark, states, unread } from './States'
 import { Tasks } from './Tasks'
@@ -922,6 +923,13 @@ function App() {
       report(e)
     }
   }
+  // Starts a conversation with a message written elsewhere than in one.
+  async function ask(root: string, text: string) {
+    const c = await call('ask', root, text)
+    known(root)
+    update(c)
+    go(c.id)
+  }
   async function relocate(c: Chat, root?: string) {
     try {
       const dir: string | undefined = root ?? (await call('folder'))
@@ -1264,6 +1272,11 @@ function App() {
     startAt(at)
     show('settings')
   }
+  const asking = {
+    root: chat ? place(chat) : '',
+    projects: roots,
+    blocked: usage.blocked && t('额度即将用完'),
+  }
   const sharedProps = {
     bots,
     settings: settings!,
@@ -1421,6 +1434,16 @@ function App() {
           side={side}
           showSide={() => toggle(true)}
           instructions={settingsAt}
+          askInstruction={
+            <Ask
+              {...asking}
+              label={t('让 Claude 写指令')}
+              hint={t(
+                '说一句，让 Claude 来写。例如：测试机是 test.example.com，用本机密钥登录，多人共用，只动自己的容器。要改已有的，也在这里说。',
+              )}
+              send={(root, text) => ask(root, t('帮我设置 Kiln 的指令：{text}', { text }))}
+            />
+          }
         />
       ) : area === 'schedules' ? (
         <SchedulesPage
@@ -1434,6 +1457,16 @@ function App() {
           current={task}
           select={openTask}
           open={openThread}
+          ask={
+            <Ask
+              {...asking}
+              label={t('让 Claude 设置定时任务')}
+              hint={t(
+                '说一句，让 Claude 来设置。例如：每个工作日早上 9 点看一遍昨天的提交，有问题告诉我。要改已有的，也在这里说。',
+              )}
+              send={(root, text) => ask(root, t('帮我设置定时任务：{text}', { text }))}
+            />
+          }
         />
       ) : area === 'bots' ? (
         <BotArea

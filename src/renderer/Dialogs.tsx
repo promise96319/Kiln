@@ -23,6 +23,7 @@ export function SettingsPage({
   side,
   showSide,
   instructions,
+  askInstruction,
 }: {
   settings: Settings
   update: (s: Settings) => void
@@ -30,6 +31,7 @@ export function SettingsPage({
   showSide: () => void
   // Set to start at the instructions, at the one it names if any.
   instructions?: { name?: string }
+  askInstruction: ReactNode
 }) {
   const [section, open] = useState<Section>(instructions ? 'instructions' : 'general')
   const prefs = (v: object) => call('prefs', v).then(update).catch(report)
@@ -100,7 +102,9 @@ export function SettingsPage({
                   </div>
                 </>
               )}
-              {section === 'instructions' && <InstructionList start={instructions?.name} />}
+              {section === 'instructions' && (
+                <InstructionList start={instructions?.name} ask={askInstruction} />
+              )}
               {section === 'permissions' && (
                 <>
                   <h2>{t('权限')}</h2>

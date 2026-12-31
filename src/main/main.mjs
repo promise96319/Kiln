@@ -282,6 +282,28 @@ app
           remove: (id) => actions.removeSchedule(id),
           run: (id) => schedules.run(id),
         },
+        // A run that nobody looks on changes nothing in what Claude is told from then on.
+        instructions: {
+          root: place(c),
+          list: () => instructions.list(),
+          find: (name) => instructions.find(name),
+          ...Object.fromEntries(
+            ['create', 'write', 'rename', 'use', 'remove'].map((op) => [
+              op,
+              async (...args) => {
+                if (c.aside)
+                  throw Error(
+                    'A scheduled run cannot change the instructions. The user can have that done in this conversation.',
+                  )
+                const result = await (op === 'remove'
+                  ? actions.instructionRemove(...args)
+                  : instructions[op](...args))
+                if (win && !win.isDestroyed()) win.webContents.send('instructions')
+                return result
+              },
+            ]),
+          ),
+        },
         shells: {
           run: (command, key, time) =>
             terminals.run(
@@ -640,6 +662,17 @@ app
       },
       arrange: (roots) => store.arrange(roots),
       create: (root) => store.open(root, gateway ? 'custom' : 'local'),
+      // A new conversation that starts with this message, or none if it cannot be sent.
+      async ask(root, text) {
+        const chat = store.create(root, gateway ? 'custom' : 'local')
+        try {
+          ;(await prepare(chat, text))()
+        } catch (e) {
+          store.remove(chat.id)
+          throw e
+        }
+        return chat
+      },
       // Stops the run, drops the record, then clears the SDK history unless a branch still forks from it.
       async remove(id) {
         const c = store.find(id)

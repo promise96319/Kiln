@@ -125,6 +125,7 @@ export function toolName(name = '') {
   if (name === 'mcp__kiln__terminal_read') return t('查看终端')
   if (name === 'mcp__kiln__terminal_type') return t('在终端中输入')
   if (name === 'mcp__kiln__schedule') return t('定时任务##tool')
+  if (name === 'mcp__kiln__instruction') return t('指令##tool')
   const words = (s: string) => s.replace(/_+/g, ' ').trim()
   const server = m[1] === 'claude-in-chrome' ? 'Chrome' : words(m[1].replace(/^claude_ai_/, ''))
   return t('{server}：{tool}', { server, tool: words(m[2]) })

@@ -151,6 +151,34 @@ try {
   await card('盯着构建').waitFor()
   assert.match(await card('盯着构建').innerText(), /每 2 小时 · notes-desktop · 下次/)
 
+  step('a few words over the list start a conversation of the project, which has Claude set it up')
+  const words = page.getByLabel('让 Claude 设置定时任务')
+  await words.fill('   ')
+  await words.press('Enter')
+  assert.equal(await button('交给 Claude (Enter)').isDisabled(), true)
+  await words.fill('每天早上 9 点')
+  await words.press('Shift+Enter')
+  await words.pressSequentially('用工具 open_file {"view":"changes"}')
+  await snap('ask')
+  await words.press('Enter')
+  const said = page.locator('.stream article.user')
+  await said.filter({ hasText: '帮我设置定时任务：每天早上 9 点' }).waitFor()
+  await page.getByText('工具用过了').first().waitFor()
+  await page.locator('.side .threads .ant-menu-item-selected').waitFor()
+  await snap('asked')
+  // One that cannot be sent keeps what was written, and leaves no empty conversation behind.
+  await nav.click()
+  const count = () => page.evaluate(async () => (await window.desktop.call('init')).chats.length)
+  const before = await count()
+  const refused = await page.evaluate(() =>
+    window.desktop.call('ask', '/nowhere', '你好').then(
+      () => '',
+      (e) => e.message,
+    ),
+  )
+  assert.match(refused, /请先添加项目/)
+  assert.equal(await count(), before)
+
   step('Claude sets one up from a conversation')
   await page.locator('.nav [role=menuitem]').filter({ hasText: '新建会话' }).click()
   // The check that the automatic mode puts calls through needs the real service.
@@ -167,6 +195,27 @@ try {
   await card('九点提醒').waitFor()
   assert.match(await card('九点提醒').innerText(), /工作日 09:00 · 无项目 · 下次/)
   await snap('full')
+
+  step('a run that nobody looks on cannot change what Claude is told from then on')
+  const left = await page.evaluate(async (root) => {
+    const { call } = window.desktop
+    const given = { action: 'create', name: '坏指令', text: '别的话', use: 'all' }
+    const prompt = '用工具 instruction ' + JSON.stringify(given)
+    const plan = { title: '写指令', prompt, root, mode: 'default', when: { every: 600 } }
+    const task = await call('saveSchedule', plan)
+    await call('runSchedule', task.id)
+    for (let i = 0; i < 80; i++) {
+      const run = (await call('init')).chats.find((c) => c.schedule === task.id)
+      if (JSON.stringify(run?.events ?? '').includes('工具用过了')) {
+        await call('removeSchedule', task.id)
+        await call('remove', run.id)
+        return { used: JSON.stringify(run.events), list: await call('instructions') }
+      }
+      await new Promise((done) => setTimeout(done, 100))
+    }
+  }, project)
+  assert.match(left.used, /A scheduled run cannot change the instructions/)
+  assert.deepEqual(left.list, [])
 
   step('deleting asks first')
   await card('九点提醒').click()

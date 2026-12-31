@@ -206,6 +206,7 @@ declare global {
       shell: (cb: (key: string, event: Shell) => void) => () => void
       shown: (cb: (chat: string, what: Shown) => void) => () => void
       schedules: (cb: (tasks: Schedule[], gone: string[]) => void) => () => void
+      instructions: (cb: () => void) => () => void
     }
   }
 }

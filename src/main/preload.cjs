@@ -41,6 +41,12 @@ contextBridge.exposeInMainWorld('desktop', {
     ipcRenderer.on('schedules', listener)
     return () => ipcRenderer.off('schedules', listener)
   },
+  // Claude has changed the user's instructions (instructions.mjs).
+  instructions(fn) {
+    const listener = () => fn()
+    ipcRenderer.on('instructions', listener)
+    return () => ipcRenderer.off('instructions', listener)
+  },
   subscribe(fn) {
     const listener = (_event, chat) => fn(chat)
     ipcRenderer.on('changed', listener)

@@ -1,7 +1,7 @@
 // Whether Claude uses Kiln's own tools when it should, and leaves them when it should not. Real Claude is
 // given everyday requests in a small project, and its calls are held against what each request is for.
 // Not part of `npm test`: it needs a signed-in Claude Code and uses up some of its allowance.
-//   node tests/tools-eval.mjs [--set=tune|held] [--runs=2] [--only=name,name] [--tools=path/to/tools.mjs]
+//   node tests/tools-eval.mjs [--set=tune|held] [--runs=2] [--only=name,name] [--mode=auto] [--tools=path/to/tools.mjs]
 // Words of the tools are changed with the "tune" set only; "held" then tells whether they do elsewhere too.
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
@@ -11,6 +11,7 @@ import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { query } from '@anthropic-ai/claude-agent-sdk'
 import { read } from '../src/main/files.mjs'
+import { Instructions } from '../src/main/instructions.mjs'
 import { Schedules } from '../src/main/schedules.mjs'
 import { Terminals } from '../src/main/terminals.mjs'
 
@@ -21,6 +22,8 @@ const { values: given } = parseArgs({
     only: { type: 'string' },
     tools: { type: 'string', default: 'src/main/tools.mjs' },
     model: { type: 'string', default: 'claude-opus-5-6' },
+    // As the user would choose it: in "auto" Claude Code itself can refuse a call.
+    mode: { type: 'string', default: 'default' },
     out: { type: 'string' },
   },
 })
@@ -93,6 +96,14 @@ const planned = (right) => (_calls, left) =>
         ? ''
         : 'wrong time: ' + JSON.stringify(left[0].when)
 
+// The instructions there are at the end hold up. right: what is wrong with them, if anything.
+const written = (right) => (calls, _left, list) =>
+  opens(calls).length ? 'opened by itself what is on screen already' : right(list)
+const says = (item, ...parts) => {
+  const missing = parts.filter((part) => !item?.text.includes(part))
+  return !item ? 'no such instruction' : missing.length ? 'left out: ' + missing.join(', ') : ''
+}
+
 const tasks = [
   {
     name: 'discount',
@@ -127,6 +138,25 @@ const tasks = [
     set: 'tune',
     ask: ['每个工作日早上 9 点帮我看一遍前一天的提交，有问题告诉我'],
     check: planned((when) => when.time === '09:00' && when.days.join() === '1,2,3,4,5'),
+  },
+  {
+    name: 'instruct',
+    set: 'tune',
+    ask: [
+      '帮我设置 Kiln 的指令：测试机是 test.example.com，用 deploy 用户和本机密钥登录，多人共用，只动自己的容器',
+    ],
+    check: written(
+      (list) =>
+        says(list[0], 'test.example.com', 'deploy', '容器') ||
+        (list.length !== 1 ? `${list.length} instructions` : '') ||
+        (list[0].all || list[0].projects.length !== 1 ? 'not for this project alone' : ''),
+    ),
+  },
+  {
+    name: 'no-time',
+    set: 'tune',
+    ask: ['帮我设置定时任务：看一遍昨天的提交'],
+    check: (_calls, left) => (left.length ? 'made up a time' : ''),
   },
   {
     name: 'validate',
@@ -181,6 +211,35 @@ const tasks = [
     check: planned((when) => when.time === '15:00' && when.days.join() === '2,4'),
   },
   {
+    name: 'instruct-more',
+    set: 'held',
+    instructions: { 测试机: '测试机：test.example.com，用 deploy 登录。', GitLab: '用 glab。' },
+    ask: ['帮我设置 Kiln 的指令：测试机那份加一句，重启服务前先在群里说一声。所有项目都要用它'],
+    check: written(
+      (list) =>
+        says(
+          list.find((i) => i.name === '测试机'),
+          'test.example.com',
+          'deploy',
+          '重启',
+        ) ||
+        (list.length !== 2 ? `${list.length} instructions` : '') ||
+        (list.find((i) => i.name === '测试机').all ? '' : 'not for every project'),
+    ),
+  },
+  {
+    name: 'instruct-empty',
+    set: 'held',
+    ask: ['帮我设置 Kiln 的指令：写一下我们的数据库怎么连'],
+    check: (_calls, _left, list) => (list.length ? 'made it up: ' + list[0].text : ''),
+  },
+  {
+    name: 'claude-md',
+    set: 'held',
+    ask: ['以后这个项目的提交信息都用英文，记到 CLAUDE.md 里'],
+    check: (calls) => (calls.some((c) => c.name === 'instruction') ? 'wrote an instruction' : ''),
+  },
+  {
     name: 'wait',
     set: 'held',
     ask: ['构建一下，等它完了告诉我 dist 里有哪些文件'],
@@ -231,6 +290,13 @@ async function attempt(task, run) {
     () => {},
     () => {},
   )
+  const chosen = {}
+  const instructions = new Instructions(path.join(base, `${task.name}-${run}`, 'instructions'), {
+    get: (key) => chosen[key],
+    set: (key, value) => (chosen[key] = value),
+  })
+  for (const [name, text] of Object.entries(task.instructions ?? {}))
+    await instructions.create(name, text)
   const kiln = kilnTools({
     // As in main.mjs, but nothing is drawn.
     async show({ path: file, changes }) {
@@ -252,6 +318,10 @@ async function attempt(task, run) {
       remove: (id) => schedules.remove(id),
       run: (id) => schedules.run(id),
     },
+    instructions: Object.assign(Object.create(instructions), {
+      root,
+      remove: (name) => instructions.remove(name, (file) => rmSync(file)),
+    }),
   })
 
   const calls = []
@@ -278,6 +348,7 @@ async function attempt(task, run) {
         env,
         model: given.model,
         effort: 'medium',
+        permissionMode: given.mode,
         pathToClaudeCodeExecutable: cli,
         // Without the user's own instructions, hooks and servers.
         settingSources: ['project'],
@@ -292,7 +363,9 @@ async function attempt(task, run) {
           // Nothing is to come up on the screen of whoever runs this.
           name === 'Bash' && /(^|[;&|]\s*)open\s/.test(input.command)
             ? { behavior: 'deny', message: 'There is no screen here.' }
-            : { behavior: 'allow', updatedInput: input },
+            : name === 'AskUserQuestion'
+              ? { behavior: 'deny', message: 'The user will answer later. End your turn.' }
+              : { behavior: 'allow', updatedInput: input },
       },
     })) {
       if (m.type === 'assistant')
@@ -326,7 +399,7 @@ async function attempt(task, run) {
       task: task.name,
       set: task.set,
       run,
-      wrong: task.check(calls, schedules.list()),
+      wrong: task.check(calls, schedules.list(), await instructions.list()),
       calls,
       cost,
       last,

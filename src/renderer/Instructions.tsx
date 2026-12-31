@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, Checkbox, Empty, Flex, Input, Popconfirm, Spin, Switch, Typography } from 'antd'
 import { ArrowLeft, Pencil, Plus, Trash2 } from 'lucide-react'
 import { basename, call, report, type Instruction } from './types'
@@ -6,14 +6,19 @@ import { t } from './i18n'
 // The user's own instructions for Claude (instructions.mjs): the section of the settings where they are
 // written, and the list in the file panel where a project picks those it needs.
 
-// Read again on coming back to the window, as they are plain files that can change elsewhere.
+// Read again when Claude has changed them, and on coming back to the window, as they are plain files that
+// can change elsewhere.
 function useInstructions() {
   const [list, set] = useState<Instruction[]>()
   const reload = () => call('instructions').then(set).catch(report)
   useEffect(() => {
     void reload()
     window.addEventListener('focus', reload)
-    return () => window.removeEventListener('focus', reload)
+    const off = window.desktop.instructions(reload)
+    return () => {
+      window.removeEventListener('focus', reload)
+      off()
+    }
   }, [])
   // Makes a change, then shows what there is now.
   const change = (op: string, ...args: unknown[]) =>
@@ -35,7 +40,8 @@ function useInstructions() {
   return { list, set, reload, change, use }
 }
 
-export function InstructionList({ start }: { start?: string }) {
+// ask: where Claude is told to write one.
+export function InstructionList({ start, ask }: { start?: string; ask: ReactNode }) {
   const { list, set, reload, change, use } = useInstructions()
   const [open, show] = useState(start)
   // Counts the times one was opened. It stays the same as the one open gets another name.
@@ -79,6 +85,7 @@ export function InstructionList({ start }: { start?: string }) {
           {t('新建指令')}
         </Button>
       </Flex>
+      {ask}
       {list.length ? (
         <div className="prefGroup">
           {list.map((i) => (
@@ -293,7 +300,7 @@ export function InstructionPicks({ root, manage }: { root: string; manage: (name
     <div className="instructionPicks">
       {!list.length && (
         <Typography.Text type="secondary" className="hint">
-          {t('还没有指令。在设置里写好后，可以在这里选用。')}
+          {t('还没有指令。在设置里写好后，可以在这里选用；也可以直接让 Claude 写一份。')}
         </Typography.Text>
       )}
       {list.map((i) => (
