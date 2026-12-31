@@ -47,6 +47,7 @@ import { place, placeItems, placeName, placeOf } from './Places'
 import { Composer } from './Composer'
 import { Usage, usePlanUsage, type Window } from './Usage'
 import { Find } from './Find'
+import { Notes, type Note } from './Notes'
 import { Rail } from './Rail'
 import { Tasks } from './Tasks'
 import { Rewind, SettingsPage } from './Dialogs'
@@ -202,6 +203,14 @@ function Conversation({ chat, shared }: { chat: Chat; shared: Shared }) {
     write(s)
     save('draft:' + id, s)
   }
+  const [notes, writeNotes] = useState<Note[]>(() => saved('notes:' + id, []))
+  const keepNotes = (change: (now: Note[]) => Note[]) =>
+    writeNotes((now) => {
+      const next = change(now)
+      save('notes:' + id, next)
+      return next
+    })
+  const [noting, note] = useState<Note>()
   const [stored, set] = useState<Pane>(() => paneOf(id, chat.root))
   const pane =
     stored.root && stored.root !== chat.root
@@ -283,7 +292,7 @@ function Conversation({ chat, shared }: { chat: Chat; shared: Shared }) {
   }, [empty])
   useLayoutEffect(() => {
     const el = scroll.current
-    if (el && !finding && (near.current || chat.events.at(-1)?.kind === 'user'))
+    if (el && !finding && !noting && (near.current || chat.events.at(-1)?.kind === 'user'))
       el.scrollTop = el.scrollHeight
   }, [chat])
   useEffect(() => {
@@ -335,11 +344,16 @@ function Conversation({ chat, shared }: { chat: Chat; shared: Shared }) {
     const el = scroll.current
     if (!el) return
     const watch = new ResizeObserver(() => {
-      if (near.current && !finding) el.scrollTop = el.scrollHeight
+      if (near.current && !finding && !noting) el.scrollTop = el.scrollHeight
     })
     watch.observe(el)
     return () => watch.disconnect()
-  }, [empty, finding])
+  }, [empty, finding, noting])
+  // The conversation stays where it is while a comment is written, though more may have come in below.
+  useEffect(() => {
+    const el = scroll.current
+    if (!noting && el) near.current = el.scrollHeight - el.clientHeight - el.scrollTop < 80
+  }, [noting])
   const toggleFiles = () => change({ panel: pane.panel === 'files' ? '' : 'files' })
   useEffect(() => {
     function keys(e: KeyboardEvent) {
@@ -495,6 +509,14 @@ function Conversation({ chat, shared }: { chat: Chat; shared: Shared }) {
                 ) : (
                   <Where.Provider value={where}>
                     <div className="stream">
+                      <Notes
+                        scroll={scroll}
+                        notes={notes}
+                        keep={keepNotes}
+                        noting={noting}
+                        note={note}
+                        stamp={chat.events}
+                      />
                       {groups.map((items, i) => (
                         <React.Fragment key={i}>
                           {chat.undo && starts[i] === chat.undo.index && cut}
@@ -603,6 +625,9 @@ function Conversation({ chat, shared }: { chat: Chat; shared: Shared }) {
                   settings={settings}
                   draft={draft}
                   setDraft={setDraft}
+                  notes={notes}
+                  keepNotes={keepNotes}
+                  openNote={note}
                   input={input}
                   patch={patch}
                   add={() => shared.add(place(chat))}
@@ -935,7 +960,7 @@ function App() {
     try {
       const warning = await call('remove', c.id)
       setChats((list) => list.filter((x) => x.id !== c.id))
-      for (const key of ['draft:', 'pane2:', 'scroll:']) localStorage.removeItem(key + c.id)
+      for (const key of ['draft:', 'notes:', 'pane2:', 'scroll:']) localStorage.removeItem(key + c.id)
       if (warning) report(warning)
       if (c.id === chat?.id) go(live.find((x) => x.id !== c.id)?.id)
     } catch (e) {

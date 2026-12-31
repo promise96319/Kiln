@@ -47,6 +47,12 @@ A Markdown file in the file panel has an outline: open it with the button over t
 Down the left of a conversation is a bar for each message you sent; the darker ones are in view. Point at a bar to see
 the message and its reply, and click to go there. In a very long conversation, messages next to each other share a bar.
 
+## Commenting on a reply
+
+Select part of a reply from Claude, press **Comment** beside it, write what is wrong and press Enter. The words are then highlighted and numbered; click the number to change or delete the comment.
+
+The comments are listed over the message box, and a click on one takes you back to the words. They go with your next message, each under the words it is about. You can type something to go with them, or nothing at all. Until they are sent they are kept with the session.
+
 ## Projects and sessions
 
 A new session starts without a project. Choose one below the message box, or use the + beside a project

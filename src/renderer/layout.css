@@ -28,6 +28,12 @@ body {
 ::highlight(matches) {
   background: var(--ant-color-warning-bg-hover);
 }
+::highlight(notes) {
+  background: color-mix(in srgb, var(--e-warning) 26%, transparent);
+}
+::highlight(noting) {
+  background: color-mix(in srgb, var(--e-pick) 40%, transparent);
+}
 ::highlight(current) {
   background: var(--ant-color-warning);
   color: #111;
@@ -512,10 +518,11 @@ body {
   letter-spacing: -0.01em;
 }
 .bottomjump {
-  position: absolute;
-  left: 50%;
-  bottom: 150px;
-  transform: translateX(-50%);
+  flex: none;
+  align-self: center;
+  height: 30px;
+  /* Over the end of the conversation, whatever stands above the message box. */
+  margin: -38px 0 8px;
   z-index: 2;
   background: var(--e-chip) !important;
   box-shadow: 0 3px 14px var(--e-shadow) !important;
@@ -1363,6 +1370,7 @@ body {
    - a frame is one hairline (--e-block-edge) with 12px corners, and what stands inside a frame has 8px;
    - only a card that waits for the user is raised (--e-card) above the page. */
 .stream {
+  position: relative;
   width: 100%;
   max-width: 736px;
   margin: 0 auto;
@@ -1882,6 +1890,84 @@ body {
 }
 .markdown > :is(.codeblock, .tableframe):last-child {
   margin-bottom: 0;
+}
+
+/* Comments on a reply (Notes.tsx), over the conversation and scrolling with it: the button beside a
+   selection, a number at the end of the words commented on, and the box a comment is written in. */
+.notes {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  width: 100%;
+  height: 0;
+}
+.notes > * {
+  position: absolute;
+}
+.notes .offer {
+  margin: 4px 0 0 -36px;
+  border-color: var(--e-line);
+  background: var(--e-popup);
+  box-shadow: 0 4px 16px var(--e-shadow);
+}
+.notes .offer:hover {
+  background: var(--e-raised-hover) !important;
+}
+.notes .mark {
+  min-width: 16px;
+  height: 16px;
+  margin: -7px 0 0 -5px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--e-warning);
+  color: var(--e-window);
+  font: 600 10px/16px var(--ant-font-family);
+  cursor: pointer;
+}
+.notes .noteedit {
+  left: clamp(0px, var(--x) - 160px, 100% - min(340px, 100%));
+  width: min(340px, 100%);
+  padding: 6px;
+  border: 1px solid var(--e-line-hover);
+  border-radius: 12px;
+  background: var(--e-popup);
+  box-shadow: 0 8px 28px var(--e-shadow);
+}
+.notes .noteedit textarea {
+  outline: none;
+}
+.composer .notelist > :first-child {
+  margin-left: -7px;
+}
+.composer .notelist .queued > button:first-child {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.composer .notelist .number {
+  flex: none;
+  color: var(--e-warning);
+  font-weight: 600;
+}
+.composer .notelist :is(.said, .about) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.composer .notelist .about {
+  flex: 1;
+  min-width: 60px;
+  color: var(--ant-color-text-secondary);
+  font-size: 12px;
 }
 
 /* Editing a sent prompt where it stands. */

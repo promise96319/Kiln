@@ -6,6 +6,11 @@ All notable changes to Kiln are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Comment on parts of a reply. Select some words and press **Comment**, say what is wrong with them, and go on reading.
+  The comments are listed over the message box and go with your next message, each under the words it is about.
+
 ### Changed
 
 - A Markdown file in the file panel reads as a document: on white in both the light and the dark look, with headings of

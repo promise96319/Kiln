@@ -1,11 +1,12 @@
 import { t } from './i18n.mjs'
-// Used in both the renderer (preview) and main process (authoritative routing).
+// Used in both the renderer (preview) and main process (authoritative routing). A name in code or in a
+// quoted line calls no one.
 export function routeBot(text, bots) {
   const byName = new Map(bots.map((bot) => [bot.name.toLowerCase(), bot]))
   const mentioned = new Set()
   const task = text
     .replace(
-      /```[\s\S]*?(?:```|$)|`[^`\n]*`|(^|[\s，。；：？！、])@([\p{L}\p{N}_-]+)(?=[\s，。；：？！、,;:!?]|$)/gu,
+      /```[\s\S]*?(?:```|$)|`[^`\n]*`|(?<=^|\n)>[^\n]*|(^|[\s，。；：？！、])@([\p{L}\p{N}_-]+)(?=[\s，。；：？！、,;:!?]|$)/gu,
       (match, prefix, name) => {
         const bot = name && byName.get(name.toLowerCase())
         if (!bot) return match

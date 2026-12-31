@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import { routeBot, fileReference } from '../shared/bots.mjs'
 import { findCommands, skillsIn, slashAt } from '../shared/commands.mjs'
+import { withNotes } from '../shared/notes.mjs'
 import { FileIcon } from './FileIcon'
 import { intake, limits, Pictures } from './Attach'
 import { resetsAt, windowName, type Window } from './Usage'
@@ -42,6 +43,7 @@ import {
   type Picture,
   shortcut,
 } from './types'
+import { NoteList, type Note } from './Notes'
 import { place, placeItems, placeName, placeOf } from './Places'
 
 // Layout and interaction follow Claude desktop's composer; the parts are Ant Design's. The menus are
@@ -109,6 +111,10 @@ type Props = {
   settings: Settings
   draft: string
   setDraft: (s: string) => void
+  // Comments on Claude's replies, which go with the next message.
+  notes: Note[]
+  keepNotes: (change: (now: Note[]) => Note[]) => void
+  openNote: (n: Note) => void
   input: RefObject<HTMLTextAreaElement | null>
   patch: (v: object) => void
   add: () => void
@@ -126,6 +132,9 @@ export function Composer({
   settings,
   draft,
   setDraft,
+  notes,
+  keepNotes,
+  openNote,
   input,
   patch,
   add,
@@ -163,7 +172,7 @@ export function Composer({
   useEffect(() => setCatalog(undefined), [chat.root])
   const [remoteModels, setRemoteModels] = useState<Model[]>()
   const [loading, load] = useState(false)
-  const job = routeBot(draft, bots)
+  const job = routeBot(withNotes(draft, notes), bots)
   const [pictures, setPictures] = useState<Picture[]>([])
   const selected: BotProfile[] = job.selected
   const [concurrent, parallelize] = useState(false)
@@ -367,11 +376,13 @@ export function Composer({
     close()
     move(start.length)
   }
+  // Nothing to send.
+  const bare = !draft.trim() && !pictures.length && !notes.length
   // While a turn runs, a message joins it; `later` puts it in the queue for after the turn.
   async function send(later = false) {
     history.current = null
     const value = draft.trim()
-    if ((!value && !pictures.length) || sending || blocked) return
+    if (bare || sending || blocked) return
     if (!job.task && (job.explicit || !pictures.length)) return note(t('请在 Bot 名称后输入任务'))
     const cmd = value.match(/^\/(\S+)(?:\s+([\s\S]*))?$/)
     if (cmd) {
@@ -383,7 +394,7 @@ export function Composer({
     lock(true)
     close()
     try {
-      await call('send', chat.id, value, job.multiple && concurrent, pictures, later)
+      await call('send', chat.id, withNotes(value, notes), job.multiple && concurrent, pictures, later)
       // Skills used more often come first in the / menu.
       const uses = saved<Record<string, number>>('skillUses', {})
       const called = skillsIn(value, commands)
@@ -391,6 +402,7 @@ export function Composer({
         save('skillUses', { ...uses, ...Object.fromEntries(called.map((n) => [n, (uses[n] ?? 0) + 1])) })
       setDraft('')
       setPictures([])
+      keepNotes((now) => now.filter((n) => !notes.includes(n)))
     } catch (e) {
       report(e)
     } finally {
@@ -718,7 +730,7 @@ export function Composer({
       call('answer', chat.id, request.id, {
         action: e.shiftKey && request.always ? 'always' : 'allow',
       }).catch(report)
-    else if (mod && k === 'Enter' && busy && !menu && draft.trim()) void send(true)
+    else if (mod && k === 'Enter' && busy && !menu && (draft.trim() || notes.length)) void send(true)
     else if (mod && k === 'Enter' && busy && !menu && chat.queue?.length)
       void queued(chat.queue[0].id, 'now')
     else if (mod && k === '/') slash()
@@ -1043,6 +1055,13 @@ export function Composer({
               ))}
           </div>
         )}
+        {!!notes.length && (
+          <NoteList
+            notes={notes}
+            open={openNote}
+            drop={(n) => keepNotes((now) => now.filter((x) => x !== n))}
+          />
+        )}
         {job.bot && (
           <Flex className="target" align="center" gap={8}>
             <Typography.Text ellipsis className="grow">
@@ -1144,8 +1163,9 @@ export function Composer({
                 if (typing && e.currentTarget.selectionStart !== cursor) close()
               }}
             />
-            {/* While a turn runs and nothing is typed, the send button becomes the stop button. */}
-            {busy && ((!draft.trim() && !pictures.length) || blocked) ? (
+            {/* While a turn runs and nothing is typed, the send button becomes the stop button. Comments that
+                wait to be sent have both. */}
+            {busy && ((!draft.trim() && !pictures.length) || blocked) && (
               <Button
                 type="primary"
                 shape="circle"
@@ -1154,7 +1174,8 @@ export function Composer({
                 icon={<Square />}
                 onClick={() => call('stop', chat.id).catch(report)}
               />
-            ) : (
+            )}
+            {!(busy && (bare || blocked)) && (
               <Button
                 type="primary"
                 shape="circle"
@@ -1164,7 +1185,7 @@ export function Composer({
                     ? t('发送给当前这一轮 (Enter)，{key} 排队', { key: shortcut('Enter') })
                     : t('添加到会话')
                 }
-                disabled={sending || !!blocked || (!draft.trim() && !pictures.length)}
+                disabled={sending || !!blocked || bare}
                 icon={<ArrowUp />}
                 onClick={() => send()}
               />
