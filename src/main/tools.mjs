@@ -1,5 +1,7 @@
 // What Claude can do in Kiln itself: show the user a file in the panel beside the conversation, and work
 // in the terminals under it. The tools say what they are for; nothing else is told to Claude about Kiln.
+// So each says when to use it and when not, what it does not tell, and what every parameter means, with
+// what matters most first. After changing the words, see tests/tools-eval.mjs for what they lead to.
 import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk'
 import { z } from 'zod'
 
@@ -17,6 +19,7 @@ const keys = {
   left: '\x1b[D',
   right: '\x1b[C',
 }
+const words = (...lines) => lines.join(' ')
 const say = (text) => ({ content: [{ type: 'text', text }] })
 // A failure is told to Claude, which can then go another way.
 const tried = (fn) => async (input) => {
@@ -43,11 +46,35 @@ export function kilnTools({ show, shells }) {
     tools: [
       tool(
         'open_file',
-        'Shows a file to the user in the panel beside this conversation, which the user reads in Kiln, a desktop app. It displays text and code, Markdown, images and HTML pages, from the project or from elsewhere on this computer. Use it whenever the user is to look at such a file, instead of opening another app. With view "changes" it shows what differs from the last commit: in that file, or without a path the list of all changed files.',
+        words(
+          'Opens a file for the user in the panel beside this conversation in Kiln, the desktop app they are reading it in.',
+          'Use it without being asked, once your work is done and before your closing message, on what the user will want to look over:',
+          'a document, page or image you made or rewrote, or, with view "changes", the files you edited, however small the edit.',
+          'Use it also when the user asks to see a file, instead of opening another app.',
+          'Do not use it to read a file yourself, in the middle of the work, when you only answered a question, or for changes that are already committed.',
+          'It shows text, code, Markdown, images and HTML pages, from the project or from elsewhere on this computer, and fails for other formats.',
+          'The panel holds one thing at a time, so open what matters most and name the rest in your reply.',
+          'You are told only that it is on screen, not what is in it.',
+        ),
         {
-          path: z.string().optional().describe('Absolute, or relative to the project'),
-          line: z.number().int().positive().optional(),
-          view: z.enum(['file', 'changes']).optional(),
+          path: z
+            .string()
+            .optional()
+            .describe(
+              'The file, absolute or relative to the project. Leave it out only with view "changes", for the list of all changed files: best when you edited several',
+            ),
+          line: z
+            .number()
+            .int()
+            .positive()
+            .optional()
+            .describe('The line to scroll to, counted from 1, when one place in the file matters'),
+          view: z
+            .enum(['file', 'changes'])
+            .optional()
+            .describe(
+              '"file", the default, shows the file as it is now: for a new file, or one to be read as a whole. "changes" shows what differs from the last commit: for edits to files that were there before. It needs a project in Git, includes uncommitted edits from before this conversation, and shows a new file as all added',
+            ),
         },
         tried(async ({ path, line, view }) => {
           await show({ path, line, changes: view === 'changes' })
@@ -57,14 +84,25 @@ export function kilnTools({ show, shells }) {
       ),
       tool(
         'terminal_run',
-        'Runs a command in a terminal tab under this conversation, where the user sees it and can type too, and returns what it printed. The command goes on after your turn, so this suits what the user is to watch, use or keep: a development server, a log, a program that asks questions. For work of your own use Bash.',
+        words(
+          'Runs a command in a terminal tab under this conversation, where the user sees it and can type too.',
+          'Use it for what the user is to watch, use or keep: a development server, a log, a program that asks them questions.',
+          'Do not use it for work of your own, such as tests, builds, searches and Git: use Bash, which also gives you the exit code and is not in the user’s way.',
+          'It returns the id of the terminal, whether the command is still running, and the last 8,000 characters it printed.',
+          'A command that is still running is not stopped: it goes on after your turn, until it ends or is stopped with terminal_type.',
+          'If a server may be running already, look with terminal_read before you start another.',
+        ),
         {
-          command: z.string().min(1),
+          command: z.string().min(1).describe('One command line, as typed into the user’s own shell'),
           terminal: z
             .string()
             .optional()
-            .describe('An open terminal to use. Otherwise a free one of yours, or a new one'),
-          wait: wait.describe('Seconds to wait for it to end, 10 if not given'),
+            .describe(
+              'The id of an open terminal, which keeps its folder and variables. Left out, a free one of yours is used, or a new one in the project folder. Name one of the user’s own only if they ask for it',
+            ),
+          wait: wait.describe(
+            'Seconds to wait for the command to end before you are told what it printed, 10 if not given. For a server, only as long as it takes to start',
+          ),
         },
         tried(async ({ command, terminal, wait = 10 }) => {
           const { shell, text } = await shells.run(command, terminal, wait * 1000)
@@ -73,8 +111,20 @@ export function kilnTools({ show, shells }) {
       ),
       tool(
         'terminal_read',
-        'Lists the terminals under this conversation and returns the latest output of one of them, the last you used if none is named.',
-        { terminal: z.string().optional() },
+        words(
+          'Lists the terminals under this conversation, the user’s own and yours, with what is running in each, and returns the latest output of one of them.',
+          'Use it when the user speaks of something in the terminal, such as an error they got there, to see how a command you started there is doing, or to find the id of a terminal.',
+          'It knows only the terminals in Kiln: not what you ran with Bash, nor other terminal apps.',
+          'It returns at once, with the last 8,000 characters as plain text, so a program that fills the whole screen may be hard to read.',
+        ),
+        {
+          terminal: z
+            .string()
+            .optional()
+            .describe(
+              'The id of the terminal to read. Left out, the one you used last, or else the newest',
+            ),
+        },
         tried(async ({ terminal }) => {
           const { list, shell, text } = await shells.read(terminal)
           if (!list.length) return 'No terminal is open.'
@@ -84,12 +134,24 @@ export function kilnTools({ show, shells }) {
       ),
       tool(
         'terminal_type',
-        'Types into a terminal, to answer a program running there or to stop it with ctrl+c, and returns what was printed since.',
+        words(
+          'Types into a terminal under this conversation, as if at its keyboard, and returns what was printed since.',
+          'Use it to answer a program that is running there, or to stop it with the key "ctrl+c".',
+          'Do not use it to start a command: that is terminal_run.',
+          'Answer only what you know or were told: leave passwords, and choices that are the user’s, for them to type.',
+          'What the user started in a terminal of their own is theirs: type there only if they ask.',
+          'Nothing is entered until Enter is pressed, so give the key "enter" with an answer.',
+        ),
         {
-          terminal: z.string(),
-          text: z.string().optional(),
-          key: z.enum(Object.keys(keys)).optional().describe('Pressed after the text'),
-          wait: wait.describe('Seconds to wait for the program to end, 2 if not given'),
+          terminal: z.string().describe('The id of the terminal, from terminal_run or terminal_read'),
+          text: z
+            .string()
+            .optional()
+            .describe('What to type, exactly. Leave it out to press only a key'),
+          key: z.enum(Object.keys(keys)).optional().describe('Pressed after the text, or by itself'),
+          wait: wait.describe(
+            'Seconds to wait for the program to end before you are told what it printed, 2 if not given',
+          ),
         },
         tried(async ({ terminal, text = '', key, wait = 2 }) => {
           const { shell, text: printed } = await shells.type(

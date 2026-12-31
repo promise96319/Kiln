@@ -34,6 +34,10 @@ npm run dev
    npm run test:ui     # for interface changes
    ```
 
+   After changing what Kiln's own tools tell Claude (`src/main/tools.mjs`), also run `node tests/tools-eval.mjs`. It gives
+   real Claude everyday requests and checks which tools it picks, so it needs a signed-in Claude Code and uses some of
+   its allowance.
+
 5. Open a pull request that says what changed, why, and how you checked it. Add screenshots for
    interface changes.
 

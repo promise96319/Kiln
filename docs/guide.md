@@ -106,7 +106,8 @@ While you are typing in the terminal:
 It runs your own shell with your own settings. If you use Hyper, it takes Hyper's fonts, and
 Hyper's colours when they suit Kiln's light or dark look; otherwise Kiln's own. On Windows, tabs do not follow the command or folder, and closing one does not ask first.
 
-Claude can use the file panel and the terminal too. Asked to show you a file, it opens it in the file panel, also one from outside the
+Claude can use the file panel and the terminal too. When it has written a document or a page it opens it for you, and when it has
+edited files it opens the changes. Asked to show you a file, it opens it in the file panel, also one from outside the
 project. What you are to watch or keep, such as a development server, it runs in the terminal, where it can read the output, answer
 questions and stop the program. It has tabs of its own and uses yours only when you name them.
 
